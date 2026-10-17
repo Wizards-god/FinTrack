@@ -1,0 +1,223 @@
+{
+ "schema": 1,
+ "updated": "2026-10-16T02:55:00-05:00",
+ "tz": "America/Chicago",
+ "currency": "USD",
+ "accounts": [
+  {
+   "id": "demo-checking",
+   "name": "Demo Checking",
+   "inst": "Demo Bank",
+   "type": "checking",
+   "mask": "0001",
+   "bal": 3306.37,
+   "as_of": "2026-10-16"
+  },
+  {
+   "id": "demo-savings",
+   "name": "Demo Savings",
+   "inst": "Demo Bank",
+   "type": "savings",
+   "mask": "0002",
+   "bal": 1002.28,
+   "as_of": "2026-10-16"
+  },
+  {
+   "id": "demo-card",
+   "name": "Demo Card",
+   "inst": "Demo Card Co",
+   "type": "credit",
+   "limit": 3000,
+   "bal": -448.16,
+   "avail": 2551.84,
+   "as_of": "2026-10-16T08:00"
+  }
+ ],
+ "external": {
+  "brokerage": "Brokerage"
+ },
+ "card": {
+  "acct": "demo-card",
+  "limit": 3000,
+  "itemized_since": "2026-07-20",
+  "opening_owed": 0,
+  "snapshots": [
+   {
+    "at": "2026-10-16T08:00",
+    "avail": 2551.84,
+    "owed": 448.16,
+    "file": "demo"
+   }
+  ]
+ },
+ "months": [
+  "2026-07",
+  "2026-08",
+  "2026-09",
+  "2026-10"
+ ],
+ "categories": [
+  {
+   "name": "Dining Out",
+   "kind": "spend",
+   "group": "Food"
+  },
+  {
+   "name": "Coffee & Snacks",
+   "kind": "spend",
+   "group": "Food"
+  },
+  {
+   "name": "Groceries",
+   "kind": "spend",
+   "group": "Food"
+  },
+  {
+   "name": "Shopping",
+   "kind": "spend",
+   "group": "Shopping"
+  },
+  {
+   "name": "Clothing",
+   "kind": "spend",
+   "group": "Shopping"
+  },
+  {
+   "name": "Personal Care",
+   "kind": "spend",
+   "group": "Shopping"
+  },
+  {
+   "name": "Gifts",
+   "kind": "spend",
+   "group": "Shopping"
+  },
+  {
+   "name": "Housing",
+   "kind": "spend",
+   "group": "Living"
+  },
+  {
+   "name": "Bills & Subscriptions",
+   "kind": "spend",
+   "group": "Living"
+  },
+  {
+   "name": "Transport",
+   "kind": "spend",
+   "group": "Getting Around"
+  },
+  {
+   "name": "Travel",
+   "kind": "spend",
+   "group": "Getting Around"
+  },
+  {
+   "name": "Health & Fitness",
+   "kind": "spend",
+   "group": "Health"
+  },
+  {
+   "name": "Entertainment",
+   "kind": "spend",
+   "group": "Fun"
+  },
+  {
+   "name": "Education",
+   "kind": "spend",
+   "group": "Education"
+  },
+  {
+   "name": "Fees & Taxes",
+   "kind": "spend",
+   "group": "Fees"
+  },
+  {
+   "name": "Other",
+   "kind": "spend",
+   "group": "Other"
+  },
+  {
+   "name": "Family Support",
+   "kind": "family",
+   "group": "Money In"
+  },
+  {
+   "name": "Paybacks",
+   "kind": "income",
+   "group": "Money In"
+  },
+  {
+   "name": "Interest",
+   "kind": "income",
+   "group": "Money In"
+  },
+  {
+   "name": "Bonuses & Rewards",
+   "kind": "income",
+   "group": "Money In"
+  },
+  {
+   "name": "Cash Deposit",
+   "kind": "income",
+   "group": "Money In"
+  },
+  {
+   "name": "Other Income",
+   "kind": "income",
+   "group": "Money In"
+  },
+  {
+   "name": "Tuition",
+   "kind": "tuition",
+   "group": "Excluded"
+  },
+  {
+   "name": "Transfer",
+   "kind": "transfer",
+   "group": "Excluded"
+  },
+  {
+   "name": "Card Payment",
+   "kind": "card_payment",
+   "group": "Excluded"
+  },
+  {
+   "name": "Investing",
+   "kind": "invest",
+   "group": "Excluded"
+  },
+  {
+   "name": "Void",
+   "kind": "void",
+   "group": "Excluded"
+  }
+ ],
+ "rules": [
+  {
+   "id": "r-demo",
+   "when": "Main Street Noodles, Campus Burrito",
+   "then": "spend · Dining Out, never needs a receipt",
+   "src": "default"
+  }
+ ],
+ "receipts_pending": [
+  {
+   "file": "demo",
+   "name": "walmart.jpg",
+   "merchant": "Walmart",
+   "date": "2026-10-15",
+   "amt": 23.18,
+   "summary": "Detergent, paper towels, snacks",
+   "since": "2026-10-15"
+  }
+ ],
+ "processed": [],
+ "log": [
+  {
+   "at": "2026-10-16T02:55:00-05:00",
+   "by": "nightly",
+   "summary": "Demo: added 4 transactions, matched 1 receipt (protein powder), 2 items flagged."
+  }
+ ]
+}

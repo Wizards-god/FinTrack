@@ -1,0 +1,48 @@
+// The app's icons: simple line drawings on a 24×24 grid. They take the color of the text around them.
+
+/** Wraps an icon's path data in the shared <svg> frame. */
+function lineIcon(paths) {
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+}
+
+export const ICONS = {
+  // Navigation
+  overview: lineIcon('<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>'),
+  spendable: lineIcon('<circle cx="12" cy="12" r="9"/><path d="M15 9.2c-.6-.9-1.7-1.4-3-1.4-1.7 0-3 .8-3 2.1s1.3 1.8 3 2.1 3 .8 3 2.1-1.3 2.1-3 2.1c-1.4 0-2.5-.6-3-1.5M12 6.2v11.6"/>'),
+  activity: lineIcon('<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/>'),
+  flow: lineIcon('<path d="M3 6h4c6 0 6 12 12 12h2"/><path d="M3 18h4c2.5 0 3.7-2 4.6-4"/><path d="M14.4 10C15.3 8 16.5 6 19 6h2"/>'),
+  accounts: lineIcon('<rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19"/><path d="M6.5 15h4"/>'),
+  review: lineIcon('<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/>'),
+
+  // Actions
+  sync: lineIcon('<path d="M20 12a8 8 0 0 1-14.3 4.9"/><path d="M4 12A8 8 0 0 1 18.3 7.1"/><path d="M18.5 3v4.2h-4.2"/><path d="M5.5 21v-4.2h4.2"/>'),
+  sun: lineIcon('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
+  moon: lineIcon('<path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z"/>'),
+  close: lineIcon('<path d="M6 6l12 12M18 6L6 18"/>'),
+  copy: lineIcon('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>'),
+  logout: lineIcon('<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17l-5-5 5-5M5 12h11"/>'),
+  externalLink: lineIcon('<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>'),
+
+  // Arrows
+  previous: lineIcon('<path d="M15 6l-6 6 6 6"/>'),
+  next: lineIcon('<path d="M9 6l6 6-6 6"/>'),
+  arrowRight: lineIcon('<path d="M5 12h14M13 6l6 6-6 6"/>'),
+  arrowUp: lineIcon('<path d="M12 19V5M6 11l6-6 6 6"/>'),
+  arrowDown: lineIcon('<path d="M12 5v14M6 13l6 6 6-6"/>'),
+
+  // Things
+  search: lineIcon('<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>'),
+  receipt: lineIcon('<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>'),
+  googleDrive: lineIcon('<path d="M8.5 3h7l6 10.5-3.5 6h-12L2.5 13.5z"/><path d="M8.5 3l6 10.5h7M15.5 3l-9.5 16.5M2.5 13.5h12"/>'),
+};
+
+/** The same icon with extra attributes on its <svg>, e.g. a class or a fixed size. */
+export function iconWith(iconSvg, attributes) {
+  return iconSvg.replace('<svg', `<svg ${attributes}`);
+}
+
+/** The FinTrack logo: a rising line on a rounded tile. */
+export const BRAND_MARK = `<svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--surface)" stroke="var(--border)"/><path d="M7 21.5l5.5-5.5 4 3.5L25 10.5" fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="25" cy="10.5" r="2.2" fill="var(--accent)"/></svg>`;
+
+/** The logo at welcome-screen size. */
+export const BRAND_MARK_LARGE = BRAND_MARK.replace('class="brand-mark"', 'class="brand-mark" style="width:44px;height:44px"');

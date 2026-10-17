@@ -1,0 +1,112 @@
+# Setting up FinTrack
+
+FinTrack is a static site. It has no server and stores nothing of yours. Once you sign in, it reads your database straight from Google Drive.
+
+You need two things:
+- a Google OAuth client ID, so the site may ask for read-only Drive access;
+- somewhere to host the files. The plan is Vercel at **fintrack.parjanya.me**.
+
+## 1. The Google OAuth client
+
+**Already done:** the client exists, and its ID is in `public/js/config.js`. What's still needed is to add the new addresses (6) and check that the app is locked to you (4–5).
+
+Sign in to Google Cloud with the Google account that owns the FinTrack folder in Drive.
+
+1. Open <https://console.cloud.google.com/>, select the **FinTrack** project, or create it.
+2. Go to **APIs & Services → Library**, search for **Google Drive API**, and click **Enable**.
+3. Go to **Google Auth Platform** (in the older UI, *OAuth consent screen*) and click **Get started**:
+   - App name: `FinTrack`.
+   - Audience: **External**.
+   - Support and contact email: your address.
+4. Under **Audience**:
+   - Leave the app in **Testing**.
+   - Under **Test users**, add your own Google account, and nobody else.
+
+   In Testing mode, Google refuses to sign in anyone who isn't a test user. You don't need Google's verification for personal use.
+5. Under **Data Access → Add or remove scopes**, tick `.../auth/drive.readonly`, then **Update → Save**. That's the only scope FinTrack asks for.
+6. Under **Clients**, open the **Web application** client (or create one), and add these addresses:
+
+   | Authorized JavaScript origins | Authorized redirect URIs (with the trailing `/`) |
+   |---|---|
+   | `https://fintrack.parjanya.me` | `https://fintrack.parjanya.me/` |
+   | `http://localhost:8383` | `http://localhost:8383/` |
+
+   The redirect URIs are used by the home-screen app on iPhone, which can't use pop-ups. Remove any old GitHub Pages or `localhost:8080` entries you don't use anymore.
+7. The client ID goes in `public/js/config.js` as `GOOGLE_CLIENT_ID`. It's safe to commit, because it only names the app.
+
+**The client secret:** FinTrack doesn't use it. Sign-in happens in the browser, so there's nothing to keep a secret. Don't keep it anywhere in this folder. If it ever ended up in a file here, delete that file. You can also reset the secret in the console; FinTrack keeps working.
+
+The first time you connect, Google says **"Google hasn't verified this app"**. That's expected for a personal app in Testing: click **Continue**.
+
+## 2. Host it on Vercel (free)
+
+The repo can stay **private**.
+
+1. Push the code to GitHub (commands below).
+2. Sign in at <https://vercel.com> with your GitHub account.
+3. Click **Add New → Project**, then **Import** `Wizards-god/FinTrack`. You may need to let Vercel see the private repo.
+4. Set:
+   - **Framework Preset:** Other
+   - **Root Directory:** `./`
+   - **Build Command:** none (leave the override off)
+   - **Output Directory:** `public`
+
+   `vercel.json` already says `public`, and adds the security headers.
+5. Click **Deploy**. From now on, every push to `main` redeploys on its own.
+6. Add the domain:
+   1. Go to **Settings → Domains** and add `fintrack.parjanya.me`.
+   2. If parjanya.me's DNS is managed somewhere else, add the record Vercel shows. Usually that's a **CNAME** with name `fintrack` and value `cname.vercel-dns.com`.
+   3. Vercel issues the HTTPS certificate on its own, once the record is live.
+
+**Optional lock:** go to **Settings → Deployment Protection**, choose **Vercel Authentication**, and set the scope to **All Deployments**.
+- Then the site itself only opens for you, logged in to Vercel.
+- It's free on the Hobby plan.
+- The cost: you sign in to Vercel once in each browser, and once in the home-screen app.
+- Your data is already safe without this, because it's in your Drive, not on the site. This hides even the welcome screen.
+
+**Why Vercel and not GitHub Pages:**
+- Pages from a private repo needs a paid GitHub plan.
+- Even then, the published site is public (only Enterprise Cloud can restrict it).
+- Vercel serves a private repo for free, sends the security headers in `vercel.json`, and can lock the site.
+
+```bash
+git add .
+git status        # make sure "New Text Document.txt", sync/NIGHTLY_SYNC.md and _to_delete/ are NOT listed
+git commit -m "Restructure FinTrack: public/ + tools/, Vercel hosting"
+git push
+```
+
+## 3. Put it on your phone
+
+1. Open <https://fintrack.parjanya.me> in Safari (iPhone) or Chrome (Android).
+2. Add it to your home screen:
+   - Safari: **Share → Add to Home Screen**.
+   - Chrome: **⋮ → Add to Home screen**.
+
+It opens full-screen like an app, and it keeps your last-synced data for instant start-up.
+
+## 4. Run it on your computer or phone (optional)
+
+| Where | How |
+|---|---|
+| Windows | Double-click `serve.cmd` (it opens the browser too) |
+| Mac or Linux | `./serve.sh` |
+| Android (Termux) | `pkg install python git`, clone the repo, then `./serve.sh`, and open <http://localhost:8383> in Chrome |
+
+It runs at <http://localhost:8383>, and only this device can reach it. **Try with demo data** works without signing in.
+
+## How data gets in
+
+| You do | The nightly sync (2:55 am Chicago time) does |
+|---|---|
+| Nothing (banks) | Reads new bank transactions and balances from Cashflow, sorts them, and flags anything ambiguous |
+| Your phone macro drops the card screenshots into `FinTrack` | Reads the available credit (card owed = $3,000 − available), adds new card transactions, handles reversals, refunds and payments, and checks that the card adds up to the cent |
+| Drop a receipt or order page (photo, screenshot, PDF) into `FinTrack` | Matches it to its transaction by amount and date, and writes what you bought onto it (e.g. "Whey protein powder") |
+| Drop a `.txt` note into `FinTrack` | Applies each line ("the cash deposit on Aug 17 was from home", "always put Walmart under Groceries") |
+
+Each processed file moves to `FinTrack/Processed`, so it's never read twice. Tap **Sync** in the app to load the newest database.
+
+The nightly job is a Claude scheduled task that runs in Anthropic's cloud, so **your PC can be off**.
+- Its instructions are `sync/NIGHTLY_SYNC.md`. That file names your accounts, family and Drive folders, so `.gitignore` keeps it off GitHub.
+- To change what the job does, edit that file, then ask Claude to update the "FinTrack nightly sync" scheduled task with it.
+- `sync/validate.py` checks the database before every upload. The runbook carries an exact copy of it.
