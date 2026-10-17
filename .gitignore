@@ -1,0 +1,23 @@
+# Never commit real financial data
+# The nightly-sync runbook names accounts, family members and Drive folder IDs: keep it local
+sync/NIGHTLY_SYNC.md
+/db/
+/data/
+*.local.json
+meta.local.json
+
+# Never commit secrets. FinTrack doesn't use the OAuth client secret at all (it signs in from the
+# browser), so if Google gave you one, keep it in a password manager, not in this folder.
+client_secret*.json
+*secret*
+New Text Document*.txt
+
+# Old files waiting to be deleted by hand
+_to_delete/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+node_modules/
+__pycache__/

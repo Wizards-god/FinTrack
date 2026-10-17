@@ -1,0 +1,41 @@
+// One row in a transaction list. Tapping it opens the detail sheet.
+
+import { escapeHtml } from '../core/dom.js';
+import { formatClockTime, formatShortDate, formatSignedMoney, merchantInitials } from '../core/format.js';
+import { accountName } from '../data/records.js';
+import { KIND_DESCRIPTIONS, transactionColor } from '../finance/kinds.js';
+import { ICONS, iconWith } from '../icons.js';
+import { flagShortLabel } from './flag-types.js';
+
+/**
+ * showDate: put the date in the grey line (lists that aren't already grouped by day).
+ * showFlagReason: for flagged rows, show why it was flagged instead of the note.
+ */
+export function transactionRow(database, transaction, { showDate = false, showFlagReason = false } = {}) {
+  const isMoneyIn = transaction.amount > 0;
+  const amountText = escapeHtml(formatSignedMoney(transaction.amount));
+
+  // The grey line under the merchant: "Oct 14 · Dining Out · Zolve Credit Card".
+  const details = [
+    showDate ? formatShortDate(transaction.date) : null,
+    transaction.isExcluded ? KIND_DESCRIPTIONS[transaction.kind]?.label : transaction.category,
+    accountName(database, transaction.accountId),
+  ].filter(Boolean).join(' · ');
+
+  const secondLine = showFlagReason && transaction.flag
+    ? transaction.flag.message
+    : transaction.note || (transaction.receipt?.summary ?? '');
+
+  const receiptIcon = transaction.receipt ? `<span title="Receipt attached">${iconWith(ICONS.receipt, 'class="receipt-icon"')}</span>` : '';
+  const flagPill = transaction.flag ? `<span class="flag-dot">${flagShortLabel(transaction.flag.type)}</span>` : '';
+
+  return `<button type="button" class="transaction ${transaction.isExcluded ? 'excluded' : ''}" data-transaction-id="${escapeHtml(transaction.id)}" aria-label="${escapeHtml(transaction.merchant)} ${amountText}">
+    <span class="transaction-icon" style="--dot-color:${transactionColor(transaction)}" aria-hidden="true">${escapeHtml(merchantInitials(transaction.merchant))}</span>
+    <span class="transaction-main">
+      <span class="transaction-title"><span>${escapeHtml(transaction.merchant)}</span>${receiptIcon}${flagPill}</span>
+      <span class="transaction-meta" style="display:block">${escapeHtml(details)}</span>
+      ${secondLine ? `<span class="transaction-note" style="display:block">${escapeHtml(secondLine)}</span>` : ''}
+    </span>
+    <span class="transaction-amount num ${isMoneyIn && !transaction.isExcluded ? 'positive' : ''}">${amountText}${transaction.time ? `<small>${escapeHtml(formatClockTime(transaction.time))}</small>` : ''}</span>
+  </button>`;
+}

@@ -1,0 +1,117 @@
+// The sums behind every page: how much you spent, how much came in, by category and over time.
+
+import { addMonths, daysInMonth, todayIsoDate } from '../core/format.js';
+import { roundToCents } from '../core/math.js';
+import { isSpendingKind } from './kinds.js';
+
+/** A period is one calendar month ({ mode: 'month', month: '2026-10' }) or everything ({ mode: 'all' }). */
+export function isInPeriod(transaction, period) {
+  return period.mode === 'all' || transaction.month === period.month;
+}
+
+/** Adds an amount to a running total kept in a Map. */
+function addTo(map, key, amount) {
+  map.set(key, (map.get(key) || 0) + amount);
+}
+
+/**
+ * Totals for a list of transactions. Spending is positive: a $12 charge adds 12, a $5 refund takes 5 off.
+ * Tuition, transfers, card payments, investing and cancelled items stay out of spending and money in.
+ */
+export function summarizeTransactions(database, transactions) {
+  const totals = {
+    spent: 0,
+    moneyIn: 0,
+    familySupport: 0,
+    invested: 0,
+    tuitionIn: 0,
+    tuitionOut: 0,
+    purchaseCount: 0,
+    spentByCategory: new Map(),
+    spentByGroup: new Map(),
+    moneyInByCategory: new Map(),
+  };
+
+  for (const transaction of transactions) {
+    for (const part of transaction.parts) {
+      const group = database.categories.get(part.category)?.group || 'Other';
+
+      if (isSpendingKind(part.kind)) {
+        const spent = -part.amount; // a charge is negative in its account, so flip it
+        totals.spent += spent;
+        addTo(totals.spentByCategory, part.category, spent);
+        addTo(totals.spentByGroup, group, spent);
+        totals.purchaseCount++;
+      } else if (part.kind === 'family') {
+        totals.familySupport += part.amount;
+        totals.moneyIn += part.amount;
+        addTo(totals.moneyInByCategory, part.category, part.amount);
+      } else if (part.kind === 'income') {
+        totals.moneyIn += part.amount;
+        addTo(totals.moneyInByCategory, part.category, part.amount);
+      } else if (part.kind === 'invest') {
+        totals.invested += -part.amount;
+      } else if (part.kind === 'tuition') {
+        if (part.amount > 0) totals.tuitionIn += part.amount;
+        else totals.tuitionOut += -part.amount;
+      }
+    }
+  }
+
+  for (const key of ['spent', 'moneyIn', 'familySupport', 'invested', 'tuitionIn', 'tuitionOut']) {
+    totals[key] = roundToCents(totals[key]);
+  }
+  totals.net = roundToCents(totals.moneyIn - totals.spent);
+  return totals;
+}
+
+/**
+ * Spending added up day by day through one month: [{ day: 1, value: 12.5 }, { day: 2, value: 30 }, …].
+ * The current month stops at today, a past month runs to its last day, a future month is empty.
+ */
+export function runningSpendingByDay(database, month) {
+  const dayCount = daysInMonth(month);
+  const spentOnDay = new Array(dayCount).fill(0);
+
+  for (const transaction of database.transactions) {
+    if (transaction.month !== month) continue;
+    const dayIndex = Number(transaction.date.slice(8)) - 1;
+    for (const part of transaction.parts) {
+      if (isSpendingKind(part.kind)) spentOnDay[dayIndex] += -part.amount;
+    }
+  }
+
+  const today = todayIsoDate();
+  let lastDay = 0;
+  if (today.startsWith(month)) lastDay = Number(today.slice(8));
+  else if (today > month) lastDay = dayCount;
+
+  let runningTotal = 0;
+  return spentOnDay.slice(0, lastDay).map((spent, index) => {
+    runningTotal += spent;
+    return { day: index + 1, value: roundToCents(runningTotal) };
+  });
+}
+
+/**
+ * This month so far against the same point last month: by day 16 you'd spent X, last month Y.
+ * Null when there is no previous month to compare with.
+ */
+export function paceAgainstLastMonth(database, month) {
+  const previousMonth = addMonths(month, -1);
+  const thisMonth = runningSpendingByDay(database, month);
+  const lastMonth = runningSpendingByDay(database, previousMonth);
+  if (!thisMonth.length || !lastMonth.length || !database.months.includes(previousMonth)) return null;
+
+  const day = thisMonth.length;
+  const lastMonthByThen = lastMonth[Math.min(day, lastMonth.length) - 1]?.value ?? 0;
+  return { spentSoFar: thisMonth[thisMonth.length - 1].value, lastMonthByThen, previousMonth, day };
+}
+
+/** One row per month for the last few months: spending by group and money in. */
+export function monthlyTotals(database, monthCount = 6) {
+  return database.months.slice(-monthCount).map((month) => {
+    const totals = summarizeTransactions(database, database.transactions.filter((transaction) => transaction.month === month));
+    return { month, spent: totals.spent, moneyIn: totals.moneyIn, spentByGroup: totals.spentByGroup };
+  });
+}
