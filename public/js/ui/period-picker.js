@@ -4,7 +4,8 @@
 // In "all" mode the month is remembered, so tapping the month label brings you back to it.
 
 import { escapeHtml } from '../core/dom.js';
-import { addMonths, formatMonthAndYear, todayIsoDate } from '../core/format.js';
+import { addMonths, formatMonthAndYear, formatMonthName, todayIsoDate } from '../core/format.js';
+import { groupBy } from '../core/math.js';
 import { sessionStore, STORAGE_KEYS } from '../core/storage.js';
 import { ICONS } from '../icons.js';
 
@@ -24,6 +25,19 @@ export function savedPeriod() {
 
 export function savePeriod(period) {
   sessionStore.write(STORAGE_KEYS.selectedPeriod, period);
+}
+
+/**
+ * The months with data as choices for a dropdown (ui/select-menu.js), newest first, under a heading for
+ * each year: [{ heading: '2026', options: [{ value: '2026-10', label: 'October', buttonLabel: 'October 2026' }, …] }].
+ */
+export function monthChoiceGroups(database) {
+  const monthsNewestFirst = [...database.months].reverse();
+  const monthsByYear = groupBy(monthsNewestFirst, (month) => month.slice(0, 4));
+  return [...monthsByYear.entries()].map(([year, months]) => ({
+    heading: year,
+    options: months.map((month) => ({ value: month, label: formatMonthName(month), buttonLabel: formatMonthAndYear(month) })),
+  }));
 }
 
 export function periodPickerHtml(period, database) {

@@ -38,8 +38,13 @@ export const GROUP_ORDER = Object.keys(GROUP_PALETTE_SLOT);
 
 const NEUTRAL_COLOR = 'var(--palette-0)';
 
+/** Which palette slot (0–8) a group uses. Charts drawn outside the page, like the PDF report, need the number itself. */
+export function groupPaletteSlot(group) {
+  return GROUP_PALETTE_SLOT[group] ?? 0;
+}
+
 export function groupColor(group) {
-  return `var(--palette-${GROUP_PALETTE_SLOT[group] ?? 0})`;
+  return `var(--palette-${groupPaletteSlot(group)})`;
 }
 
 /** A transaction's dot: its group's color, or neutral gray when it doesn't count toward anything. */

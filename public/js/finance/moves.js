@@ -2,7 +2,8 @@
 
 import { roundToCents } from '../core/math.js';
 
-const MOVE_KINDS = new Set(['transfer', 'card_payment', 'invest']);
+/** Kinds that only move your own money from one place to another: between accounts, onto the card, into investments. */
+export const MOVE_KINDS = new Set(['transfer', 'card_payment', 'invest']);
 
 /**
  * Groups moves by route (from → to), e.g. "Chase Checking → Zolve Credit Card, 3 times, $461".

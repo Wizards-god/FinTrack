@@ -17,12 +17,81 @@ This web app signs in with **read-only** Google Drive access and turns that data
 
 | Page | What's on it |
 |---|---|
-| **Overview** | Spent this month, pace against last month, money in (Family Support and other), net, card owed, spending by category, recent activity, and anything that needs a look |
+| **Overview** | Spent this month, pace against last month and where the month is heading, money in (Family Support and other), net, card owed, spending by category, recent activity, and anything that needs a look |
 | **Spendable** | Cash across my bank accounts minus what I owe on the card, and how long it lasts at my recent pace |
-| **Activity** | Every transaction, with search and filters. A detail sheet shows the receipt, note, split and linked transaction |
+| **Activity** | Every transaction, with search, filters and saved searches. A detail sheet shows the receipt, note, split and linked transaction, and links to everything bought at that place |
+| **Insights** | This week in a few lines, where the month is heading (with a likely range), unusual activity (possible duplicates, unusually large purchases, categories running high), recurring charges and subscriptions (with price changes), top merchants, and when I spend: a calendar, by day of the week, by time of day |
 | **Flow** | Where money came from and went (Sankey), monthly spending by group, moves between accounts, money in vs spending |
-| **Accounts** | Balances, the Zolve card (owed, limit used, how much is itemized), and data and sync settings, including Sign out |
-| **Review** | Flagged transactions with ready-made override lines, receipts waiting for a match, card stretches no screenshot covers, standing rules, and the sync log |
+| **Accounts** | Balances, the Zolve card (owed, limit used, how much is itemized), and data and sync settings: notifications, Export PDF, Hide amounts and Sign out |
+| **Review** | Flagged transactions with ready-made override lines, unusual activity to check or mark as fine, receipts waiting for a match, card stretches no screenshot covers, standing rules, and the sync log |
+| **A merchant's page** | Everything at one place: total spent, visits, how often, its share of my spending, month by month, and every purchase. Opens from Insights, Compare, or *All purchases at…* in a transaction's detail sheet |
+| **Compare** | Any two periods side by side, each a month or any range of days (the first half of September against the first half of October, say): the totals (with spending per day when the two aren't the same length), every category, the places that changed the most, and places that are new or gone. Opens from Insights |
+
+The last two aren't in the tab bar; while one is open, Insights stays highlighted.
+
+On a phone the tab bar has six tabs: Review is the flag button in the top bar, next to the theme button, with the same count of things waiting.
+
+## Searching Activity
+
+Type words to find them anywhere in a transaction (merchant, bank text, note, category, receipt, account), or add filters. Mix them freely: every piece has to match. *Search tips* under the search box has the same cheat-sheet.
+
+| Type | Finds |
+|---|---|
+| `coffee` | the word, anywhere in the transaction |
+| `"gas station"` | the whole phrase. Quotes keep spaces together in filters too: `cat:"dining out"` |
+| `12.50` | that amount |
+| `-starbucks`, `-cat:food` | leaves out whatever the piece after the minus would find. Works with any filter |
+| `>50`, `>=50`, `<20`, `<=20`, `=12.50` | by size of the amount, whether money went out or came in |
+| `10..50` | between $10 and $50, both included (`50..` and `..50` leave one end open) |
+| `cat:food` | a category, or a whole group: `cat:food` finds Dining Out and Groceries |
+| `m:target` or `merchant:target` | a merchant |
+| `acct:card` | an account |
+| `type:refund` | a kind: spend, refund, in, family, income, transfer, card, tuition, invest, void |
+| `is:flagged` | also `is:pending`, `is:excluded`, `is:in` (money arrived) and `is:out` (money left) |
+| `has:receipt` | also `has:note` and `has:time` |
+| `on:2026-09-05` | that day (`on:2026-09` is the whole month) |
+| `month:2026-09` | that month |
+| `from:2026-09-01 to:2026-09-30` | a date range, both ends included |
+| `day:sat` | a day of the week |
+
+A search with a date in it (`on:`, `from:`, `to:`, `month:`) looks through every month, whatever month is picked at the top. Anything the search can't read, like `colour:red`, is named under the search box and skipped; the rest still works. A split transaction matches `cat:` and `type:` when any of its parts does.
+
+Other pages link into Activity with these filters: a day on the Insights calendar opens `on:2026-10-16`, and a category running high opens that category (in the Category dropdown) with `month:2026-10`.
+
+## Saved searches
+
+Once any filter is on, **Save search** keeps the whole set (the search box, the dropdowns and the toggles) under a name, as a chip above the list. Tap a chip to bring those filters back; × deletes it. The chip for the filters on screen is highlighted. Saved searches stay in this browser; they don't sync to my other devices.
+
+## Exporting a PDF
+
+**Export PDF** (the download button in the laptop sidebar, or the buttons on Accounts and Insights) makes a spending report for a month, all time, or any range of dates: the totals, a chart of spending by category, the top merchants, and a table of every merchant. The PDF is made in the browser; nothing is uploaded anywhere. It comes out in whichever theme the app is in when I press Download: white pages in light mode, charcoal pages in dark mode.
+
+**Include full transaction history** adds every transaction in the period, month by month. It's off by default. Even when it's on, transfers, card payments and moves into investments are left out: they only move my own money between my own accounts. Tuition pass-through and cancelled charges are listed, marked as such.
+
+The PDF uses the standard PDF fonts, so characters they don't have (emoji, most non-Latin scripts) print as `?`.
+
+## Hiding amounts
+
+The eye button (sidebar, phone top bar, and Accounts) blurs every amount in the app, chart labels and tooltips included, for checking FinTrack on the bus or while sharing my screen. It's remembered on this device and applied before the page draws, so a reload never flashes the real numbers. Press it again to show them. While amounts are hidden, notifications are always discreet (see below).
+
+## Offline use
+
+The installed app opens without a connection. A small service worker (`public/sw.js`) saves the app's own files once a page has loaded, so offline works from the first visit on, and again straight after an update. Offline, FinTrack shows the copy of the database kept on this device, with a banner saying how old it is. Syncing needs the connection; when it comes back, FinTrack syncs quietly by itself if I'm signed in. Google Fonts can't load offline, so the text falls back to the system font.
+
+## Notifications
+
+Turn them on in **Accounts → Data & sync**, or at the bottom of *This week* on Insights. FinTrack then sends:
+
+- a note when there's something new and unusual from the past 7 days. An item is never sent twice, and never once I've marked it as fine;
+- the weekly summary, once a week, on the first sync on or after Monday.
+
+They're **discreet** by default, because notifications can show on a lock screen: "2 new things to look at", "Your weekly summary is ready", never a merchant or an amount. **Show details** (under Notifications in Accounts) switches to detailed ones: one per unusual item with what and how much (up to 3, then an "N more things" summary), and the summary's actual numbers. Hide amounts always makes them discreet again.
+
+A native Android app could show a safe version on the lock screen and the details once the phone is unlocked (Android's `VISIBILITY_PRIVATE`), but a web app can't: the browser's notification API has no such setting. Android itself can hide what notifications say on the lock screen, in its notification settings.
+
+To be honest about when they arrive: FinTrack has no server, so nothing can wake it up. The notifications come from the app itself: as soon as I open it (from the copy of last night's data saved on this device, no sign-in needed), and again after each sync with Drive (coming back to it after 10 minutes, the connection coming back, or pressing Sync). So they arrive while FinTrack is open or sitting in a background tab, never while it's fully closed. On an iPhone, notifications only work once FinTrack is added to the home screen. They're never sent for the demo. Tapping one opens Insights.
+
+**Every morning, without opening FinTrack:** the nightly sync can also send a short summary to the free ntfy app at 8 am ("October is running 15% ahead of September · 2 things need a look"; Mondays add last week). It's `sync/morning_notification.py`, and SETUP.md (step 4) says how to turn it on.
 
 ## How money is counted
 
@@ -58,6 +127,7 @@ Either way it runs at <http://localhost:8383>. It only listens on this device an
 ```
 public/                    everything the browser loads (this folder is what Vercel serves)
   index.html               the page shell
+  sw.js                    the service worker: opens the installed app offline, and opens FinTrack from a notification
   css/app.css              all styles: theme colours, layout, components (from parjanya.me: Poppins, warm paper / charcoal, gold)
   manifest.webmanifest     makes it installable on the home screen
   icons/                   app icons
@@ -65,19 +135,38 @@ public/                    everything the browser loads (this folder is what Ver
   js/
     app.js                 start-up, page routing, syncing, and every button and click
     config.js              Google client ID and where the database lives (nothing secret)
-    theme.js               picks light or dark before the page paints
+    theme.js               picks light or dark (and Hide amounts) before the page paints
+    fonts.js               loads the Poppins font without making the page wait for it
     icons.js               the SVG icons
-    core/                  small helpers: number and date formatting, math, DOM, local storage
+    core/                  small helpers: number and date formatting, math, DOM, local storage, registering sw.js
     google/                Google sign-in (popup, or redirect on iPhone) and Drive reads
     data/                  loading the database, and turning its compact JSON into readable records
+      offline-store.js     the copy of the database kept on this device (IndexedDB)
+      search-query.js      the Activity search language: cat:, >50, on:…
     finance/               the money logic: totals, spendable, card coverage, moves, money flow
+      spending.js          what counts as spending, totals per merchant, and "today" for the numbers
+      recurring.js         bills and subscriptions that come back on a schedule
+      anomalies.js         unusual activity: big purchases, doubled charges, categories running high
+      digest.js            the week in a few sentences
+      projection.js        where this month is heading, with a likely range
+      patterns.js          when I spend: by day of the week, by time of day, day by day
+      merchants.js         everything about one merchant
+      compare.js           two periods side by side (months or any ranges of days)
+    export/                the PDF spending report: a small PDF writer, and the report drawn with it
     ui/                    shared pieces: the app frame, period picker, transaction rows and sheet, charts
-    views/                 one file per page
+      charts/heatmap.js    the weekday × time-of-day grid and the calendar
+      export-sheet.js      the options for the PDF report
+      select-menu.js       the app's own dropdown (the PDF report's period)
+      privacy.js           Hide amounts
+      notifications.js     what to send after a sync, and sending it
+      dismissals.js        unusual items marked as fine
+    views/                 one file per page, including insights.js, merchant.js and compare.js
 tools/
   serve.py                 the local server behind serve.cmd / serve.sh
   make_demo.py             regenerates public/demo
 sync/
   validate.py              checks the database before the nightly job uploads it
+  morning_notification.py  the 8 am summary the nightly job sends to the ntfy app
   NIGHTLY_SYNC.md          the nightly job's instructions (git-ignored: it names my accounts, family and Drive folders)
 vercel.json                hosting settings: serve public/, security headers
 ```
@@ -90,5 +179,5 @@ There's no build step and there are no dependencies. The only third parties the 
 - **No secrets in this repo.** The Google client ID in `config.js` is public by design: every web app that uses Google sign-in shows it to the browser. The OAuth client *secret* isn't used by FinTrack at all, and `.gitignore` keeps likely secret files out.
 - **Read-only access.** The app can only *read* Drive (`drive.readonly`). Only the nightly job writes to the database.
 - **Nobody else can sign in.** The Google OAuth app stays in Testing mode with only my account as a test user, so Google refuses everyone else. Anyone who opens the site sees the welcome screen and nothing more.
-- **On the device.** The browser keeps a copy of the database in local storage, for instant start-up. **Sign out** (Accounts page) deletes it.
+- **On the device.** The browser keeps a copy of the database in IndexedDB (local storage, where IndexedDB doesn't work), for instant start-up and offline use. **Sign out** (Accounts page) deletes it. The service worker's cache holds only FinTrack's own files, never anything from Google Drive. Saved searches, items marked as fine and the Hide amounts setting stay in this browser too.
 - **Optional extra lock.** Vercel can put the whole site behind a Vercel login (SETUP.md, step 2).

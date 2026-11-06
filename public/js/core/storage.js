@@ -1,7 +1,8 @@
 // Everything FinTrack remembers inside this browser, in one place.
 //
-// localStorage survives closing the app (sign-in token, your theme, the saved copy of the
-// database). sessionStorage only lasts for this tab (the month you're looking at).
+// localStorage survives closing the app (sign-in token, your theme, your saved searches…).
+// sessionStorage only lasts for this tab (the month you're looking at). The saved copy of the
+// database is bigger, so it lives in IndexedDB instead (data/offline-store.js).
 // Every read and write is wrapped in try/catch: private windows and strict browser settings
 // can block storage completely, and the app should keep working, just with a worse memory.
 
@@ -12,8 +13,16 @@ export const STORAGE_KEYS = {
   hasConnectedBefore: 'ft.connected',
   googleEmail: 'ft.email',
   databaseFolderId: 'ft.dbFolder',
-  savedDatabase: 'ft.db', // the last copy fetched from Drive, for an instant start next time
+  savedDatabase: 'ft.db', // the last copy fetched from Drive, only where IndexedDB doesn't work (see data/database.js)
   dataSource: 'ft.mode', // 'drive' or 'demo'
+  privacyMode: 'ft.privacy', // true while amounts are hidden
+  savedFilters: 'ft.filters', // Activity searches you saved: [{ name, query }]
+  dismissedInsights: 'ft.dismissed', // ids of unusual-activity items you've marked as fine
+  notificationsOn: 'ft.notify', // true once you've turned on notifications
+  notificationDetails: 'ft.notifyDetails', // true when notifications may name merchants and amounts (off = discreet)
+  deletePending: 'ft.forgetPending', // true while a sign-out still owes a delete of the saved copy (see data/database.js)
+  notifiedInsights: 'ft.notified', // ids already sent as a notification, so none repeats
+  lastDigestWeek: 'ft.digestWeek', // the week ("2026-10-26") of the last weekly digest notification
 
   // Only for this tab (sessionStorage)
   selectedPeriod: 'ft.period',

@@ -1,13 +1,15 @@
-// Review: everything the nightly sync couldn't settle on its own, how to answer it, the sync log
-// and the standing rules.
+// Review: everything the nightly sync couldn't settle on its own, spending that looks unusual, how to
+// answer it all, the sync log and the standing rules.
 
 import { ICONS } from '../icons.js';
-import { escapeHtml } from '../core/dom.js';
+import { escapeHtml, escapeHtmlMarkingAmounts } from '../core/dom.js';
 import { countOf, formatMoney, formatShortDate, formatSignedMoney, formatTimeAgo } from '../core/format.js';
 import { accountName } from '../data/records.js';
 import { cardCoverage } from '../finance/card.js';
 import { FLAG_TYPES } from '../ui/flag-types.js';
 import { overrideNoteLine } from '../ui/override-note.js';
+import { UNUSUAL_WINDOW_DAYS } from '../finance/anomalies.js';
+import { unusualActivity, unusualItemHtml } from './insights.js';
 
 const LOG_ENTRIES_SHOWN = 12;
 
@@ -18,17 +20,19 @@ export function reviewPage({ database }) {
   const flagged = database.transactions.filter((transaction) => transaction.flag);
   const gaps = database.card?.gaps || [];
   const pendingReceipts = database.pendingReceipts;
-  const nothingWaiting = !flagged.length && !pendingReceipts.length && !gaps.length;
+  const unusual = unusualActivity(database); // { needsALook, markedFine }
+  const nothingWaiting = !flagged.length && !pendingReceipts.length && !gaps.length && !unusual.needsALook.length;
 
   const html = `
   <div class="grid">
     ${nothingWaiting ? '<section class="card span-12 rise"><div class="empty"><b>All clear</b>Nothing needs you right now. Claude flags anything it can\'t sort out on its own.</div></section>' : ''}
     ${missingScreenshotsCard(database, gaps)}
+    ${unusualActivityCard(database, unusual)}
     ${FLAG_TYPES.map((flagType) => flaggedCard(database, flagType, flagged)).join('')}
     ${pendingReceiptsCard(pendingReceipts)}
     <section class="card span-7 rise">
       <div class="card-head"><div><h2 class="card-title">How to correct things</h2><p class="card-sub">Drop a .txt file in your FinTrack folder. One instruction per line, in plain English.</p></div></div>
-      <div class="note-line" style="white-space:pre-wrap">Aug 31 · Alex (Zelle) · +$28.00 → paying me back for dinner
+      <div class="note-line" style="white-space:pre-wrap">Aug 31 · Alex (Zelle) · <span class="num">+$28.00</span> → paying me back for dinner
 The cash deposit on Aug 17 was money from home, count it as Family Support
 Always put Walmart under Groceries and don't ask for a receipt
 The campus shop charge on Aug 24 was school supplies (Education)</div>
@@ -38,10 +42,37 @@ The campus shop charge on Aug 24 was school supplies (Education)</div>
     ${standingRulesCard(database)}
   </div>`;
 
-  const subtitle = flagged.length
-    ? `${countOf(flagged.length, 'transaction')} need${flagged.length === 1 ? 's' : ''} a quick look`
-    : 'Nothing waiting on you';
+  const waiting = [];
+  if (flagged.length) waiting.push(`${countOf(flagged.length, 'transaction')} need${flagged.length === 1 ? 's' : ''} a quick look`);
+  if (unusual.needsALook.length) waiting.push(`${countOf(unusual.needsALook.length, 'unusual thing')} to check`);
+  const subtitle = waiting.length ? waiting.join(' · ') : 'Nothing waiting on you';
   return { title: 'Review', subtitle, html };
+}
+
+/**
+ * Spending that stands out (see finance/anomalies.js), each with the transactions behind it and a
+ * "Looks fine" button. Items you've marked as fine are tucked away underneath, where they can be restored.
+ * Nothing at all when there's neither.
+ */
+function unusualActivityCard(database, { needsALook, markedFine }) {
+  if (!needsALook.length && !markedFine.length) return '';
+
+  const badge = needsALook.length ? ` <span class="badge" style="margin-left:6px;vertical-align:2px">${needsALook.length}</span>` : '';
+  const items = needsALook.map((anomaly) => unusualItemHtml(database, anomaly, { showTransactions: true })).join('');
+  const nothingNew = needsALook.length ? '' : '<p class="small-print" style="margin:0">Nothing new. Anything else that looks out of the ordinary will show up here.</p>';
+
+  return `<section class="card span-12 rise">
+      <div class="card-head"><div><h2 class="card-title">Unusual activity${badge}</h2><p class="card-sub">Spending from the last ${UNUSUAL_WINDOW_DAYS} days that stands out. If it’s what you expected, mark it as fine.</p></div><a class="card-link" href="#/insights">Insights →</a></div>
+      ${items}${nothingNew}
+      ${markedFineList(database, markedFine)}
+    </section>`;
+}
+
+/** "Marked as fine (2)", folded away: items you dismissed that still apply, each with a Restore button. */
+function markedFineList(database, markedFine) {
+  if (!markedFine.length) return '';
+  const items = markedFine.map((anomaly) => unusualItemHtml(database, anomaly, { markedFine: true })).join('');
+  return `<details class="marked-fine"><summary>Marked as fine (${markedFine.length})</summary>${items}</details>`;
 }
 
 /** Card date ranges no screenshot covers yet, and how much spending that probably hides. */
@@ -77,7 +108,7 @@ function flaggedItem(database, transaction) {
   return `<div class="review-item">
       <div class="review-what">${escapeHtml(transaction.merchant)} <span class="small-print">· ${escapeHtml(formatShortDate(transaction.date))} · ${escapeHtml(accountName(database, transaction.accountId))}</span></div>
       <div class="num" style="font-weight:500">${escapeHtml(formatSignedMoney(transaction.amount))}</div>
-      <div class="review-why">${escapeHtml(transaction.flag.message)}</div>
+      <div class="review-why">${escapeHtmlMarkingAmounts(transaction.flag.message)}</div>
       <div class="review-actions">
         <button class="btn small" data-transaction-id="${escapeHtml(transaction.id)}">Details</button>
         ${copyButton}
@@ -91,7 +122,7 @@ function pendingReceiptsCard(pendingReceipts) {
   const rows = pendingReceipts.map((receipt) => {
     const date = receipt.date ? escapeHtml(formatShortDate(receipt.date)) : 'no date';
     const waiting = receipt.waitingSince ? ` · waiting since ${escapeHtml(formatShortDate(receipt.waitingSince))}` : '';
-    return `<div class="review-item"><div class="review-what">${escapeHtml(receipt.merchant || receipt.fileName)} <span class="small-print">· ${date}</span></div><div class="num">${receipt.amount != null ? formatMoney(receipt.amount) : ''}</div><div class="review-why">${escapeHtml(receipt.summary)}${waiting}</div></div>`;
+    return `<div class="review-item"><div class="review-what">${escapeHtml(receipt.merchant || receipt.fileName)} <span class="small-print">· ${date}</span></div><div class="num">${receipt.amount != null ? formatMoney(receipt.amount) : ''}</div><div class="review-why">${escapeHtmlMarkingAmounts(receipt.summary)}${waiting}</div></div>`;
   });
 
   return `<section class="card span-12 rise">

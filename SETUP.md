@@ -85,7 +85,35 @@ git push
 
 It opens full-screen like an app, and it keeps your last-synced data for instant start-up.
 
-## 4. Run it on your computer or phone (optional)
+## 4. A notification every morning (optional)
+
+After the nightly sync, a short summary arrives on your phone at 8 am, through the free **ntfy** app. You don't need to open FinTrack, sign in, or use email. It looks like this:
+
+> **FinTrack · Friday, Oct 17**
+> October is running 15% ahead of September · 2 things need a look
+
+Mondays add how last week compared with the week before. Tapping it opens FinTrack.
+
+1. Install **ntfy** on your phone: App Store (iPhone) or Play Store (Android). No account needed.
+2. Make up a private topic name. Anyone who knows it can read the messages, so make it long and random. This prints one:
+   ```
+   python3 -c "import secrets; print('fintrack-' + secrets.token_urlsafe(16))"
+   ```
+3. In the ntfy app, tap **+** and subscribe to that topic (server: ntfy.sh).
+4. In `sync/NIGHTLY_SYNC.md`, add this as a new step between "### 8. Tidy the inbox" and "### 9. Finish", and renumber "Finish" to "### 10. Finish" (nothing else in the runbook refers to its number). Put your topic in it:
+
+   > ### 9. Morning notification
+   > Only after step 7 succeeded: write the script under "Morning notification script" (at the end of this file) to `/tmp/fintrack/morning_notification.py`, word for word, and run
+   > `python3 /tmp/fintrack/morning_notification.py /tmp/fintrack/db <your topic>`.
+   > It asks ntfy to deliver the summary at 8:00 am Chicago time. If it prints "Could not reach ntfy" and a link, open that link once with the web fetch tool instead; that sends the same message. A failure here never affects the sync, but mention it in the step 10 summary.
+
+   Then add a `## Morning notification script (/tmp/fintrack/morning_notification.py)` section at the very end, after the Validator, holding the whole of `sync/morning_notification.py`, the same way the runbook carries `validate.py`. In the "## Tools" section, add the web fetch tool to the tools it loads, for the fallback link. Then update the scheduled task with the file (as below).
+
+5. To try it straight away on your computer: `python3 sync/morning_notification.py public/demo <your topic> --now` sends a demo message.
+
+The message is **discreet** by default: percentages and counts, no dollar amounts or merchant names, because it shows on your lock screen and passes through ntfy's server. Add `--details` to the command in step 4 if you'd rather see amounts ("Spent $23.40 yesterday · $745.74 so far in October…").
+
+## 5. Run it on your computer or phone (optional)
 
 | Where | How |
 |---|---|
