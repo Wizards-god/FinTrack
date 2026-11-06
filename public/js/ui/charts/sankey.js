@@ -110,7 +110,7 @@ export function drawSankey(container, { sources, uses, total }) {
 
       if (isNarrow) {
         const x = isLeft ? leftX + NODE_WIDTH + 6 : rightX - 6;
-        return `<text class="chart-label" x="${x}" y="${labelY + 4}" text-anchor="${isLeft ? 'start' : 'end'}">${name} <tspan class="num" style="fill:var(--faint)">${amount}</tspan></text>`;
+        return `<text class="chart-label" x="${x}" y="${labelY + 4}" text-anchor="${isLeft ? 'start' : 'end'}">${name} <tspan class="num chart-amount">${amount}</tspan></text>`;
       }
 
       const x = isLeft ? leftX - 10 : rightX + NODE_WIDTH + 10;

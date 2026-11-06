@@ -55,7 +55,7 @@ function spendableHero(database, money) {
   const cardDataIsOld = cardDataTakenAt && Date.now() - new Date(cardDataTakenAt).getTime() > CARD_DATA_IS_OLD_AFTER_MS;
 
   const explanation = isNegative
-    ? `You owe <b>${formatMoney(-money.spendable)}</b> more on your card than you have in your bank accounts.`
+    ? `You owe <b class="num">${formatMoney(-money.spendable)}</b> more on your card than you have in your bank accounts.`
     : 'Everything in your bank accounts minus what you owe on your card. Spend up to this and you can still pay the card off in full.';
 
   let freshnessWarning = '';
@@ -111,7 +111,10 @@ function splitBar(money) {
         <div class="split-spendable" style="width:${spendablePercent}%"></div>
         <div class="split-owed" style="width:${100 - spendablePercent}%"></div>
       </div>
-      <div class="legend"><span><i style="background:var(--positive)"></i>Spendable ${formatMoney(Math.max(money.spendable, 0))}</span><span><i class="hatch"></i>Set aside for the card ${formatMoney(setAside)}</span></div>`;
+      <div class="legend">
+        <span><i style="background:var(--positive)"></i><span>Spendable <span class="num">${formatMoney(Math.max(money.spendable, 0))}</span></span></span>
+        <span><i class="hatch"></i><span>Set aside for the card <span class="num">${formatMoney(setAside)}</span></span></span>
+      </div>`;
 }
 
 /** Spending pace over the last 30 days, and how many days spendable lasts at that pace. */
@@ -128,7 +131,7 @@ function howLongItLasts(money, burnRate) {
       runway = '<p class="card-sub">Nothing to run down: spendable is below zero.</p>';
     }
     body = `<div class="stat-value num">${formatMoney(burnRate.perDay)}<span class="unit"> / day</span></div>
-           <p class="card-sub" style="margin:4px 0 16px">${formatMoney(burnRate.total)} left your accounts for purchases and card bills since ${escapeHtml(formatShortDate(burnRate.start))}.</p>
+           <p class="card-sub" style="margin:4px 0 16px"><span class="num">${formatMoney(burnRate.total)}</span> left your accounts for purchases and card bills since ${escapeHtml(formatShortDate(burnRate.start))}.</p>
            ${runway}`;
   } else {
     body = '<div class="empty"><b>No spending in the last 30 days</b>Nothing left your accounts for purchases or card bills.</div>';
@@ -148,7 +151,7 @@ function cardSummary(database, card) {
   const percentUsed = limit ? Math.min(100, (owed / limit) * 100) : null;
   const gaps = database.card?.gaps || [];
 
-  const availability = limit ? ` · ${formatMoney(limit - owed)} of ${formatMoney(limit)} available` : '';
+  const availability = limit ? ` · <span class="num">${formatMoney(limit - owed)}</span> of <span class="num">${formatMoney(limit)}</span> available` : '';
   const meter = percentUsed != null
     ? `<div class="meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percentUsed.toFixed(0)}" aria-label="Credit used"><div style="width:${percentUsed}%"></div></div>
         <div class="account-row" style="margin-top:8px"><span>${percentUsed.toFixed(1)}% of the limit used</span><b class="num">${formatMoney(owed)}</b></div>`
@@ -158,7 +161,7 @@ function cardSummary(database, card) {
     : '';
 
   return `<section class="card span-12 rise">
-        <div class="card-head"><div><h2 class="card-title">${escapeHtml(card.name)}</h2><p class="card-sub">Pay ${formatMoney(owed)} to clear it${availability}</p></div><a class="card-link" href="#/accounts">Card details →</a></div>
+        <div class="card-head"><div><h2 class="card-title">${escapeHtml(card.name)}</h2><p class="card-sub">Pay <span class="num">${formatMoney(owed)}</span> to clear it${availability}</p></div><a class="card-link" href="#/accounts">Card details →</a></div>
         ${meter}
         ${gapNote}
       </section>`;
