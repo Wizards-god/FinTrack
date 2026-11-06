@@ -87,7 +87,7 @@ It opens full-screen like an app, and it keeps your last-synced data for instant
 
 ## 4. A notification every morning (optional)
 
-After the nightly sync, a short summary arrives on your phone at 8 am, through the free **ntfy** app. You don't need to open FinTrack, sign in, or use email. It looks like this:
+After the nightly sync, a short summary arrives on your phone at 6 am, through the free **ntfy** app. You don't need to open FinTrack, sign in, or use email. It looks like this:
 
 > **FinTrack · Friday, Oct 17**
 > October is running 15% ahead of September · 2 things need a look
@@ -105,7 +105,7 @@ Mondays add how last week compared with the week before. Tapping it opens FinTra
    > ### 9. Morning notification
    > Only after step 7 succeeded: write the script under "Morning notification script" (at the end of this file) to `/tmp/fintrack/morning_notification.py`, word for word, and run
    > `python3 /tmp/fintrack/morning_notification.py /tmp/fintrack/db <your topic>`.
-   > It asks ntfy to deliver the summary at 8:00 am Chicago time. If it prints "Could not reach ntfy" and a link, open that link once with the web fetch tool instead; that sends the same message. A failure here never affects the sync, but mention it in the step 10 summary.
+   > It asks ntfy to deliver the summary at 6:00 am Chicago time. If it prints "Could not reach ntfy" and a link, open that link once with the web fetch tool instead; that sends the same message. A failure here never affects the sync, but mention it in the step 10 summary.
 
    Then add a `## Morning notification script (/tmp/fintrack/morning_notification.py)` section at the very end, after the Validator, holding the whole of `sync/morning_notification.py`, the same way the runbook carries `validate.py`. In the "## Tools" section, add the web fetch tool to the tools it loads, for the fallback link. Then update the scheduled task with the file (as below).
 
