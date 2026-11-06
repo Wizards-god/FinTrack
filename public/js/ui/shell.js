@@ -43,7 +43,7 @@ function navigationLinks(routes, currentRouteName, reviewCount, { forTabBar = fa
     .map(([name, route]) => {
       const current = name === highlightedRouteName ? 'aria-current="page"' : '';
       const badge = name === 'review' ? reviewBadge(reviewCount) : '';
-      return `<a href="#/${name}" ${current}>${route.icon}<span>${route.label}</span>${badge}</a>`;
+      return `<a href="/${name}" ${current}>${route.icon}<span>${route.label}</span>${badge}</a>`;
     })
     .join('');
 }
@@ -71,10 +71,10 @@ function privacyButton(classes) {
 function topBarReviewLink(currentRouteName, reviewCount) {
   const current = currentRouteName === 'review' ? 'aria-current="page"' : '';
   const label = reviewCount ? `Review, ${reviewCount} to review` : 'Review';
-  return `<a class="btn icon ghost topbar-review" href="#/review" ${current} aria-label="${label}" title="Review">${ICONS.review}${reviewBadge(reviewCount)}</a>`;
+  return `<a class="btn icon ghost topbar-review" href="/review" ${current} aria-label="${label}" title="Review">${ICONS.review}${reviewBadge(reviewCount)}</a>`;
 }
 
-const brandLink = `<a class="brand" href="#/overview">${BRAND_MARK}<span class="brand-name">Fin<span>Track</span></span></a>`;
+const brandLink = `<a class="brand" href="/overview">${BRAND_MARK}<span class="brand-name">Fin<span>Track</span></span></a>`;
 
 export function shellHtml(routes, currentRouteName, database) {
   const reviewCount = needsReviewCount(database);

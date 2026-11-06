@@ -530,8 +530,14 @@ details[open] summary .card-title::after { content: " −"; }
   display: flex; flex-direction: column; outline: none;
 }
 .sheet-wrap.show .sheet { transform: none; }
-.sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 16px 8px 22px; }
-.sheet-body { overflow-y: auto; padding: 4px 22px 28px; -webkit-overflow-scrolling: touch; }
+/* The sheet's contents (#sheet-content: the head and the body) fill the rest of the sheet below the grabber.
+   min-height: 0 lets this box, and the body inside it, be shorter than their contents; without it they grow
+   to fit everything, the bottom is cut off by the screen edge, and there's nothing to scroll. */
+#sheet-content { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 16px 8px 22px; flex-shrink: 0; }
+/* Only the body scrolls, so the close button stays in view. overscroll-behavior stops the page behind
+   from scrolling when you reach the end of the sheet. */
+.sheet-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 22px 28px; -webkit-overflow-scrolling: touch; }
 .grabber { display: none; }
 @media (max-width: 899px) {
   .sheet { top: auto; left: 0; width: 100%; max-height: 88vh; border-left: 0; border-top: 1px solid var(--border); border-radius: var(--radius-large) var(--radius-large) 0 0; transform: translateY(100%); padding-bottom: var(--safe-area-bottom); }

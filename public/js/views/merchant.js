@@ -1,4 +1,4 @@
-// One merchant's page (#/merchant?m=campus%20burrito): how much you've spent there, how often you go,
+// One merchant's page (/merchant?m=campus%20burrito): how much you've spent there, how often you go,
 // how that changed month by month, and every purchase. Opened from Insights, Compare and the detail sheet.
 
 import { escapeHtml } from '../core/dom.js';
@@ -26,7 +26,7 @@ export function merchantPage({ database, params }) {
   if (!detail) return unknownMerchantPage();
 
   const html = `
-  <a class="back-link" href="#/insights">← Insights</a>
+  <a class="back-link" href="/insights">← Insights</a>
   <div class="grid">
     ${spentHero(detail, today)}
     <div class="stats span-6">
@@ -54,7 +54,7 @@ export function merchantPage({ database, params }) {
 /** Shown when the link names a merchant that isn't in your spending (an old link, or a name that changed). */
 function unknownMerchantPage() {
   const html = `
-  <a class="back-link" href="#/insights">← Insights</a>
+  <a class="back-link" href="/insights">← Insights</a>
   <section class="card rise">
     <div class="empty"><b>No purchases here</b>Nothing in your spending matches this place. Its name may have changed since this link was made.</div>
   </section>`;
@@ -196,7 +196,7 @@ function transactionsCard(database, detail) {
 
   // Activity's search understands merchant:"…" and finds this place by name. The from: date (your
   // first visit) makes Activity look through every month, not just the one its period picker is on.
-  const activityLink = `#/activity?q=${encodeURIComponent(`merchant:"${detail.merchant}" from:${detail.firstDate}`)}`;
+  const activityLink = `/activity?q=${encodeURIComponent(`merchant:"${detail.merchant}" from:${detail.firstDate}`)}`;
 
   return `<section class="card span-12 rise">
       <div class="card-head"><div><h2 class="card-title">Every purchase</h2><p class="card-sub">Newest first · refunds and cancelled charges included</p></div><a class="card-link" href="${escapeHtml(activityLink)}">Search in Activity →</a></div>

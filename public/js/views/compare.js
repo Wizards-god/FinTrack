@@ -1,9 +1,10 @@
-// Compare two periods (#/compare?a=2026-09&b=2026-10): two months, or any two ranges of days
-// (#/compare?a=2026-09-01..2026-09-15&b=2026-10-01..2026-10-15). The totals side by side, which categories
+// Compare two periods (/compare?a=2026-09&b=2026-10): two months, or any two ranges of days
+// (/compare?a=2026-09-01..2026-09-15&b=2026-10-01..2026-10-15). The totals side by side, which categories
 // and places went up or down, and where you spent in one period but not the other.
 // The periods live in the address bar, so a comparison can be bookmarked and Back steps through them.
 
 import { escapeHtml } from '../core/dom.js';
+import { goTo } from '../core/navigation.js';
 import { addDays, formatMoney, formatSignedMoney, lastDayOfMonth, MINUS_SIGN } from '../core/format.js';
 import { compareHref, comparePeriods, percentChange, periodFromText, rangeText } from '../finance/compare.js';
 import { groupColor } from '../finance/kinds.js';
@@ -28,7 +29,7 @@ export function comparePage({ database, period, params }) {
     : '';
 
   const html = `
-  <a class="back-link" href="#/insights">← Insights</a>
+  <a class="back-link" href="/insights">← Insights</a>
   ${periodPicker(database, periodA, periodB)}
   ${samePeriodNote}
   <div class="grid">
@@ -48,7 +49,7 @@ export function comparePage({ database, period, params }) {
     const sides = { a: periodA, b: periodB };
     const show = (side, newPeriodText) => {
       const texts = { a: periodA.text, b: periodB.text, [side]: newPeriodText };
-      location.hash = compareHref(texts.a, texts.b);
+      goTo(compareHref(texts.a, texts.b));
     };
     for (const side of ['a', 'b']) attachSide(page, side, sides[side], show);
   };
@@ -59,7 +60,7 @@ export function comparePage({ database, period, params }) {
 
 function nothingToComparePage() {
   const html = `
-  <a class="back-link" href="#/insights">← Insights</a>
+  <a class="back-link" href="/insights">← Insights</a>
   <section class="card rise">
     <div class="empty"><b>Nothing to compare yet</b>Comparing needs some spending history. Check back once the nightly sync has added some.</div>
   </section>`;

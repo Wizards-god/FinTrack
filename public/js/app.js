@@ -2,6 +2,7 @@
 // and wires up every button. The pages themselves live in views/, the money logic in finance/.
 
 import { copyToClipboard, escapeHtml, findElement, findElements, showToast } from './core/dom.js';
+import { ADDRESS_CHANGED, addressFromOldStyle, goTo, inAppAddressOf } from './core/navigation.js';
 import { registerServiceWorker } from './core/service-worker.js';
 import { sessionStore, STORAGE_KEYS } from './core/storage.js';
 import {
@@ -41,6 +42,8 @@ import { spendablePage } from './views/spendable.js';
  * months"), and while one is open the navigation highlights its parent instead.
  * Review sits in the laptop sidebar like any page, but on a phone it's the flag button in the top
  * bar (inTabBar: false), so the tab bar keeps six tabs.
+ * Each page's address is its name (/insights). Adding a page? Add its name to "rewrites" in vercel.json
+ * too, so that address serves the app (tools/serve.py reads the same list).
  */
 const ROUTES = {
   overview: { label: 'Overview', icon: ICONS.overview, page: overviewPage, hasPeriodPicker: true },
@@ -50,8 +53,8 @@ const ROUTES = {
   flow: { label: 'Flow', icon: ICONS.flow, page: flowPage, hasPeriodPicker: true },
   accounts: { label: 'Accounts', icon: ICONS.accounts, page: accountsPage },
   review: { label: 'Review', icon: ICONS.review, page: reviewPage, inTabBar: false },
-  merchant: { label: 'Merchant', page: merchantPage, hidden: true, parent: 'insights' }, // #/merchant?m=campus%20burrito
-  compare: { label: 'Compare', page: comparePage, hidden: true, parent: 'insights' }, // #/compare?a=2026-09&b=2026-10-01..2026-10-15
+  merchant: { label: 'Merchant', page: merchantPage, hidden: true, parent: 'insights' }, // /merchant?m=campus%20burrito
+  compare: { label: 'Compare', page: comparePage, hidden: true, parent: 'insights' }, // /compare?a=2026-09&b=2026-10-01..2026-10-15
 };
 
 const REFRESH_AFTER_AWAY_MS = 10 * 60 * 1000; // coming back to the app after 10 minutes fetches fresh data
@@ -80,14 +83,31 @@ const appRoot = findElement('#app');
 /* -------------------------------------------------------------------------- */
 
 /**
- * The page named in the address bar (#/activity?q=uber), or Overview for anything unknown.
+ * The page named in the address bar (/activity?q=uber), or Overview for anything unknown.
  * Hidden pages count too: they're only missing from the navigation, not from ROUTES.
  */
 function readAddressBar() {
-  const [path, query] = location.hash.replace(/^#\/?/, '').split('?');
-  // hasOwn rather than ROUTES[path], so "#/constructor" and friends aren't mistaken for pages.
+  const path = location.pathname.replace(/^\//, ''); // "/activity" → "activity"
+  // hasOwn rather than ROUTES[path], so "/constructor" and friends aren't mistaken for pages.
   const routeName = Object.hasOwn(ROUTES, path) ? path : 'overview';
-  return { routeName, params: new URLSearchParams(query || '') };
+  return { routeName, params: new URLSearchParams(location.search) };
+}
+
+/**
+ * Tidies the address bar at start-up, without adding a history entry:
+ *   - an old-style address from a bookmark or an older home-screen icon (/#/activity) becomes /activity;
+ *   - the bare site (/, or /index.html) gets the page it shows, /overview, like every other page.
+ * Anything after the "?" is kept, so "/?demo" becomes "/overview?demo".
+ */
+function tidyAddressBar() {
+  const oldStyleAddress = addressFromOldStyle(location.hash);
+  if (oldStyleAddress) {
+    history.replaceState(null, '', oldStyleAddress);
+    return;
+  }
+  if (location.pathname === '/' || location.pathname === '/index.html') {
+    history.replaceState(null, '', `/overview${location.search}`);
+  }
 }
 
 function showWelcome(problem) {
@@ -272,7 +292,6 @@ async function startDemo() {
     state.database = buildDatabase(await loadDemo());
     state.period = defaultPeriod(state.database);
     state.shellIsDrawn = false;
-    if (!location.hash) location.hash = '#/overview';
     render();
   } catch (error) {
     showWelcome(error.message);
@@ -372,15 +391,16 @@ const ACTIONS = {
 
 // One click listener for the whole app. Buttons say what they do with data attributes.
 document.addEventListener('click', (event) => {
-  // A link inside the open sheet, like "All purchases at…", takes the place of the sheet's own history
-  // entry (see openSheet). Otherwise Back from the new page would land on that leftover entry and
-  // seem to do nothing.
-  const linkInSheet = event.target.closest('#sheet a[href^="#/"]');
-  if (linkInSheet && history.state?.sheet) {
+  // A link to another page of the app ("/activity?cat=Food"): switch page without reloading.
+  const inAppAddress = inAppAddressOf(event);
+  if (inAppAddress) {
     event.preventDefault();
-    closeTransactionSheet({ fromHistory: true });
-    history.replaceState(null, '', linkInSheet.getAttribute('href'));
-    render(); // replaceState doesn't fire hashchange, so draw the new page here
+    // A link inside the open sheet, like "All purchases at…", takes the place of the sheet's own history
+    // entry (see openSheet). Otherwise Back from the new page would land on that leftover entry and
+    // seem to do nothing.
+    const isLinkInOpenSheet = Boolean(event.target.closest('#sheet')) && history.state?.sheet;
+    if (isLinkInOpenSheet) closeTransactionSheet({ fromHistory: true });
+    goTo(inAppAddress, { replace: isLinkInOpenSheet });
     return;
   }
 
@@ -413,14 +433,27 @@ document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') closeTransactionSheet();
 });
 
-// The phone's back gesture closes the sheet (see the history entry added in openTransactionSheet).
-window.addEventListener('popstate', () => {
-  if (isSheetOpen()) closeTransactionSheet({ fromHistory: true });
-});
-
-window.addEventListener('hashchange', () => {
+/** Draws the page in the address bar, after a link, Back or Forward changed it. */
+function showPageInAddressBar() {
   closeTransactionSheet({ fromHistory: true });
   render();
+}
+
+// A link, or code like Compare's period dropdowns, moved to another page (core/navigation.js).
+window.addEventListener(ADDRESS_CHANGED, showPageInAddressBar);
+
+// Back and Forward. With the sheet open, Back (or the phone's back gesture) only closes the sheet: the
+// sheet added a history entry with the same address when it opened (see openSheet), so the page
+// underneath is still the right one. Otherwise, draw whichever page the address now names.
+window.addEventListener('popstate', () => {
+  if (isSheetOpen()) closeTransactionSheet({ fromHistory: true });
+  else showPageInAddressBar();
+});
+
+// Someone typed or pasted an old-style address (/#/activity) into an open app: show that page.
+window.addEventListener('hashchange', () => {
+  const oldStyleAddress = addressFromOldStyle(location.hash);
+  if (oldStyleAddress) goTo(oldStyleAddress, { replace: true });
 });
 
 // The phone's top bar gets a hairline border once the page scrolls under it.
@@ -462,6 +495,7 @@ async function start() {
   matchBrowserBarToTheme();
   registerServiceWorker(); // lets the home-screen app open offline; it waits for the page to finish loading
   const signInResult = finishRedirectSignIn(); // back from Google's sign-in page?
+  tidyAddressBar(); // after the sign-in has read its answer out of the address bar
   preloadGoogleSignIn();
   const query = new URLSearchParams(location.search);
 
