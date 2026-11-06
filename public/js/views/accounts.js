@@ -10,6 +10,8 @@ import { currentAccessToken, rememberedEmail } from '../google/auth.js';
 import { driveFolderLink } from '../google/drive.js';
 import { ICONS } from '../icons.js';
 import { sparkline } from '../ui/charts/sparkline.js';
+import { notificationDetailsChosen, notificationsEnabled, notificationsSupported } from '../ui/notifications.js';
+import { isPrivacyOn } from '../ui/privacy.js';
 
 export function accountsPage({ database, period }) {
   const money = spendableMoney(database);
@@ -107,11 +109,13 @@ function notItemizedNote(database, coverage, owed) {
   const whatToDo = gaps.length
     ? ` No screenshot covers ${gaps.map((gap) => `${escapeHtml(formatShortDate(gap.from))} – ${escapeHtml(formatShortDate(gap.to))}`).join(' or ')} yet; upload screenshots of that stretch and the next sync fills it in.`
     : ' Upload screenshots of older card transactions and the next sync fills it in.';
-  const credits = coverage.otherCredits > 0.004 ? ` and ${formatMoney(coverage.otherCredits)} in other credits` : '';
+  // Every amount in its own .num, so "Hide amounts" blurs them.
+  const moneyHtml = (amount) => `<span class="num">${formatMoney(amount)}</span>`;
+  const credits = coverage.otherCredits > 0.004 ? ` and ${moneyHtml(coverage.otherCredits)} in other credits` : '';
 
-  return `<div class="note-box" style="margin-top:16px"><b>${formatMoney(coverage.notItemizedYet)} of card spending isn't itemized yet.</b> `
-    + `Your payments to the card (${formatMoney(coverage.paid)})${credits} plus what you owe now (${formatMoney(owed)}) mean about ${formatMoney(coverage.mustHaveBeenCharged)} has gone on this card, `
-    + `but screenshots only show ${formatMoney(coverage.itemized)}.${whatToDo}</div>`;
+  return `<div class="note-box" style="margin-top:16px"><b>${moneyHtml(coverage.notItemizedYet)} of card spending isn't itemized yet.</b> `
+    + `Your payments to the card (${moneyHtml(coverage.paid)})${credits} plus what you owe now (${moneyHtml(owed)}) mean about ${moneyHtml(coverage.mustHaveBeenCharged)} has gone on this card, `
+    + `but screenshots only show ${moneyHtml(coverage.itemized)}.${whatToDo}</div>`;
 }
 
 function dataAndSyncCard(database) {
@@ -119,6 +123,7 @@ function dataAndSyncCard(database) {
   let signedIn = '—';
   if (!isDemo) signedIn = escapeHtml(rememberedEmail() || (currentAccessToken() ? 'Yes' : 'Session expired; tap Sync'));
   const lastSyncTime = database.lastSyncAt ? ` <span class="small-print">(${escapeHtml(formatTimestamp(database.lastSyncAt))})</span>` : '';
+  const amountsHidden = isPrivacyOn();
 
   return `<section class="card span-5 rise">
     <div class="card-head"><div><h2 class="card-title">Data & sync</h2><p class="card-sub">${isDemo ? 'Demo mode' : 'Google Drive · FinTrack/Database'}</p></div></div>
@@ -126,12 +131,58 @@ function dataAndSyncCard(database) {
       <dt>Nightly sync</dt><dd>${escapeHtml(formatTimeAgo(database.lastSyncAt))}${lastSyncTime}</dd>
       <dt>Fetched here</dt><dd>${escapeHtml(formatTimeAgo(database.fetchedAt))}</dd>
       <dt>Signed in</dt><dd>${signedIn}</dd>
-      <dt>Transactions</dt><dd class="num">${database.transactions.length} across ${countOf(database.months.length, 'month')}</dd>
+      <dt>Transactions</dt><dd>${database.transactions.length} across ${countOf(database.months.length, 'month')}</dd>
+      <dt>Notifications</dt><dd>${notificationsSetting(isDemo)}</dd>
     </dl>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px">
       <button class="btn small" data-action="sync">${ICONS.sync}Sync now</button>
+      <button class="btn small" data-action="export">${ICONS.download}Export PDF</button>
+      <button class="btn small" data-action="privacy" aria-pressed="${amountsHidden}">${amountsHidden ? ICONS.eyeOff : ICONS.eye}Hide amounts</button>
       ${database.folderId ? `<a class="btn small" href="${driveFolderLink(database.folderId)}" target="_blank" rel="noopener">${ICONS.googleDrive}Open database${ICONS.externalLink}</a>` : ''}
       ${isDemo ? '<button class="btn small" data-action="exit-demo">Exit demo</button>' : `<button class="btn small" data-action="sign-out">${ICONS.logout}Sign out</button>`}
     </div>
   </section>`;
+}
+
+/**
+ * Notifications: whether they're on here, a button to switch them, and an honest line about when
+ * they arrive (see ui/notifications.js: without a server, nothing can wake a closed app).
+ */
+function notificationsSetting(isDemo) {
+  let status;
+  let buttonLabel = 'Turn on';
+  if (isDemo) {
+    status = 'Demo: not available'; // the button still works: it explains they're for your real data
+  } else if (!notificationsSupported()) {
+    status = 'Not supported';
+    buttonLabel = null; // nothing a button could do here
+  } else if (notificationsEnabled()) {
+    status = 'On';
+    buttonLabel = 'Turn off';
+  } else if (Notification.permission === 'denied') {
+    status = 'Blocked in browser settings'; // pressing Turn on says where to allow them
+  } else {
+    status = 'Off';
+  }
+
+  const button = buttonLabel ? `<button class="btn small" data-action="notifications" type="button">${ICONS.bell}${buttonLabel}</button>` : '';
+  return `<div class="setting-row"><span>${status}</span>${button}</div>`
+    + '<p class="small-print setting-note">Unusual activity and a weekly summary, sent when FinTrack syncs (while it’s open or in a background tab), not while it’s fully closed.</p>'
+    + (notificationsEnabled() ? notificationDetailsSetting() : '');
+}
+
+/**
+ * Discreet or detailed notifications. Discreet ones (the default) never name a merchant or an amount,
+ * because notifications can show on a lock screen. See ui/notifications.js for why a web app can't
+ * show a safe version on the lock screen and the details once unlocked, the way a native app can.
+ */
+function notificationDetailsSetting() {
+  const showDetails = notificationDetailsChosen();
+  const forcedDiscreet = showDetails && isPrivacyOn();
+  let status = showDetails ? 'Detailed: merchants and amounts' : 'Discreet: “2 new things to look at”';
+  if (forcedDiscreet) status = 'Discreet while amounts are hidden';
+
+  return `<div class="setting-row" style="margin-top:10px"><span>${status}</span>`
+    + `<button class="btn small" data-action="notification-details" type="button" aria-pressed="${showDetails}">Show details</button></div>`
+    + '<p class="small-print setting-note">On Android you can also hide what notifications say on the lock screen, in the phone’s notification settings.</p>';
 }

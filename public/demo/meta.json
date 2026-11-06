@@ -10,7 +10,7 @@
    "inst": "Demo Bank",
    "type": "checking",
    "mask": "0001",
-   "bal": 3306.37,
+   "bal": 3264.37,
    "as_of": "2026-10-16"
   },
   {
@@ -28,8 +28,8 @@
    "inst": "Demo Card Co",
    "type": "credit",
    "limit": 3000,
-   "bal": -448.16,
-   "avail": 2551.84,
+   "bal": -766.94,
+   "avail": 2233.06,
    "as_of": "2026-10-16T08:00"
   }
  ],
@@ -44,8 +44,8 @@
   "snapshots": [
    {
     "at": "2026-10-16T08:00",
-    "avail": 2551.84,
-    "owed": 448.16,
+    "avail": 2233.06,
+    "owed": 766.94,
     "file": "demo"
    }
   ]

@@ -1,16 +1,22 @@
 // Activity: every transaction, newest first, grouped by day, with search and filters.
 // The filters live in the address bar (#/activity?q=uber&cat=Transport), so a filtered view can be
-// bookmarked and the Back button works.
+// bookmarked and the Back button works. The search box understands filters of its own, like cat:food
+// or >50 (see data/search-query.js), and any mix of filters can be saved as a chip to come back to.
 
-import { escapeHtml } from '../core/dom.js';
+import { escapeHtml, showToast } from '../core/dom.js';
 import { countOf, formatDayHeading, formatMoney, formatMonthAndYear } from '../core/format.js';
 import { groupBy, sumBy } from '../core/math.js';
+import { localStore, STORAGE_KEYS } from '../core/storage.js';
+import { accountName } from '../data/records.js';
+import { describeSearch, matchesSearch, parseSearch } from '../data/search-query.js';
 import { EXCLUDED_KINDS, isSpendingKind } from '../finance/kinds.js';
 import { isInPeriod, summarizeTransactions } from '../finance/totals.js';
 import { ICONS } from '../icons.js';
 import { transactionRow } from '../ui/transaction-row.js';
 
 const SEARCH_DELAY_MS = 120; // wait for a pause in typing before filtering
+const LONGEST_SUGGESTED_NAME = 40; // a suggested name for a saved search is cut short here, so its chip stays small
+const LONGEST_NAME = 60; // the most you can type as a saved search's name
 
 /** The "type" filter's choices, and which transaction kinds each one keeps. */
 const TYPE_FILTERS = {
@@ -25,6 +31,27 @@ const TYPE_FILTERS = {
 
 /** The filters and the short names they use in the address bar, in the order they appear there. */
 const FILTER_PARAMS = { search: 'q', accountId: 'acct', category: 'cat', type: 'type', flaggedOnly: 'flag', hideTransfers: 'hide' };
+
+/** The cheat-sheet under the search box: what to type, and what it finds. The full rules are in data/search-query.js. */
+const SEARCH_TIPS = [
+  ['coffee "gas station"', 'Words and phrases. Every one has to match'],
+  ['12.50', 'An amount'],
+  ['-starbucks  -cat:food', 'Leave out what matches. Works with any filter'],
+  ['>50  <=20  =12.50  10..50', 'By amount, whether money went out or came in'],
+  ['cat:food', 'A category or a whole group'],
+  ['m:target  acct:card', 'A merchant, an account'],
+  ['type:refund', 'spend, refund, in, family, income, transfer, card, tuition, invest, void'],
+  ['is:flagged', 'Also pending, excluded, in, out'],
+  ['has:receipt', 'Also note, time'],
+  ['on:2026-09-05  month:2026-09', 'A day or a month. Looks through every month'],
+  ['from:2026-09-01  to:2026-09-30', 'A date range. A month like 2026-09 works too'],
+  ['day:sat', 'A day of the week'],
+  ['cat:"dining out"', 'Quotes keep spaces together'],
+];
+
+/* -------------------------------------------------------------------------- */
+/* Filters                                                                    */
+/* -------------------------------------------------------------------------- */
 
 function readFilters(params) {
   return {
@@ -46,27 +73,49 @@ function filtersAsQueryString(filters) {
   return params.toString();
 }
 
+/**
+ * The filters as address-bar text, tidied so the same filters always give the same text: extra spaces
+ * in the search box don't count. That's how a saved search is recognised as the one on screen.
+ * An empty result means no filter is on.
+ */
+function tidyQuery(queryString) {
+  const filters = readFilters(new URLSearchParams(queryString));
+  const tidySearch = filters.search.trim().replace(/\s+/g, ' ');
+  return filtersAsQueryString({ ...filters, search: tidySearch });
+}
+
 function matchesType(transaction, type) {
   const kinds = TYPE_FILTERS[type]?.kinds;
   if (!kinds) return true;
   return transaction.parts.some((part) => kinds.includes(part.kind));
 }
 
-/** Every word you type must appear in the transaction's text, or in its amount ("12.5" finds $12.50). */
-function matchesSearch(transaction, words) {
-  return words.every((word) => transaction.searchText.includes(word) || String(Math.abs(transaction.amount)).includes(word));
+function hasCategory(transaction, category) {
+  return transaction.category === category || transaction.parts.some((part) => part.category === category);
 }
 
-function filterTransactions(database, period, filters) {
-  const words = filters.search.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  return database.transactions.filter((transaction) => isInPeriod(transaction, period)
-    && (!filters.accountId || transaction.accountId === filters.accountId)
-    && (!filters.category || transaction.category === filters.category || transaction.parts.some((part) => part.category === filters.category))
-    && matchesType(transaction, filters.type)
-    && (!filters.flaggedOnly || transaction.flag)
-    && (!filters.hideTransfers || !transaction.isExcluded)
-    && matchesSearch(transaction, words));
+/** True when a transaction gets through the dropdowns, the two toggles and the search box. */
+function passesFilters(database, transaction, filters, parsedSearch) {
+  if (filters.accountId && transaction.accountId !== filters.accountId) return false;
+  if (filters.category && !hasCategory(transaction, filters.category)) return false;
+  if (!matchesType(transaction, filters.type)) return false;
+  if (filters.flaggedOnly && !transaction.flag) return false;
+  if (filters.hideTransfers && transaction.isExcluded) return false;
+  return matchesSearch(transaction, parsedSearch, database);
 }
+
+/**
+ * The transactions that pass every filter, in the period picked at the top. A search with a date in
+ * it (on:, from:, to:, month:) looks through every month instead: the date you typed wins over the picker.
+ */
+function filterTransactions(database, period, filters, parsedSearch) {
+  return database.transactions.filter((transaction) => (parsedSearch.usesDates || isInPeriod(transaction, period))
+    && passesFilters(database, transaction, filters, parsedSearch));
+}
+
+/* -------------------------------------------------------------------------- */
+/* Drawing                                                                    */
+/* -------------------------------------------------------------------------- */
 
 /** The list, with a heading for each day showing what was spent that day. */
 function transactionListHtml(database, transactions) {
@@ -81,25 +130,118 @@ function transactionListHtml(database, transactions) {
   return html;
 }
 
-function summaryLine(database, transactions) {
+function summaryLine(database, transactions, period, parsedSearch) {
   const totals = summarizeTransactions(database, transactions);
-  return `${countOf(transactions.length, 'transaction')} · <span class="num">${formatMoney(totals.spent)}</span> spent · <span class="num">${formatMoney(totals.moneyIn)}</span> in`;
+  let line = `${countOf(transactions.length, 'transaction')} · <span class="num">${formatMoney(totals.spent)}</span> spent · <span class="num">${formatMoney(totals.moneyIn)}</span> in`;
+
+  // The list reaches outside the month shown at the top, so say why.
+  const dateTerm = parsedSearch.terms.find((term) => term.field === 'date');
+  if (dateTerm && period.mode === 'month') line += ` · Searching all months because of ${escapeHtml(dateTerm.operator)}:`;
+
+  return line;
 }
+
+/** What couldn't be read in the search box, one line each. */
+function problemsHtml(problems) {
+  return problems.map((problem) => `<div>${escapeHtml(problem)}</div>`).join('');
+}
+
+function searchTipsHtml() {
+  const rows = SEARCH_TIPS.map(([example, meaning]) => `<dt><code>${escapeHtml(example)}</code></dt><dd>${escapeHtml(meaning)}</dd>`);
+  return `<details class="search-tips"><summary>Search tips</summary><dl class="search-tips-list">${rows.join('')}</dl></details>`;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Saved searches                                                             */
+/* -------------------------------------------------------------------------- */
+
+/** Your saved searches, in the order you saved them: [{ name, query }]. Anything malformed in storage is skipped. */
+function readSavedSearches() {
+  const stored = localStore.read(STORAGE_KEYS.savedFilters, []);
+  if (!Array.isArray(stored)) return [];
+  return stored.filter((saved) => saved && typeof saved.name === 'string' && typeof saved.query === 'string' && saved.query);
+}
+
+/**
+ * Saves a set of filters under a name. Saving the same filters again, or reusing a name, replaces the
+ * old one, so the row never shows two chips that look alike.
+ */
+function saveSearch(name, query) {
+  const others = readSavedSearches().filter((saved) => tidyQuery(saved.query) !== query && saved.name.toLowerCase() !== name.toLowerCase());
+  localStore.write(STORAGE_KEYS.savedFilters, [...others, { name, query }]);
+}
+
+function deleteSavedSearch(index) {
+  const savedSearches = readSavedSearches();
+  savedSearches.splice(index, 1);
+  localStore.write(STORAGE_KEYS.savedFilters, savedSearches);
+}
+
+/**
+ * The row of saved-search chips. Tapping a chip's name opens its filters (a normal link, so app.js
+ * redraws the page); the × deletes it. The chip matching what's on screen is highlighted.
+ */
+function savedSearchesHtml(savedSearches, currentQuery) {
+  const chips = savedSearches.map((saved, index) => {
+    const isOnScreen = tidyQuery(saved.query) === currentQuery;
+    const deleteLabel = escapeHtml(`Delete saved search ${saved.name}`);
+    return `<span class="chip saved-search ${isOnScreen ? 'active' : ''}">`
+      + `<a href="#/activity?${escapeHtml(saved.query)}" ${isOnScreen ? 'aria-current="true"' : ''}>${escapeHtml(saved.name)}</a>`
+      + `<button type="button" class="saved-search-delete" data-delete-saved-search="${index}" aria-label="${deleteLabel}">${ICONS.close}</button>`
+      + '</span>';
+  });
+  return `<span class="saved-searches-label">Saved:</span>${chips.join('')}`;
+}
+
+/**
+ * The name offered when you save: the search described in words, then the dropdowns and toggles,
+ * e.g. "Over $50 · in food · Demo Card · Flagged".
+ */
+function suggestedName(database, filters) {
+  const parsedSearch = parseSearch(filters.search);
+  const pieces = [];
+  if (parsedSearch.terms.length) pieces.push(describeSearch(parsedSearch));
+  if (filters.accountId) pieces.push(accountName(database, filters.accountId));
+  if (filters.category) pieces.push(filters.category);
+  if (filters.type) pieces.push(TYPE_FILTERS[filters.type]?.label || filters.type);
+  if (filters.flaggedOnly) pieces.push('Flagged');
+  if (filters.hideTransfers) pieces.push('No transfers');
+
+  const name = pieces.join(' · ') || 'My search';
+  if (name.length <= LONGEST_SUGGESTED_NAME) return name;
+  return `${name.slice(0, LONGEST_SUGGESTED_NAME - 1).trimEnd()}…`;
+}
+
+/* -------------------------------------------------------------------------- */
+/* The page                                                                   */
+/* -------------------------------------------------------------------------- */
 
 export function activityPage({ database, period, params }) {
   const filters = readFilters(params);
+  const parsedSearch = parseSearch(filters.search);
   const categoryNames = [...database.categories.values()].filter((category) => !EXCLUDED_KINDS.has(category.kind)).map((category) => category.name);
   const accounts = [...database.accounts.values()];
-  const matching = filterTransactions(database, period, filters);
+  const matching = filterTransactions(database, period, filters, parsedSearch);
+  const savedSearches = readSavedSearches();
+  const currentQuery = tidyQuery(filtersAsQueryString(filters));
 
   const accountOptions = accounts.map((account) => `<option value="${escapeHtml(account.id)}" ${account.id === filters.accountId ? 'selected' : ''}>${escapeHtml(account.name)}</option>`).join('');
   const categoryOptions = categoryNames.map((name) => `<option ${name === filters.category ? 'selected' : ''}>${escapeHtml(name)}</option>`).join('');
   const typeOptions = Object.entries(TYPE_FILTERS).map(([value, { label }]) => `<option value="${value}" ${value === filters.type ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('');
 
+  // Rows that come and go use the hidden attribute (see .activity-tools [hidden] in the CSS).
+  const hideProblems = parsedSearch.problems.length ? '' : 'hidden';
+  const hideSavedRow = savedSearches.length ? '' : 'hidden';
+  const hideSaveButton = currentQuery ? '' : 'hidden'; // nothing to save until some filter is on
+
   const html = `
   <section class="card rise">
-    <div style="display:flex;flex-direction:column;gap:12px;margin-bottom:8px">
-      <label class="search">${ICONS.search}<span class="visually-hidden">Search</span><input id="activity-search" type="search" placeholder="Search merchant, note, receipt item, amount…" value="${escapeHtml(filters.search)}" autocomplete="off"></label>
+    <div class="activity-tools" style="display:flex;flex-direction:column;gap:12px;margin-bottom:8px">
+      <div>
+        <label class="search">${ICONS.search}<span class="visually-hidden">Search</span><input id="activity-search" type="search" placeholder="Search merchant, note, amount, or try cat:food >20" value="${escapeHtml(filters.search)}" autocomplete="off"></label>
+        <div class="search-problems" id="search-problems" role="status" ${hideProblems}>${problemsHtml(parsedSearch.problems)}</div>
+        ${searchTipsHtml()}
+      </div>
       <div class="chips">
         <select class="chip ${filters.accountId ? 'active' : ''}" id="filter-account" aria-label="Account"><option value="">All accounts</option>${accountOptions}</select>
         <select class="chip ${filters.category ? 'active' : ''}" id="filter-category" aria-label="Category"><option value="">All categories</option>${categoryOptions}</select>
@@ -107,24 +249,58 @@ export function activityPage({ database, period, params }) {
         <button type="button" class="chip" id="filter-flagged" aria-pressed="${filters.flaggedOnly}">Flagged</button>
         <button type="button" class="chip" id="filter-hide-transfers" aria-pressed="${filters.hideTransfers}">Hide transfers</button>
       </div>
-      <div class="card-sub" id="activity-summary">${summaryLine(database, matching)}</div>
+      <div class="chips saved-searches" id="saved-searches" ${hideSavedRow}>${savedSearchesHtml(savedSearches, currentQuery)}</div>
+      <div class="activity-summary-row">
+        <div class="card-sub" id="activity-summary">${summaryLine(database, matching, period, parsedSearch)}</div>
+        <button type="button" class="btn small" id="save-search-open" ${hideSaveButton}>Save search</button>
+      </div>
+      <form class="save-search-form" id="save-search-form" hidden>
+        <label class="visually-hidden" for="save-search-name">Name for this search</label>
+        <input id="save-search-name" type="text" maxlength="${LONGEST_NAME}" autocomplete="off" enterkeyhint="done">
+        <button type="submit" class="btn small primary">Save</button>
+        <button type="button" class="btn small ghost" id="save-search-cancel">Cancel</button>
+      </form>
     </div>
     <div class="list" id="activity-list">${transactionListHtml(database, matching)}</div>
   </section>`;
 
   const mount = (page) => {
     const find = (selector) => page.querySelector(selector);
+    const saveForm = find('#save-search-form');
+    const saveButton = find('#save-search-open');
+    const nameInput = find('#save-search-name');
+    const queryOnScreen = () => tidyQuery(filtersAsQueryString(filters));
+
+    /** Redraws the saved-search chips, and shows "Save search" only while some filter is on. */
+    const refreshSavedSearches = () => {
+      const savedNow = readSavedSearches();
+      const savedRow = find('#saved-searches');
+      savedRow.innerHTML = savedSearchesHtml(savedNow, queryOnScreen());
+      savedRow.hidden = !savedNow.length;
+
+      const anyFilterOn = Boolean(queryOnScreen());
+      if (!anyFilterOn) saveForm.hidden = true; // nothing left to save
+      saveButton.hidden = !anyFilterOn || !saveForm.hidden;
+    };
 
     const refresh = () => {
       const queryString = filtersAsQueryString(filters);
       // Update the address bar without adding a history entry for every keystroke.
       history.replaceState(history.state, '', `#/activity${queryString ? `?${queryString}` : ''}`);
-      const results = filterTransactions(database, period, filters);
+
+      const search = parseSearch(filters.search);
+      const results = filterTransactions(database, period, filters, search);
       find('#activity-list').innerHTML = transactionListHtml(database, results);
-      find('#activity-summary').innerHTML = summaryLine(database, results);
+      find('#activity-summary').innerHTML = summaryLine(database, results, period, search);
+
+      const problemsBox = find('#search-problems');
+      problemsBox.innerHTML = problemsHtml(search.problems);
+      problemsBox.hidden = !search.problems.length;
+
       find('#filter-account').classList.toggle('active', Boolean(filters.accountId));
       find('#filter-category').classList.toggle('active', Boolean(filters.category));
       find('#filter-type').classList.toggle('active', Boolean(filters.type));
+      refreshSavedSearches();
     };
 
     let searchTimer;
@@ -146,6 +322,55 @@ export function activityPage({ database, period, params }) {
         refresh();
       });
     }
+
+    // Saving: "Save search" swaps itself for a small form with a name already filled in.
+    const openSaveForm = () => {
+      nameInput.value = suggestedName(database, filters);
+      saveForm.hidden = false;
+      saveButton.hidden = true;
+      nameInput.focus();
+      nameInput.select();
+    };
+
+    const closeSaveForm = () => {
+      saveForm.hidden = true;
+      refreshSavedSearches();
+      if (!saveButton.hidden) saveButton.focus();
+    };
+
+    saveButton.addEventListener('click', openSaveForm);
+    find('#save-search-cancel').addEventListener('click', closeSaveForm);
+
+    // Enter submits the form; Escape backs out of it.
+    nameInput.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      closeSaveForm();
+    });
+
+    saveForm.addEventListener('submit', (event) => {
+      event.preventDefault(); // stay on the page; the search is only saved in this browser
+      const name = nameInput.value.trim() || suggestedName(database, filters);
+      saveSearch(name, queryOnScreen());
+      closeSaveForm();
+      showToast(`Saved “${name}”`);
+    });
+
+    find('#saved-searches').addEventListener('click', (event) => {
+      const deleteButton = event.target.closest('[data-delete-saved-search]');
+      if (!deleteButton) return;
+      const index = Number(deleteButton.dataset.deleteSavedSearch);
+      const name = readSavedSearches()[index]?.name || 'search';
+      deleteSavedSearch(index);
+      refreshSavedSearches();
+
+      // The button that had focus is gone. Hand focus to the chip that took its place, or, when that
+      // was the last one, to "Save search", so keyboard and screen-reader users don't lose their place.
+      const remainingChips = find('#saved-searches').querySelectorAll('a');
+      if (remainingChips.length) remainingChips[Math.min(index, remainingChips.length - 1)].focus({ preventScroll: true });
+      else if (!saveButton.hidden) saveButton.focus({ preventScroll: true });
+      showToast(`Deleted “${name}”`);
+    });
   };
 
   const subtitle = period.mode === 'month' ? escapeHtml(formatMonthAndYear(period.month)) : 'All time';
