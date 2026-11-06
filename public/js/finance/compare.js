@@ -1,6 +1,6 @@
 // Two periods side by side: two months, or any two ranges of days (the first half of September against
 // the first half of October, say). The totals for each, which categories and places changed the most,
-// and where you spent money in one period but not the other. The Compare page (#/compare) is drawn from this.
+// and where you spent money in one period but not the other. The Compare page (/compare) is drawn from this.
 
 import {
   addDays, daysBetween, formatDateRange, formatMonthAndYear, formatShortMonthName, lastDayOfMonth,
@@ -18,11 +18,11 @@ const RANGE_TEXT = /^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/; // "2026-09-0
 
 /**
  * The link to the Compare page for two periods, each written as a month or a range of days:
- * compareHref("2026-09", "2026-10") → "#/compare?a=2026-09&b=2026-10"
- * compareHref("2026-09-01..2026-09-15", "2026-10-01..2026-10-15") → "#/compare?a=2026-09-01..2026-09-15&b=…"
+ * compareHref("2026-09", "2026-10") → "/compare?a=2026-09&b=2026-10"
+ * compareHref("2026-09-01..2026-09-15", "2026-10-01..2026-10-15") → "/compare?a=2026-09-01..2026-09-15&b=…"
  */
 export function compareHref(periodTextA, periodTextB) {
-  return `#/compare?a=${encodeURIComponent(periodTextA)}&b=${encodeURIComponent(periodTextB)}`;
+  return `/compare?a=${encodeURIComponent(periodTextA)}&b=${encodeURIComponent(periodTextB)}`;
 }
 
 /** How a range of days is written in the address bar: rangeText("2026-09-01", "2026-09-15") → "2026-09-01..2026-09-15". */

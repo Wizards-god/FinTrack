@@ -1,5 +1,5 @@
 // Activity: every transaction, newest first, grouped by day, with search and filters.
-// The filters live in the address bar (#/activity?q=uber&cat=Transport), so a filtered view can be
+// The filters live in the address bar (/activity?q=uber&cat=Transport), so a filtered view can be
 // bookmarked and the Back button works. The search box understands filters of its own, like cat:food
 // or >50 (see data/search-query.js), and any mix of filters can be saved as a chip to come back to.
 
@@ -186,7 +186,7 @@ function savedSearchesHtml(savedSearches, currentQuery) {
     const isOnScreen = tidyQuery(saved.query) === currentQuery;
     const deleteLabel = escapeHtml(`Delete saved search ${saved.name}`);
     return `<span class="chip saved-search ${isOnScreen ? 'active' : ''}">`
-      + `<a href="#/activity?${escapeHtml(saved.query)}" ${isOnScreen ? 'aria-current="true"' : ''}>${escapeHtml(saved.name)}</a>`
+      + `<a href="/activity?${escapeHtml(saved.query)}" ${isOnScreen ? 'aria-current="true"' : ''}>${escapeHtml(saved.name)}</a>`
       + `<button type="button" class="saved-search-delete" data-delete-saved-search="${index}" aria-label="${deleteLabel}">${ICONS.close}</button>`
       + '</span>';
   });
@@ -286,7 +286,7 @@ export function activityPage({ database, period, params }) {
     const refresh = () => {
       const queryString = filtersAsQueryString(filters);
       // Update the address bar without adding a history entry for every keystroke.
-      history.replaceState(history.state, '', `#/activity${queryString ? `?${queryString}` : ''}`);
+      history.replaceState(history.state, '', `/activity${queryString ? `?${queryString}` : ''}`);
 
       const search = parseSearch(filters.search);
       const results = filterTransactions(database, period, filters, search);

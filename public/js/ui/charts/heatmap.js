@@ -194,7 +194,7 @@ function calendarDayHtml(date, day, { today, scaleMax }) {
 
   const tooltip = `${shortName} · ${formatMoney(total)} · ${countOf(count, 'purchase')}`; // "Fri, Oct 16 · $42.10 · 3 purchases"
   const spokenLabel = `${formatLongDate(date)}: ${formatMoney(total)}, ${countOf(count, 'purchase')}`;
-  return `<a class="calendar-day${todayClass}" href="#/activity?q=on:${escapeHtml(date)}" style="${style}"
+  return `<a class="calendar-day${todayClass}" href="/activity?q=on:${escapeHtml(date)}" style="${style}"
     title="${escapeHtml(tooltip)}" aria-label="${escapeHtml(spokenLabel)}"></a>`;
 }
 

@@ -1,6 +1,6 @@
 // Everything about one place you buy from: how much you've spent there, how often you go, how that
 // changed month by month, and where it ranks among all the places you spend money.
-// The merchant page (#/merchant?m=…) is drawn from this.
+// The merchant page (/merchant?m=…) is drawn from this.
 
 import { daysBetween } from '../core/format.js';
 import { median, roundToCents, sumBy } from '../core/math.js';
@@ -8,11 +8,11 @@ import { biggestPurchase, countsAsSpending, merchantKey, spendingByMerchant, spe
 
 
 /**
- * The link to a merchant's page: merchantHref("Mia Za's") → "#/merchant?m=mia%20za's".
+ * The link to a merchant's page: merchantHref("Mia Za's") → "/merchant?m=mia%20za's".
  * It goes by the merchant key (see merchantKey), so every spelling of the same place opens the same page.
  */
 export function merchantHref(merchantName) {
-  return `#/merchant?m=${encodeURIComponent(merchantKey(merchantName))}`;
+  return `/merchant?m=${encodeURIComponent(merchantKey(merchantName))}`;
 }
 
 /**

@@ -3,8 +3,9 @@
 
 Usage: python3 tools/serve.py [--port 8383]
 
-It serves public/ with the same headers as the Vercel deployment (read straight from vercel.json,
-rule by rule), so anything that works here also works on fintrack.parjanya.me.
+It serves public/ with the same headers and the same page addresses as the Vercel deployment (both
+read straight from vercel.json, rule by rule), so anything that works here also works on
+fintrack.parjanya.me.
 """
 import functools
 import http.server
@@ -24,10 +25,13 @@ DEFAULT_PORT = 8383
 SKIPPED_HEADERS = {"Strict-Transport-Security"}
 
 
-def header_rules():
-    """The "headers" rules from vercel.json, as a list of (source pattern, [(name, value), ...])."""
+def read_vercel_config():
     with open(os.path.join(PROJECT_ROOT, "vercel.json"), encoding="utf-8") as config_file:
-        config = json.load(config_file)
+        return json.load(config_file)
+
+
+def header_rules(config):
+    """The "headers" rules from vercel.json, as a list of (source pattern, [(name, value), ...])."""
     rules = []
     for rule in config.get("headers", []):
         headers = [(header["key"], header["value"])
@@ -37,19 +41,45 @@ def header_rules():
     return rules
 
 
-HEADER_RULES = header_rules()
+def rewrite_rules(config):
+    """The "rewrites" rules from vercel.json, as a list of (source pattern, destination path)."""
+    return [(rule["source"], rule["destination"]) for rule in config.get("rewrites", [])]
+
+
+VERCEL_CONFIG = read_vercel_config()
+HEADER_RULES = header_rules(VERCEL_CONFIG)
+REWRITE_RULES = rewrite_rules(VERCEL_CONFIG)
+
+# The special parts of a vercel.json "source" pattern that FinTrack uses (see source_matches).
+SPECIAL_PART = re.compile(r"(\(\.\*\)|:\w+\([^)]*\))")
 
 
 def source_matches(source, path):
     """Whether a vercel.json "source" pattern covers a request path such as "/sw.js".
 
-    Vercel understands a much richer pattern language. This handles the two forms FinTrack uses:
-    "(.*)" stands for anything, and everything else has to match exactly. So "/(.*)" covers every
-    path, and "/sw.js" covers only that one file.
+    Vercel understands a much richer pattern language. This handles the forms FinTrack uses:
+      - "(.*)" stands for anything, so "/(.*)" covers every path;
+      - ":name(one|two)" stands for any of the words listed, so "/:page(overview|activity)" covers
+        "/overview" and "/activity";
+      - everything else has to match exactly, so "/sw.js" covers only that one file.
     """
-    literal_pieces = source.split("(.*)")
-    pattern = "(.*)".join(re.escape(piece) for piece in literal_pieces)
+    pattern = ""
+    for piece in SPECIAL_PART.split(source):
+        if piece == "(.*)":
+            pattern += "(.*)"
+        elif piece.startswith(":"):
+            pattern += piece[piece.index("("):]  # ":page(overview|activity)" → "(overview|activity)"
+        else:
+            pattern += re.escape(piece)
     return re.fullmatch(pattern, path) is not None
+
+
+def rewritten(path):
+    """The file vercel.json says to serve for this path ("/insights" → "/index.html"), or the path itself."""
+    for source, destination in REWRITE_RULES:
+        if source_matches(source, path):
+            return destination
+    return path
 
 
 def headers_for(path):
@@ -69,6 +99,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         ".webmanifest": "application/manifest+json",
         ".json": "application/json",
     }
+
+    def send_head(self):
+        # Each page of the app has its own address (/insights, /activity?q=uber), and they all get
+        # index.html, the same as on Vercel. The address bar still shows the page's own address.
+        address = urllib.parse.urlsplit(self.path)
+        file_path = rewritten(address.path)
+        if file_path != address.path:
+            self.path = file_path + (f"?{address.query}" if address.query else "")
+        return super().send_head()
 
     def end_headers(self):
         path = urllib.parse.urlsplit(self.path).path  # "/sw.js?v=2" → "/sw.js", as Vercel matches it

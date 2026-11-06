@@ -62,7 +62,7 @@ function unusualActivityCard(database, { needsALook, markedFine }) {
   const nothingNew = needsALook.length ? '' : '<p class="small-print" style="margin:0">Nothing new. Anything else that looks out of the ordinary will show up here.</p>';
 
   return `<section class="card span-12 rise">
-      <div class="card-head"><div><h2 class="card-title">Unusual activity${badge}</h2><p class="card-sub">Spending from the last ${UNUSUAL_WINDOW_DAYS} days that stands out. If it’s what you expected, mark it as fine.</p></div><a class="card-link" href="#/insights">Insights →</a></div>
+      <div class="card-head"><div><h2 class="card-title">Unusual activity${badge}</h2><p class="card-sub">Spending from the last ${UNUSUAL_WINDOW_DAYS} days that stands out. If it’s what you expected, mark it as fine.</p></div><a class="card-link" href="/insights">Insights →</a></div>
       ${items}${nothingNew}
       ${markedFineList(database, markedFine)}
     </section>`;

@@ -60,7 +60,7 @@ export function overviewPage({ database, period, setPeriod }) {
     </div>
 
     <section class="card span-7 rise">
-      <div class="card-head"><div><h2 class="card-title">Where it went</h2><p class="card-sub">Spending by category${isMonth ? '' : ', all time'}</p></div><a class="card-link" href="#/activity">All activity →</a></div>
+      <div class="card-head"><div><h2 class="card-title">Where it went</h2><p class="card-sub">Spending by category${isMonth ? '' : ', all time'}</p></div><a class="card-link" href="/activity">All activity →</a></div>
       ${categoryBars(categoryRows(database, totals), { total: totals.spent })}
     </section>
 
@@ -144,7 +144,7 @@ function moneyInTile(totals) {
 function spendableTile(database) {
   const money = spendableMoney(database);
   const note = money.creditCards.length ? `After <span class="num">${formatMoney(money.owed)}</span> owed on the card` : 'Cash across your accounts';
-  return `<a class="card stat stat-link rise" href="#/spendable">
+  return `<a class="card stat stat-link rise" href="/spendable">
         <div class="stat-label">Spendable</div>
         <div class="stat-value num ${money.spendable > 0 ? 'positive' : ''}">${formatBalance(money.spendable)}</div>
         <div class="stat-note">${note}</div>
@@ -170,7 +170,7 @@ function categoryRows(database, totals) {
       label: category,
       value: amount,
       color: groupColor(database.categories.get(category)?.group || 'Other'),
-      href: `#/activity?cat=${encodeURIComponent(category)}`,
+      href: `/activity?cat=${encodeURIComponent(category)}`,
     }));
 }
 
@@ -180,7 +180,7 @@ function recentCard(database, transactions) {
     ? recent.map((transaction) => transactionRow(database, transaction, { showDate: true })).join('')
     : '<div class="empty"><b>Quiet period</b>No transactions here.</div>';
   return `<section class="card span-7 rise">
-      <div class="card-head"><div><h2 class="card-title">Recent</h2><p class="card-sub">Spending and money in · transfers are on the Activity tab</p></div><a class="card-link" href="#/activity">See all →</a></div>
+      <div class="card-head"><div><h2 class="card-title">Recent</h2><p class="card-sub">Spending and money in · transfers are on the Activity tab</p></div><a class="card-link" href="/activity">See all →</a></div>
       <div class="list">${rows}</div>
     </section>`;
 }
@@ -197,7 +197,7 @@ function needsALookCard(database, transactions, totals, unusual) {
   if (unusual.length) waiting.push(`${countOf(unusual.length, 'unusual thing')} to check`);
   const subtitle = waiting.length ? waiting.join(' · ') : 'Nothing waiting on you';
 
-  const reviewLink = waiting.length ? '<a class="card-link" href="#/review">Review →</a>' : '';
+  const reviewLink = waiting.length ? '<a class="card-link" href="/review">Review →</a>' : '';
   const unusualRow = unusual.length ? unusualActivityRow(unusual) : '';
   const flaggedRows = flagged.slice(0, FLAGGED_PREVIEW_COUNT).map((transaction) => transactionRow(database, transaction, { showDate: true, showFlagReason: true })).join('');
 
@@ -224,7 +224,7 @@ function needsALookCard(database, transactions, totals, unusual) {
  * where each item is listed: "5 unusual things" over "1 possible duplicate, 1 large purchase…".
  */
 function unusualActivityRow(unusual) {
-  return `<a class="transaction" href="#/review">
+  return `<a class="transaction" href="/review">
       <span class="transaction-icon" style="--dot-color:var(--warning)" aria-hidden="true">${unusual.length}</span>
       <span class="transaction-main">
         <span class="transaction-title"><span>${countOf(unusual.length, 'unusual thing')}</span></span>

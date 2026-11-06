@@ -18,6 +18,7 @@
 // in its own notification settings.)
 
 import { addDays, countOf } from '../core/format.js';
+import { goTo } from '../core/navigation.js';
 import { localStore, STORAGE_KEYS } from '../core/storage.js';
 import { weeklyDigest } from '../finance/digest.js';
 import { weekdayIndex } from '../finance/patterns.js';
@@ -26,7 +27,7 @@ import { activeAnomalies, dismissalChecker } from './dismissals.js';
 import { isPrivacyOn } from './privacy.js';
 
 const ICON_PATH = 'icons/icon-192.png';
-const INSIGHTS_URL = './#/insights'; // where tapping a notification takes you
+const INSIGHTS_URL = '/insights'; // where tapping a notification takes you
 
 const MOST_SEPARATE_NOTIFICATIONS = 3; // one each for the first 3 new items, then one summary for the rest
 const NEWS_WITHIN_DAYS = 7; // older items aren't news any more; they're waiting on the Insights page
@@ -201,7 +202,7 @@ async function showNotification(title, body, { tag, url }) {
     const notification = new Notification(title, options);
     notification.onclick = () => {
       window.focus();
-      location.hash = new URL(url, location.href).hash; // './#/insights' → '#/insights'
+      goTo(url); // switch to that page without reloading the app
       notification.close();
     };
     return true;

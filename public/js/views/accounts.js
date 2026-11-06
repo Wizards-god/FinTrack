@@ -22,7 +22,7 @@ export function accountsPage({ database, period }) {
   <div class="grid">
     <section class="card hero span-12 rise">
       <div><div class="hero-label">Cash across your accounts</div><div class="hero-value num">${formatMoney(money.cash)}</div></div>
-      <div class="hero-meta">${money.creditCards.length ? `<span>Card owed <b class="num" style="color:var(--text)">${formatMoney(money.owed)}</b></span>` : ''}<a href="#/spendable" style="text-decoration:none">Spendable <b class="num" style="color:var(--text)">${formatBalance(money.spendable)}</b> →</a></div>
+      <div class="hero-meta">${money.creditCards.length ? `<span>Card owed <b class="num" style="color:var(--text)">${formatMoney(money.owed)}</b></span>` : ''}<a href="/spendable" style="text-decoration:none">Spendable <b class="num" style="color:var(--text)">${formatBalance(money.spendable)}</b> →</a></div>
     </section>
     ${money.bankAccounts.map((account) => bankAccountCard(account, flowsByAccount.get(account.id), periodName)).join('')}
     ${money.creditCards.map((card) => creditCardCard(database, card)).join('')}
@@ -53,7 +53,7 @@ function bankAccountCard(account, flow = { moneyIn: 0, moneyOut: 0, count: 0 }, 
       ${account.syncedAt ? `<div class="account-institution">Bank data as of ${escapeHtml(formatTimestamp(account.syncedAt))}</div>` : ''}
       <div class="account-row"><span>In (${escapeHtml(periodName)})</span><b class="num">${formatMoney(flow.moneyIn)}</b></div>
       <div class="account-row"><span>Out</span><b class="num">${formatMoney(flow.moneyOut)}</b></div>
-      <a class="card-link" href="#/activity?acct=${encodeURIComponent(account.id)}">${countOf(flow.count, 'transaction')} →</a>
+      <a class="card-link" href="/activity?acct=${encodeURIComponent(account.id)}">${countOf(flow.count, 'transaction')} →</a>
     </section>`;
 }
 

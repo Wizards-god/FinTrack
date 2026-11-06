@@ -61,9 +61,25 @@ function isRunningAsHomeScreenApp() {
   return window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 }
 
-/** Where Google sends you back after a full-page sign-in: this page, minus any "index.html". */
+/**
+ * Where Google sends you back after a full-page sign-in: always the top of the site
+ * ("https://fintrack.parjanya.me/"), whichever page you signed in from. Google only accepts the
+ * return addresses listed in the Google Cloud console (SETUP.md), so it can't be /insights or
+ * /activity. The page you were on is saved separately and restored afterwards (savedPageToReturnTo).
+ */
 function returnAddress() {
-  return location.origin + location.pathname.replace(/index\.html$/, '');
+  return `${location.origin}/`;
+}
+
+/**
+ * The page to go back to after a full-page sign-in, like "/activity?q=uber". A value saved by an
+ * older FinTrack, from before pages had their own addresses ("#/insights"), is turned into the new form.
+ */
+function savedPageToReturnTo() {
+  const saved = sessionStore.read(STORAGE_KEYS.pageToReturnTo);
+  if (typeof saved !== 'string') return '/overview';
+  if (saved.startsWith('#/')) return saved.slice(1);
+  return saved.startsWith('/') ? saved : '/overview';
 }
 
 const googleLibraryIsReady = () => Boolean(window.google?.accounts?.oauth2);
@@ -113,8 +129,7 @@ export function finishRedirectSignIn() {
 
   const answer = new URLSearchParams(fragment.replace(/^#/, ''));
   const expectedState = sessionStore.read(STORAGE_KEYS.signInState);
-  const pageToReturnTo = sessionStore.read(STORAGE_KEYS.pageToReturnTo) || '#/overview';
-  history.replaceState(null, '', location.pathname + location.search + pageToReturnTo);
+  history.replaceState(null, '', savedPageToReturnTo()); // this also clears the token out of the address bar
 
   if (answer.get('error')) return { error: answer.get('error') };
 
@@ -130,7 +145,7 @@ function signInWithRedirect(prompt) {
   const state = crypto.randomUUID?.() || String(Math.random()).slice(2);
   sessionStore.write(STORAGE_KEYS.signInState, state);
 
-  const currentPage = location.hash && !location.hash.includes('access_token') ? location.hash : '#/overview';
+  const currentPage = location.pathname + location.search; // like "/activity?q=uber"
   sessionStore.write(STORAGE_KEYS.pageToReturnTo, currentPage);
 
   const request = new URLSearchParams({
