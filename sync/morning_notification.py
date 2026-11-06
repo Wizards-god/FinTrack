@@ -5,7 +5,7 @@ Usage:  python3 morning_notification.py <folder with meta.json and txns-YYYY-MM.
                                         [--details] [--dry-run] [--now] [--today=YYYY-MM-DD]
 
 The nightly sync runs this once the database is uploaded (around 3 am). It works out a short summary of
-the night's data and hands it to ntfy, asking ntfy to deliver it at 8:00 am Chicago time, so your phone
+the night's data and hands it to ntfy, asking ntfy to deliver it at 6:00 am Chicago time, so your phone
 shows it when you wake up rather than buzzing at 3 am. Tapping it opens FinTrack.
 
     FinTrack · Friday, Oct 17
@@ -17,7 +17,7 @@ shows it when you wake up rather than buzzing at 3 am. Tapping it opens FinTrack
               message only gives percentages and counts, because it shows on a lock screen and passes
               through ntfy's server.
   --dry-run   print the message instead of sending it.
-  --now       deliver straight away instead of at 8 am (for trying it out).
+  --now       deliver straight away instead of at 6 am (for trying it out).
   --today=YYYY-MM-DD  write the message as if it were that morning (for trying it on old data).
 
 Only Python's standard library is used, so the nightly sync can run it anywhere. Exit code 0 means sent
@@ -44,7 +44,7 @@ except Exception:  # no time zone data on this machine: Central time without day
 
 NTFY_SERVER = "https://ntfy.sh"
 APP_ADDRESS = "https://fintrack.parjanya.me/#/overview"  # where tapping the notification takes you
-DELIVER_AT = time(8, 0)  # 8:00 am Chicago time
+DELIVER_AT = time(6, 0)  # 6:00 am Chicago time
 ABOUT_THE_SAME_PERCENT = 5  # within 5% of last month reads as "about the same pace as"
 SEND_TIMEOUT_SECONDS = 20
 
@@ -202,7 +202,7 @@ def morning_message(meta, transactions, today, show_amounts):
 # --------------------------------------------------------------------------------------------------
 
 def delivery_time(now):
-    """When ntfy should deliver: 8:00 am Chicago time, today if that's still ahead, else straight away."""
+    """When ntfy should deliver: 6:00 am Chicago time, today if that's still ahead, else straight away."""
     eight_today = datetime.combine(now.date(), DELIVER_AT, tzinfo=CHICAGO)
     return eight_today if eight_today > now else None
 

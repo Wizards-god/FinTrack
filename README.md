@@ -91,7 +91,7 @@ A native Android app could show a safe version on the lock screen and the detail
 
 To be honest about when they arrive: FinTrack has no server, so nothing can wake it up. The notifications come from the app itself: as soon as I open it (from the copy of last night's data saved on this device, no sign-in needed), and again after each sync with Drive (coming back to it after 10 minutes, the connection coming back, or pressing Sync). So they arrive while FinTrack is open or sitting in a background tab, never while it's fully closed. On an iPhone, notifications only work once FinTrack is added to the home screen. They're never sent for the demo. Tapping one opens Insights.
 
-**Every morning, without opening FinTrack:** the nightly sync can also send a short summary to the free ntfy app at 8 am ("October is running 15% ahead of September · 2 things need a look"; Mondays add last week). It's `sync/morning_notification.py`, and SETUP.md (step 4) says how to turn it on.
+**Every morning, without opening FinTrack:** the nightly sync can also send a short summary to the free ntfy app at 6 am ("October is running 15% ahead of September · 2 things need a look"; Mondays add last week). It's `sync/morning_notification.py`, and SETUP.md (step 4) says how to turn it on.
 
 ## How money is counted
 
@@ -166,7 +166,7 @@ tools/
   make_demo.py             regenerates public/demo
 sync/
   validate.py              checks the database before the nightly job uploads it
-  morning_notification.py  the 8 am summary the nightly job sends to the ntfy app
+  morning_notification.py  the 6 am summary the nightly job sends to the ntfy app
   NIGHTLY_SYNC.md          the nightly job's instructions (git-ignored: it names my accounts, family and Drive folders)
 vercel.json                hosting settings: serve public/, security headers
 ```
