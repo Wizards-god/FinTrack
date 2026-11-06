@@ -21,7 +21,8 @@
 // The cache's name carries a version number. Bump it when a change here means old saved copies
 // shouldn't be used any more: when the new version takes over, the old cache is deleted.
 const CACHE_PREFIX = 'fintrack-';
-const CACHE_NAME = `${CACHE_PREFIX}v1`;
+// v2: pages moved from "/#/activity" to "/activity", so v1's copies of the app's files are out of date.
+const CACHE_NAME = `${CACHE_PREFIX}v2`;
 
 // The minimum needed to open the app offline, saved as soon as this worker is installed. Everything
 // else (the other scripts, the demo data, the other icons) is saved the first time the app loads it.
@@ -36,8 +37,8 @@ const APP_SHELL = [
   'icons/icon-192.png',
 ];
 
-// Every address inside the app (/, /?demo, /index.html…) is the same single page. So a page load
-// with no network, and no saved copy of that exact address, falls back to this one.
+// Every address inside the app (/, /overview, /activity?q=uber, /index.html…) is the same single page.
+// So a page load with no network, and no saved copy of that exact address, falls back to this one.
 const OFFLINE_PAGE = 'index.html';
 
 // A phone with a bar of signal but no working connection never fails a request, it just waits. So the
@@ -219,7 +220,7 @@ async function saveFiles(addresses) {
 /* -------------------------------------------------------------------------- */
 
 // ui/notifications.js shows notifications through this worker, with the page to open in their
-// data, like { url: './#/insights' }. Tapping one lands here.
+// data, like { url: '/insights' }. Tapping one lands here.
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   event.waitUntil(showFinTrackAt(event.notification.data?.url));
@@ -244,7 +245,7 @@ async function showFinTrackAt(pageAddress) {
   const finTrackWindow = openWindows[0];
   try {
     await finTrackWindow.focus();
-    // Usually only the part after "#" changes, so the app just switches page without reloading.
+    // This loads the app again at that page. It starts from the copy of your data on this device, so it's quick.
     await finTrackWindow.navigate(target);
   } catch {
     // Some browsers refuse to steer a window from here. FinTrack is in front at least, on the page it was showing.
