@@ -161,7 +161,7 @@ function cardSummary(database, card) {
     : '';
 
   return `<section class="card span-12 rise">
-        <div class="card-head"><div><h2 class="card-title">${escapeHtml(card.name)}</h2><p class="card-sub">Pay <span class="num">${formatMoney(owed)}</span> to clear it${availability}</p></div><a class="card-link" href="#/accounts">Card details →</a></div>
+        <div class="card-head"><div><h2 class="card-title">${escapeHtml(card.name)}</h2><p class="card-sub">Pay <span class="num">${formatMoney(owed)}</span> to clear it${availability}</p></div><a class="card-link" href="/accounts">Card details →</a></div>
         ${meter}
         ${gapNote}
       </section>`;

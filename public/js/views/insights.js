@@ -152,12 +152,12 @@ function involvedTransactionsHtml(database, anomaly) {
 
 /**
  * Activity, showing one category's purchases in one month:
- * categoryMonthSearchHref("Shopping", "2026-10") → "#/activity?cat=Shopping&q=month%3A2026-10".
+ * categoryMonthSearchHref("Shopping", "2026-10") → "/activity?cat=Shopping&q=month%3A2026-10".
  * The category goes in Activity's Category dropdown (cat=), which matches it exactly. A cat: in the
  * search box would also match a whole group of the same name (Shopping takes in Clothing and Gifts).
  */
 function categoryMonthSearchHref(category, month) {
-  return `#/activity?cat=${encodeURIComponent(category)}&q=${encodeURIComponent(`month:${month}`)}`;
+  return `/activity?cat=${encodeURIComponent(category)}&q=${encodeURIComponent(`month:${month}`)}`;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -360,7 +360,7 @@ function unusualCard(database, { needsALook, markedFine }) {
 
   const subtitle = `Spending from the last ${UNUSUAL_WINDOW_DAYS} days that stands out · these wait on Review too`;
   return `<section class="card span-12 rise">
-      ${cardHeadHtml('Unusual activity', subtitle, '<a class="card-link" href="#/review">Review →</a>')}
+      ${cardHeadHtml('Unusual activity', subtitle, '<a class="card-link" href="/review">Review →</a>')}
       ${items || nothingUnusual}
       ${markedFineNote}
     </section>`;
@@ -472,7 +472,7 @@ function topMerchantsCard(database, recent) {
   // The percentages are each place's share of all spending in those days, not just of the ten shown.
   const subtitle = `${escapeHtml(recentDaysWording(recent).label)} · share of all spending`;
   return `<section class="card span-6 rise">
-      ${cardHeadHtml('Top merchants', subtitle, '<a class="card-link" href="#/compare">Compare →</a>')}
+      ${cardHeadHtml('Top merchants', subtitle, '<a class="card-link" href="/compare">Compare →</a>')}
       ${categoryBars(rows, { total: allSpending })}
     </section>`;
 }
@@ -569,7 +569,7 @@ function compareCard(database) {
     // With one month of data, Compare starts on its first half against its second half.
     return `<section class="card span-6 rise">${head}
         <p class="hero-note">Pick any two stretches of days and see the totals, every category, and the places that changed the most.</p>
-        <div class="insight-actions"><a class="btn small" href="#/compare">Compare →</a></div>
+        <div class="insight-actions"><a class="btn small" href="/compare">Compare →</a></div>
       </section>`;
   }
 

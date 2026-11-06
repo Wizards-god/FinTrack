@@ -10,9 +10,9 @@
 
   <!-- Installable as a home-screen app. The manifest is fetched with credentials so it still
        loads when the site sits behind Vercel's login. -->
-  <link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
-  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="FinTrack">
@@ -21,15 +21,15 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <!-- The Poppins font, added by a script so the page never waits for Google Fonts (see js/fonts.js). -->
-  <script src="js/fonts.js"></script>
+  <script src="/js/fonts.js"></script>
 
   <!-- Picks light or dark before anything paints, so the page never flashes the wrong theme. -->
-  <script src="js/theme.js"></script>
-  <link rel="stylesheet" href="css/app.css">
+  <script src="/js/theme.js"></script>
+  <link rel="stylesheet" href="/css/app.css">
 </head>
 <body>
   <!-- A spinner until js/app.js takes over this element. -->
   <div id="app" class="booting"><div class="boot-spinner" aria-hidden="true"></div></div>
-  <script type="module" src="js/app.js"></script>
+  <script type="module" src="/js/app.js"></script>
 </body>
 </html>

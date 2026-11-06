@@ -1,9 +1,9 @@
 // Starts FinTrack's service worker (sw.js, at the top of the site). It keeps copies of the app's
 // files so the home-screen app opens without a connection, and it handles taps on notifications.
 
-// Relative to the page, not to this file. A worker only looks after pages in its own folder and
-// below, so it has to sit at the top of the site, next to index.html.
-const WORKER_SCRIPT = 'sw.js';
+// A worker only looks after pages in its own folder and below, so it has to sit at the top of the
+// site, next to index.html, where it looks after every page (/overview, /activity…).
+const WORKER_SCRIPT = '/sw.js';
 
 /**
  * Registers the service worker once the page has finished loading. Does nothing where service
