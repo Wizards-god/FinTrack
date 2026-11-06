@@ -10,6 +10,8 @@ export const ICONS = {
   overview: lineIcon('<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>'),
   spendable: lineIcon('<circle cx="12" cy="12" r="9"/><path d="M15 9.2c-.6-.9-1.7-1.4-3-1.4-1.7 0-3 .8-3 2.1s1.3 1.8 3 2.1 3 .8 3 2.1-1.3 2.1-3 2.1c-1.4 0-2.5-.6-3-1.5M12 6.2v11.6"/>'),
   activity: lineIcon('<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/>'),
+  // A light bulb: the round glass, its collar, and two lines for the base.
+  insights: lineIcon('<path d="M8.5 14.2a6 6 0 1 1 7 0c-.6.5-1 1.2-1 2v.3h-5v-.3c0-.8-.4-1.5-1-2z"/><path d="M9.5 19.5h5M10.5 22h3"/>'),
   flow: lineIcon('<path d="M3 6h4c6 0 6 12 12 12h2"/><path d="M3 18h4c2.5 0 3.7-2 4.6-4"/><path d="M14.4 10C15.3 8 16.5 6 19 6h2"/>'),
   accounts: lineIcon('<rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19"/><path d="M6.5 15h4"/>'),
   review: lineIcon('<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/>'),
@@ -22,10 +24,18 @@ export const ICONS = {
   copy: lineIcon('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>'),
   logout: lineIcon('<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17l-5-5 5-5M5 12h11"/>'),
   externalLink: lineIcon('<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>'),
+  download: lineIcon('<path d="M12 4v11M7 10l5 5 5-5"/><path d="M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2"/>'),
+  // Privacy mode's button: an open eye (amounts showing) and the same eye struck through (amounts hidden).
+  eye: lineIcon('<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
+  eyeOff: lineIcon('<path d="M6.6 6.6C3.7 8.4 2 12 2 12s3.6 7 10 7c2 0 3.8-.7 5.3-1.6"/><path d="M9.9 5.2A9.6 9.6 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-2.4 3.4"/><path d="M14.1 14.1a3 3 0 0 1-4.2-4.2"/><path d="M3 3l18 18"/>'),
+  bell: lineIcon('<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z"/><path d="M10.3 20.5a2 2 0 0 0 3.4 0"/>'),
 
   // Arrows
   previous: lineIcon('<path d="M15 6l-6 6 6 6"/>'),
   next: lineIcon('<path d="M9 6l6 6-6 6"/>'),
+  chevronDown: lineIcon('<path d="M6 9l6 6 6-6"/>'),
+  check: lineIcon('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
+  calendar: lineIcon('<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'),
   arrowRight: lineIcon('<path d="M5 12h14M13 6l6 6-6 6"/>'),
   arrowUp: lineIcon('<path d="M12 19V5M6 11l6-6 6 6"/>'),
   arrowDown: lineIcon('<path d="M12 5v14M6 13l6 6 6-6"/>'),

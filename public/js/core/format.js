@@ -8,7 +8,9 @@ const DOLLARS = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'U
 const WHOLE_DOLLARS = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
 
 // A real minus sign. It lines up with the digits; a hyphen looks a little lost next to them.
-const MINUS_SIGN = '−';
+export const MINUS_SIGN = '−';
+
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
 /* -------------------------------------------------------------------------- */
 /* Money                                                                      */
@@ -49,6 +51,11 @@ export function formatCompactMoney(amount) {
   return sign + WHOLE_DOLLARS.format(size);
 }
 
+/** 1166.34 → "$1,166". For forecasts and other estimates, where cents would claim a precision the number doesn't have. */
+export function formatWholeDollars(amount) {
+  return WHOLE_DOLLARS.format(amount);
+}
+
 /** Splits "$1,234.56" into { whole: "$1,234", cents: ".56" }, so the big hero number can show its cents smaller. */
 export function splitMoney(amount) {
   const text = DOLLARS.format(Math.abs(amount));
@@ -64,7 +71,7 @@ export function splitMoney(amount) {
 /* -------------------------------------------------------------------------- */
 
 /** "2026-10-16" → a local Date at midnight on that day. */
-function parseCalendarDate(isoDate) {
+export function parseCalendarDate(isoDate) {
   const [year, month, day] = isoDate.split('-').map(Number);
   return new Date(year, month - 1, day);
 }
@@ -78,6 +85,22 @@ export function toIsoDate(date) {
 
 export function todayIsoDate() {
   return toIsoDate(new Date());
+}
+
+/**
+ * addDays("2026-10-30", 3) → "2026-11-02". Negative counts go back in time.
+ * It moves by calendar days, so a daylight-saving change can't skip or repeat a day.
+ */
+export function addDays(isoDate, count) {
+  const date = parseCalendarDate(isoDate);
+  date.setDate(date.getDate() + count);
+  return toIsoDate(date);
+}
+
+/** Whole days from one calendar day to another: daysBetween("2026-10-01", "2026-10-16") → 15. Negative if `toDate` comes first. */
+export function daysBetween(fromDate, toDate) {
+  // Rounded, because a daylight-saving change makes one day 23 or 25 hours long.
+  return Math.round((parseCalendarDate(toDate) - parseCalendarDate(fromDate)) / ONE_DAY_MS);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -111,6 +134,11 @@ export function addMonths(month, count) {
   return `${shifted.getFullYear()}-${String(shifted.getMonth() + 1).padStart(2, '0')}`;
 }
 
+/** "2026-02" → "2026-02-28": the month's last calendar day. */
+export function lastDayOfMonth(month) {
+  return `${month}-${String(daysInMonth(month)).padStart(2, '0')}`;
+}
+
 export function daysInMonth(month) {
   const [year, monthNumber] = month.split('-').map(Number);
   return new Date(year, monthNumber, 0).getDate(); // day 0 of next month = last day of this one
@@ -133,6 +161,19 @@ export function formatDayHeading(isoDate) {
 /** "Oct 16" */
 export function formatShortDate(isoDate) {
   return parseCalendarDate(isoDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+/** "Oct 31, 2026" */
+export function formatDateWithYear(isoDate) {
+  return parseCalendarDate(isoDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+/** "Sep 1 – Oct 15, 2026"; the year shows on both ends only when they differ ("Dec 1, 2025 – Jan 15, 2026"). */
+export function formatDateRange(from, to) {
+  if (from === to) return formatDateWithYear(from);
+  const sameYear = from.slice(0, 4) === to.slice(0, 4);
+  const start = sameYear ? formatShortDate(from) : formatDateWithYear(from);
+  return `${start} – ${formatDateWithYear(to)}`;
 }
 
 /** "Friday, October 16, 2026" */

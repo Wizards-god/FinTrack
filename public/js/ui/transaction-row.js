@@ -1,6 +1,6 @@
 // One row in a transaction list. Tapping it opens the detail sheet.
 
-import { escapeHtml } from '../core/dom.js';
+import { escapeHtml, escapeHtmlMarkingAmounts } from '../core/dom.js';
 import { formatClockTime, formatShortDate, formatSignedMoney, merchantInitials } from '../core/format.js';
 import { accountName } from '../data/records.js';
 import { KIND_DESCRIPTIONS, transactionColor } from '../finance/kinds.js';
@@ -32,9 +32,9 @@ export function transactionRow(database, transaction, { showDate = false, showFl
   return `<button type="button" class="transaction ${transaction.isExcluded ? 'excluded' : ''}" data-transaction-id="${escapeHtml(transaction.id)}" aria-label="${escapeHtml(transaction.merchant)} ${amountText}">
     <span class="transaction-icon" style="--dot-color:${transactionColor(transaction)}" aria-hidden="true">${escapeHtml(merchantInitials(transaction.merchant))}</span>
     <span class="transaction-main">
-      <span class="transaction-title"><span>${escapeHtml(transaction.merchant)}</span>${receiptIcon}${flagPill}</span>
+      <span class="transaction-title"><span>${escapeHtmlMarkingAmounts(transaction.merchant)}</span>${receiptIcon}${flagPill}</span>
       <span class="transaction-meta" style="display:block">${escapeHtml(details)}</span>
-      ${secondLine ? `<span class="transaction-note" style="display:block">${escapeHtml(secondLine)}</span>` : ''}
+      ${secondLine ? `<span class="transaction-note" style="display:block">${escapeHtmlMarkingAmounts(secondLine)}</span>` : ''}
     </span>
     <span class="transaction-amount num ${isMoneyIn && !transaction.isExcluded ? 'positive' : ''}">${amountText}${transaction.time ? `<small>${escapeHtml(formatClockTime(transaction.time))}</small>` : ''}</span>
   </button>`;

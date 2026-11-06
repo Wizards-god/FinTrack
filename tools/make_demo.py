@@ -87,7 +87,9 @@ def add_monthly_pattern():
         if first > LAST_DAY:
             break
         add(CHECKING, first + timedelta(days=2), 1200 if month != "2026-07" else 600, "Mom (monthly transfer)", "family", "Family Support")
-        add(CARD, first + timedelta(days=4), -12.99, "StreamBox", "spend", "Bills & Subscriptions", time="06:00")
+        # StreamBox raised its price in October, so Insights has a price change to point out.
+        streambox_price = 14.99 if month == "2026-10" else 12.99
+        add(CARD, first + timedelta(days=4), -streambox_price, "StreamBox", "spend", "Bills & Subscriptions", time="06:00")
         add(CHECKING, first + timedelta(days=5), -25, "Phone plan", "spend", "Bills & Subscriptions")
         if first + timedelta(days=20) <= LAST_DAY:
             payment_out = add(CHECKING, first + timedelta(days=20), -180, "Card payment", "card_payment", "Card Payment", cp=CARD)
@@ -126,6 +128,33 @@ def add_special_cases():
     add(CHECKING, date(2026, 8, 1), 0.42, "Bank interest", "income", "Interest")
     add(SAVINGS, date(2026, 9, 1), 1.10, "Bank interest", "income", "Interest")
     add(SAVINGS, date(2026, 10, 1), 1.18, "Bank interest", "income", "Interest")
+
+
+def add_insight_examples():
+    """Patterns for the Insights page to find: a new subscription, a weekly charge, and three things worth a look.
+
+    Everything here is fixed (no random numbers), so the random everyday spending above comes out
+    exactly the same as before these were added.
+    """
+    # A new monthly subscription that started in September.
+    for day in [date(2026, 9, 8), date(2026, 10, 8)]:
+        add(CARD, day, -2.99, "Cloud Storage", "spend", "Bills & Subscriptions", time="07:15")
+
+    # A weekly charge: the laundry card, reloaded every Sunday.
+    day = date(2026, 8, 30)
+    while day <= date(2026, 10, 11):
+        add(CHECKING, day, -6.00, "Laundry Card", "spend", "Housing")
+        day += timedelta(days=7)
+
+    # The same pizza charged twice, two minutes apart: a possible duplicate.
+    add(CARD, date(2026, 10, 12), -18.40, "Pizza Palace", "spend", "Dining Out", time="19:02")
+    add(CARD, date(2026, 10, 12), -18.40, "Pizza Palace", "spend", "Dining Out", time="19:04")
+
+    # Far more than this shop usually costs: an unusually large purchase.
+    add(CARD, date(2026, 10, 13), -189.00, "Campus Bookstore", "spend", "Education", time="11:30", note="Calculator and lab manual")
+
+    # Concert tickets, so Entertainment runs well above usual in October.
+    add(CARD, date(2026, 10, 14), -85.00, "Ticket Hub", "spend", "Entertainment", time="20:40")
 
 
 def all_categories():
@@ -178,14 +207,16 @@ def main():
     add_everyday_spending()
     add_monthly_pattern()
     add_special_cases()
+    add_insight_examples()
     meta = build_meta()  # balances are worked out from the transactions, so build this before sorting
 
     transactions.sort(key=lambda transaction: (transaction["date"], transaction.get("time", "")), reverse=True)
     os.makedirs(OUTPUT_FOLDER, exist_ok=True)
-    with open(os.path.join(OUTPUT_FOLDER, "meta.json"), "w") as meta_file:
+    # Always UTF-8: Windows would otherwise write "·" and other non-ASCII characters in its own code page.
+    with open(os.path.join(OUTPUT_FOLDER, "meta.json"), "w", encoding="utf-8") as meta_file:
         json.dump(meta, meta_file, ensure_ascii=False, indent=1)
     for month in MONTHS:
-        with open(os.path.join(OUTPUT_FOLDER, f"txns-{month}.json"), "w") as month_file:
+        with open(os.path.join(OUTPUT_FOLDER, f"txns-{month}.json"), "w", encoding="utf-8") as month_file:
             month_file.write(month_file_text(month))
     print(len(transactions), "demo transactions; card owed", -meta["accounts"][2]["bal"])
 

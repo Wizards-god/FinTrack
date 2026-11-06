@@ -1,8 +1,9 @@
 // The sums behind every page: how much you spent, how much came in, by category and over time.
 
-import { addMonths, daysInMonth, todayIsoDate } from '../core/format.js';
+import { addMonths, daysInMonth } from '../core/format.js';
 import { roundToCents } from '../core/math.js';
 import { isSpendingKind } from './kinds.js';
+import { referenceDate } from './spending.js';
 
 /** A period is one calendar month ({ mode: 'month', month: '2026-10' }) or everything ({ mode: 'all' }). */
 export function isInPeriod(transaction, period) {
@@ -68,6 +69,7 @@ export function summarizeTransactions(database, transactions) {
 /**
  * Spending added up day by day through one month: [{ day: 1, value: 12.5 }, { day: 2, value: 30 }, …].
  * The current month stops at today, a past month runs to its last day, a future month is empty.
+ * "Today" is referenceDate's: the real today, or in the demo the day its made-up history ends.
  */
 export function runningSpendingByDay(database, month) {
   const dayCount = daysInMonth(month);
@@ -81,7 +83,7 @@ export function runningSpendingByDay(database, month) {
     }
   }
 
-  const today = todayIsoDate();
+  const today = referenceDate(database);
   let lastDay = 0;
   if (today.startsWith(month)) lastDay = Number(today.slice(8));
   else if (today > month) lastDay = dayCount;

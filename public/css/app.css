@@ -5,8 +5,9 @@
  * value and light and dark mode can't drift apart.
  *
  * In order: tokens · base · app frame · controls · cards and layout · the pieces pages are built
- * from (bars, transactions, charts, accounts, review, detail sheet, welcome, toasts and banners,
- * overview stats, spendable) · motion.
+ * from (bars, transactions, charts, heatmaps, accounts, review, detail sheet, export sheet, dropdown menu, welcome,
+ * toasts and banners) · the pages' own pieces (overview stats, spendable, activity search, insights,
+ * merchant and compare pages) · privacy mode · motion.
  */
 
 /* ---------- tokens ---------- */
@@ -135,16 +136,27 @@ button { cursor: pointer; }
 .sync-status { font-size: 12px; color: var(--faint); line-height: 1.45; padding: 0 8px; }
 .sync-status b { color: var(--muted); font-weight: 500; }
 .sidebar-actions { display: flex; gap: 6px; }
+/* Sync, then three icon buttons (Export PDF, Hide amounts, theme). The sidebar has 192px inside its
+   padding; at 36px each the icons would push the row 6px past it, so they're 32px here. */
+.sidebar-actions .btn.icon { width: 32px; }
 
+/* On a phone: four icon buttons beside the logo (Sync, Hide amounts, the Review flag, theme). They're
+   borderless, so their own padding spaces them out; the small gap keeps all four next to the logo
+   on a 320px screen. Export PDF lives on the Accounts page there. */
 .topbar {
   display: none; position: sticky; top: 0; z-index: 20;
-  padding: calc(var(--safe-area-top) + 10px) 16px 10px; align-items: center; gap: 10px;
+  padding: calc(var(--safe-area-top) + 10px) 16px 10px; align-items: center; gap: 2px;
   background: color-mix(in srgb, var(--background) 88%, transparent);
   backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
   border-bottom: 1px solid transparent; transition: border-color 250ms var(--ease);
 }
 .topbar.scrolled { border-bottom-color: var(--border); }
 .topbar .brand { padding: 0; margin-right: auto; }
+/* The Review flag: its count badge sits on the flag's top-right corner, like on the tab bar,
+   and it turns gold while Review is the open page. */
+.topbar-review { position: relative; color: var(--muted); }
+.topbar-review[aria-current="page"] { color: var(--accent); }
+.topbar-review .badge { position: absolute; top: 1px; right: -1px; }
 
 .main { margin-left: var(--sidebar-width); padding: 32px clamp(20px, 4vw, 48px) 56px; }
 .page { max-width: 1120px; margin: 0 auto; }
@@ -158,20 +170,26 @@ button { cursor: pointer; }
   background: color-mix(in srgb, var(--background) 92%, transparent);
   backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
   border-top: 1px solid var(--border);
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(6, 1fr); /* Overview, Spendable, Activity, Insights, Flow, Accounts (Review is in the top bar) */
 }
+/* Each tab is a sixth of the screen: 53px on a 320px phone, 60px at 360px. The longest label,
+   "Spendable", is about 5.4 times its font size wide, so the size follows the screen width, between
+   9px and the usual 11px: 9px at 320px, 10.2px at 360px, 10.7px at 375px, 11px from about 390px. */
 .tabbar a {
   position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-  text-decoration: none; color: var(--faint); font-size: 11px; font-weight: 500;
+  min-width: 0; padding: 0 1px;
+  text-decoration: none; color: var(--faint); font-size: clamp(9px, calc(3vw - 0.6px), 11px); font-weight: 500; letter-spacing: -0.01em;
   -webkit-tap-highlight-color: transparent;
 }
+/* If a label still doesn't fit (a 320px phone, or a wider fallback font), it's cut short with "…"
+   rather than running into the next tab. Not the Review badge, which sits on top of the icon. */
+.tabbar a > span:not(.badge) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tabbar a svg { width: 22px; height: 22px; }
 .tabbar a[aria-current="page"] { color: var(--text); }
 .tabbar a[aria-current="page"]::after { content: ""; position: absolute; top: 0; left: 30%; right: 30%; height: 2px; border-radius: 0 0 2px 2px; background: var(--accent); }
 .tabbar a:active { transform: scale(0.96); }
 .tabbar .badge { position: absolute; top: 8px; left: calc(50% + 6px); }
-/* Six tabs on a narrow phone: slightly smaller labels so they don't collide. */
-@media (max-width: 420px) { .tabbar a { font-size: 10px; } .tabbar a svg { width: 21px; height: 21px; } }
+@media (max-width: 420px) { .tabbar a svg { width: 21px; height: 21px; } } /* a touch smaller beside the smaller labels */
 
 /* Phones and small tablets: swap the sidebar for the top bar and tab bar. */
 @media (max-width: 899px) {
@@ -200,6 +218,9 @@ button { cursor: pointer; }
 .btn.small { height: 30px; padding: 0 10px; font-size: 12px; } /* after .icon on purpose: a small icon button keeps this padding */
 .btn[disabled] { opacity: 0.5; pointer-events: none; }
 .btn.spinning svg { animation: spin 0.9s linear infinite; }
+/* A button that switches something on and off (Hide amounts) looks pressed while it's on. */
+.btn[aria-pressed="true"] { background: var(--accent-tint); border-color: var(--accent); }
+.btn.ghost[aria-pressed="true"] { border-color: transparent; color: var(--accent); }
 
 /* The month picker: ‹ October 2026 › All */
 .period { display: inline-flex; align-items: center; gap: 2px; border: 1px solid var(--border); border-radius: var(--radius-small); padding: 2px; background: var(--surface); }
@@ -327,6 +348,20 @@ select.chip.active { color: var(--text); border-color: var(--accent); }
 .transaction.excluded .transaction-amount { color: var(--faint); }
 .transaction.excluded .transaction-title { color: var(--muted); }
 .transaction .receipt-icon { width: 14px; height: 14px; flex: none; color: var(--faint); }
+/* A row that looks like a transaction but links somewhere, e.g. Overview's "5 unusual things" row. */
+a.transaction { text-decoration: none; color: inherit; }
+a.transaction .transaction-amount { color: var(--faint); font-weight: 400; }
+
+/* A two-line row that links to a merchant's page: the name, a grey line of details under it, and the
+   amount on the right. Recurring charges on Insights, and the places that changed most on Compare. */
+.recurring-row, .change-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: center;
+  padding: 10px 8px; margin: 0 -8px; border-radius: var(--radius-small); text-decoration: none; color: inherit;
+  transition: background 200ms var(--ease);
+}
+@media (hover: hover) and (pointer: fine) { .recurring-row:hover, .change-row:hover { background: var(--surface-2); } }
+.recurring-meta, .change-figures { grid-column: 1; font-size: 12px; color: var(--faint); }
+.recurring-cost, .change-amount { grid-row: 1 / span 2; grid-column: 2; text-align: right; font-size: 14px; font-weight: 500; white-space: nowrap; }
 
 /* The "Receipt" / "Unclear" / "Check" pill on flagged items. */
 .flag-dot { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 500; color: var(--text); padding: 1px 7px 1px 5px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--warning) 55%, transparent); white-space: nowrap; flex: none; }
@@ -345,10 +380,19 @@ select.chip.active { color: var(--text); border-color: var(--accent); }
 .chart .chart-label { fill: var(--muted); font-size: 12px; font-family: var(--font); font-weight: 500; }
 .chart .chart-label-strong { fill: var(--text); font-size: 12px; font-family: var(--font); font-weight: 600; }
 .chart .hit-area { fill: transparent; }
+/* An amount beside a label, in a quieter color (the Sankey's phone layout). A class, not an inline
+   style, so "Hide amounts" can still make it transparent. */
+.chart .chart-amount { fill: var(--faint); }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 12px; font-size: 12px; color: var(--muted); }
-.legend span { display: inline-flex; align-items: center; gap: 7px; }
+.legend > span { display: inline-flex; align-items: center; gap: 7px; }
 .legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
 .legend i.line { height: 2px; border-radius: 2px; width: 14px; }
+/* A dashed key line, for the "Projected" forecast on Overview's pace chart. The line keeps its inline
+   background color; the mask only cuts it into dashes (black = keep, transparent = gap). */
+.legend i.line.dashed {
+  -webkit-mask: repeating-linear-gradient(90deg, black 0 4px, transparent 4px 7px);
+  mask: repeating-linear-gradient(90deg, black 0 4px, transparent 4px 7px);
+}
 .chart-tooltip {
   position: absolute; z-index: 5; pointer-events: none; min-width: 120px; max-width: 240px;
   padding: 8px 10px; border-radius: var(--radius-small); background: var(--surface); border: 1px solid var(--border);
@@ -363,6 +407,58 @@ select.chip.active { color: var(--text); border-color: var(--accent); }
 .meter { height: 8px; border-radius: 4px; background: var(--track); overflow: hidden; }
 .meter > div { height: 100%; border-radius: 4px; background: var(--palette-1); }
 
+/* ---------- heatmaps ---------- */
+
+/* Weekday × time of day (ui/charts/heatmap.js). Each row is its own small grid with the same columns,
+   so the rows line up: a fixed-width weekday name, then one equal-width square per part of the day.
+   The square's shade is set inline (see ACCENT_PERCENT_BY_LEVEL in heatmap.js). */
+.heatmap { display: flex; flex-direction: column; gap: 3px; }
+.heatmap-row { display: grid; grid-template-columns: 36px; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 3px; align-items: center; }
+.heatmap-weekday { font-size: 12px; font-weight: 500; color: var(--muted); }
+.heatmap-heading { font-size: 11px; color: var(--faint); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-bottom: 2px; }
+.heatmap-heading-short { display: none; }
+.heatmap-cell {
+  height: 32px; min-width: 0; border-radius: 4px; display: grid; place-items: center; overflow: hidden;
+  font-size: 11px; font-weight: 500; color: var(--text); white-space: nowrap;
+}
+/* The darkest shade is the full accent color, so its amount switches to the surface color to stay readable. */
+.heatmap-cell.heat-4 { color: var(--surface); }
+.heatmap-note { margin: 12px 0 0; }
+/* Phones: slimmer gaps, shorter headings ("Aftn"), slightly smaller squares. */
+@media (max-width: 599px) {
+  .heatmap { gap: 2px; }
+  .heatmap-row { grid-template-columns: 30px; gap: 2px; }
+  .heatmap-heading-long { display: none; }
+  .heatmap-heading-short { display: inline; }
+  .heatmap-cell { height: 28px; font-size: 10px; border-radius: 3px; }
+}
+
+/* Calendar: one column per week, Monday at the top, like GitHub's contributions chart.
+   Week columns share the card's width, each between 10px and 18px wide, and the squares stay square.
+   A long range (many weeks on a phone) scrolls sideways inside the card instead of squashing. */
+.calendar-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; padding: 2px 2px 4px; }
+.calendar-grid { display: flex; gap: 3px; }
+.calendar-week, .calendar-weekdays { display: flex; flex-direction: column; gap: 3px; }
+.calendar-week { flex: 1 1 0; min-width: 10px; max-width: 18px; }
+/* The weekday names stretch to the week columns' height, and each takes an equal share of it,
+   so "Mon", "Wed" and "Fri" sit level with their rows whatever size the squares are. */
+.calendar-weekdays { flex: none; padding-right: 4px; }
+.calendar-weekday { flex: 1 1 0; min-height: 0; display: flex; align-items: center; font-size: 9px; line-height: 1; color: var(--faint); }
+/* The month name is wider than one column; it spills over the empty slots to its right. */
+.calendar-month { height: 14px; flex: none; font-size: 10px; line-height: 14px; color: var(--faint); white-space: nowrap; }
+.calendar-day { display: block; aspect-ratio: 1; border-radius: 3px; background: var(--track); }
+.calendar-day.blank { background: transparent; }
+.calendar-day.today { outline: 1.5px solid var(--muted); outline-offset: 1px; }
+@media (hover: hover) and (pointer: fine) { a.calendar-day:hover { outline: 1.5px solid var(--text); outline-offset: 1px; } }
+@media (max-width: 599px) { .calendar-grid, .calendar-week, .calendar-weekdays { gap: 2px; } }
+
+/* "Less ▢▢▢▢▢ More" under the calendar. Left-aligned: on a wide card the squares stop well short of
+   the right edge, and a legend over there would look unrelated to them. */
+.heatmap-legend { display: flex; align-items: center; gap: 3px; margin-top: 10px; font-size: 11px; color: var(--faint); }
+.heatmap-legend i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+.heatmap-legend span:first-child { margin-right: 4px; }
+.heatmap-legend span:last-child { margin-left: 4px; }
+
 /* ---------- accounts ---------- */
 
 .account { display: flex; flex-direction: column; gap: 10px; }
@@ -376,8 +472,18 @@ select.chip.active { color: var(--text); border-color: var(--accent); }
 .account-row { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
 .account-row b { color: var(--text); font-weight: 500; }
 .pill { font-size: 11px; font-weight: 500; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
+/* Pills on recurring charges (Insights): a price rise in the flag color, a price drop in green, "New" in the accent. */
+.pill.warning { color: var(--text); border-color: color-mix(in srgb, var(--warning) 55%, transparent); }
+.pill.positive { border-color: color-mix(in srgb, var(--positive) 45%, var(--border)); }
+.pill.accent { color: var(--text); border-color: var(--accent); background: var(--accent-tint); }
 .note-box { font-size: 13px; color: var(--muted); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-small); padding: 12px 14px; }
 .note-box b { color: var(--text); font-weight: 500; }
+
+/* The Notifications setting in "Data & sync": its status and the Turn on / Turn off button on one line,
+   with the note about when they arrive below. The button is taller than a line of text, so the row is
+   pulled up to keep the status level with its label. */
+.setting-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: -6px; }
+.setting-note { margin: 4px 0 0; }
 
 /* "Chase Checking → Zolve Credit Card" rows on Flow. */
 .moves { display: flex; flex-direction: column; }
@@ -446,6 +552,86 @@ details[open] summary .card-title::after { content: " −"; }
 .receipt-image { width: 100%; border-radius: var(--radius-small); border: 1px solid var(--border); display: block; background: var(--surface-2); min-height: 80px; }
 .split-row { display: flex; justify-content: space-between; font-size: 13px; padding: 6px 0; border-bottom: 1px solid var(--border); }
 .split-row:last-child { border-bottom: 0; }
+/* The same rows elsewhere, as links to a merchant's page ("Coming up" on Insights, "Only in October" on Compare). */
+a.split-row { text-decoration: none; color: inherit; }
+@media (hover: hover) and (pointer: fine) { a.split-row:hover span:first-child { text-decoration: underline; } }
+
+/* ---------- export sheet ---------- */
+
+/* The PDF spending report's options, shown in the slide-in sheet (ui/export-sheet.js): a period dropdown,
+   two date pickers for custom dates, the "Include full transaction history" checkbox and the Download button. */
+.export-title { margin: 6px 0 4px; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+.export-intro { margin: 0 0 20px; font-size: 13px; color: var(--muted); }
+.export-form { display: flex; flex-direction: column; gap: 16px; }
+
+.form-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.form-label { font-size: 12px; font-weight: 500; color: var(--faint); }
+.form-input {
+  width: 100%; min-width: 0; height: 40px; padding: 0 12px;
+  border: 1px solid var(--border); border-radius: var(--radius-small); background: var(--surface); font-size: 14px;
+}
+.form-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* The date pickers' calendar pop-ups follow the app's theme rather than the device's. */
+:root[data-theme="dark"] .form-input { color-scheme: dark; }
+:root[data-theme="light"] .form-input { color-scheme: light; }
+
+/* From and To side by side. The row comes and goes with the hidden attribute, which display: grid would otherwise beat. */
+.export-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.export-dates[hidden] { display: none; }
+
+/* The checkbox with its title and the grey line explaining it. The whole box is the label, so it's easy to tap. */
+.export-option {
+  display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; cursor: pointer;
+  padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-small); background: var(--surface-2);
+  transition: border-color 250ms var(--ease);
+}
+.export-option input { width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--accent); }
+.export-option-title { display: block; font-size: 14px; font-weight: 500; }
+.export-hint { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); }
+@media (hover: hover) and (pointer: fine) { .export-option:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); } }
+
+.export-download { width: 100%; height: 40px; margin-top: 4px; font-size: 14px; }
+
+/* ---------- dropdown menu ---------- */
+
+/* The app's own dropdown (ui/select-menu.js), used for the export sheet's period: a button showing the
+   current choice, and a list under it with year headings and a gold check on the chosen one.
+   The list opens in place and pushes what's below it down, rather than floating over it: inside the
+   slide-in sheet, which is only as tall as its contents on a phone, a floating list would be cut off. */
+.select-menu { position: relative; }
+.select-menu-button {
+  display: flex; align-items: center; gap: 10px; width: 100%; height: 44px; padding: 0 12px 0 14px;
+  border: 1px solid var(--border); border-radius: var(--radius-medium); background: var(--surface-2);
+  font-size: 14px; font-weight: 500; text-align: left;
+  transition: border-color 250ms var(--ease), box-shadow 250ms var(--ease);
+}
+.select-menu-button svg { width: 16px; height: 16px; flex: none; color: var(--faint); }
+.select-menu-current { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The chevron turns over while the list is open. */
+.select-menu-button svg:last-child { transition: transform 200ms var(--ease); }
+.select-menu-button[aria-expanded="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-tint); }
+.select-menu-button[aria-expanded="true"] svg:last-child { transform: rotate(180deg); color: var(--text); }
+@media (hover: hover) and (pointer: fine) { .select-menu-button:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); } }
+
+.select-menu-list {
+  margin: 6px 0 0; padding: 6px; list-style: none; max-height: 288px; overflow-y: auto; outline: none;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-medium); box-shadow: var(--shadow);
+  animation: menu-open 160ms var(--ease) both;
+}
+.select-menu-list[hidden] { display: none; }
+@keyframes menu-open { from { opacity: 0; transform: translateY(-4px); } }
+.select-menu-heading { padding: 8px 10px 4px; font-size: 11px; font-weight: 600; color: var(--faint); letter-spacing: 0.02em; }
+.select-menu-divider { height: 1px; margin: 6px 4px; background: var(--border); }
+.select-menu-option {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 9px 10px; border-radius: var(--radius-small); font-size: 14px; color: var(--muted); cursor: pointer;
+}
+.select-menu-option svg { width: 16px; height: 16px; flex: none; color: var(--accent); visibility: hidden; }
+.select-menu-option[aria-selected="true"] { color: var(--text); font-weight: 500; }
+.select-menu-option[aria-selected="true"] svg { visibility: visible; }
+/* The option under the keyboard (or the pointer) gets a soft gold wash. */
+.select-menu-option.active { background: var(--accent-tint); color: var(--text); }
+@media (hover: hover) and (pointer: fine) { .select-menu-option:hover { background: var(--accent-tint); color: var(--text); } }
 
 /* ---------- welcome ---------- */
 
@@ -506,6 +692,188 @@ a.stat-link { text-decoration: none; color: inherit; transition: border-color 25
 .unit { font-size: 14px; font-weight: 500; color: var(--muted); }
 .runway { font-size: 34px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; }
 .runway span { font-size: 44px; }
+
+/* ---------- activity search: problems, tips and saved searches ---------- */
+
+/* Rows on Activity that come and go use the hidden attribute. Classes like .chips and .btn set their
+   own display, which would beat the browser's [hidden] rule, so it's restated here. */
+.activity-tools [hidden] { display: none !important; }
+
+/* What couldn't be read in the search box ("Unknown filter…"), right under it. */
+.search-problems {
+  margin-top: 8px; padding: 6px 10px;
+  border-left: 2px solid var(--warning); border-radius: 0 var(--radius-small) var(--radius-small) 0;
+  background: var(--surface-2); font-size: 12px; color: var(--muted);
+}
+
+/* "Search tips +": a small toggle under the search box that opens the cheat-sheet of search filters. */
+.search-tips { margin-top: 6px; font-size: 12px; color: var(--muted); }
+.search-tips summary { display: inline-block; color: var(--faint); }
+.search-tips summary::after { content: " +"; }
+.search-tips[open] summary::after { content: " −"; }
+@media (hover: hover) and (pointer: fine) { .search-tips summary:hover { color: var(--text); } }
+
+/* Example on the left, what it finds on the right; stacked on a phone. */
+.search-tips-list {
+  display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 8px 0 0; padding: 12px 14px;
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-small);
+}
+.search-tips-list dt, .search-tips-list dd { margin: 0; }
+/* pre-wrap keeps the double spaces between examples ("on:…  month:…") but still wraps on a narrow screen. */
+.search-tips-list code { font-size: 12px; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 599px) {
+  .search-tips-list { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .search-tips-list dd { margin-bottom: 8px; }
+  .search-tips-list dd:last-child { margin-bottom: 0; }
+}
+
+/* "Saved:" followed by one chip per saved search. A chip is a link (its name) plus a small × button. */
+.saved-searches { align-items: center; }
+.saved-searches-label { font-size: 12px; color: var(--faint); }
+.chip.saved-search { padding: 0; gap: 0; }
+.chip.saved-search.active { color: var(--text); border-color: var(--accent); background: var(--accent-tint); }
+.saved-search a {
+  display: block; max-width: 16em; padding: 0 2px 0 12px; line-height: 28px;
+  color: inherit; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.saved-search-delete {
+  display: inline-grid; place-items: center; width: 26px; height: 28px; padding: 0 4px 0 0;
+  border: 0; border-radius: 0 999px 999px 0; background: transparent; color: var(--faint);
+}
+.saved-search-delete svg { width: 12px; height: 12px; }
+@media (hover: hover) and (pointer: fine) {
+  .saved-search a:hover, .saved-search-delete:hover { color: var(--text); }
+}
+
+/* "12 transactions · $340.12 spent · $0.00 in" with the "Save search" button at the far end.
+   The row keeps the button's height even when it's hidden, so the list doesn't jump. */
+.activity-summary-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; }
+.activity-summary-row .card-sub { margin: 0; }
+
+/* The inline form "Save search" opens: [name] Save Cancel */
+.save-search-form { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.save-search-form input {
+  flex: 1 1 200px; min-width: 0; height: 30px; padding: 0 10px;
+  border: 1px solid var(--border); border-radius: var(--radius-small); background: var(--surface); font-size: 13px;
+}
+.save-search-form input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* ---------- insights, and the unusual-activity pieces on Overview and Review ---------- */
+
+/* The sentence that opens a card: "You spent $453.09 this week, about 3× a usual week." */
+.insight-lead { margin: 0; font-size: 16px; font-weight: 500; line-height: 1.45; letter-spacing: -0.005em; }
+@media (max-width: 599px) { .insight-lead { font-size: 15px; } }
+/* A short line of explanation: under a lead sentence, or under a sub-heading inside a card. */
+.insight-note { margin: 6px 0 0; }
+.detail-section .insight-note { margin: -4px 0 10px; }
+
+/* The notifications switch at the bottom of "This week". */
+.insight-footer {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap;
+  margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border);
+}
+.insight-footer .small-print { margin: 0; flex: 1 1 260px; }
+/* Buttons under a short card's text (Compare months, Spending report). */
+.insight-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+
+/* The month-end bar: spent so far (solid), the rest of the forecast (striped, like the dashed line on
+   Overview's pace chart) and the likely range (a soft band). Its full width is the top of the range;
+   the widths and positions are set inline. */
+.projection-bar { position: relative; height: 12px; margin: 16px 0 10px; border-radius: 4px; background: var(--track); overflow: hidden; }
+.projection-bar > span { position: absolute; top: 0; bottom: 0; }
+.projection-range { background: color-mix(in srgb, var(--palette-1) 22%, var(--track)); }
+.projection-spent { left: 0; background: var(--palette-1); }
+.projection-ahead { background: repeating-linear-gradient(90deg, var(--palette-1) 0 4px, transparent 4px 7px); opacity: 0.8; }
+
+/* One recurring charge (the row itself is .recurring-row, under "transaction lists"): the name and its
+   pills, "Monthly · usually $25.00 · next Nov 6" under it, and the cost on the right. */
+.recurring-name { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 14px; font-weight: 500; }
+.recurring-name > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recurring-name .pill { flex: none; }
+.recurring-cost small { display: block; font-size: 11px; color: var(--faint); font-weight: 400; }
+/* A charge that has probably been cancelled is greyed, like a transfer in a transaction list. */
+.recurring-row.is-lapsed .recurring-name > span:first-child,
+.recurring-row.is-lapsed .recurring-cost { color: var(--muted); }
+
+/* "When you spend": the calendar and the weekday bars in one column, the weekday × time grid in the other.
+   Stacked once the card narrows. Each column's first section sits right under the card's heading. */
+.when-split { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 20px 32px; }
+.when-split > div > .detail-section:first-child { margin-top: 0; }
+@media (max-width: 1099px) { .when-split { grid-template-columns: minmax(0, 1fr); } }
+
+/* Review: the transactions behind an unusual item run the item's full width. */
+.unusual-transactions { grid-column: 1 / -1; }
+/* "Marked as fine (2)": items you dismissed, folded away under the unusual ones. */
+.marked-fine { padding-top: 12px; }
+.marked-fine summary { font-size: 13px; font-weight: 500; color: var(--muted); }
+.marked-fine summary::after { content: " +"; color: var(--faint); font-weight: 400; }
+.marked-fine[open] summary::after { content: " −"; }
+
+/* ---------- merchant and compare pages ---------- */
+
+/* "← Insights" above the cards, on pages Insights opens. */
+.back-link { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 14px; font-size: 13px; color: var(--muted); text-decoration: none; }
+@media (hover: hover) and (pointer: fine) { .back-link:hover { color: var(--text); } }
+
+/* The two period pickers on Compare: [September 2026] → [October 2026]. Each is a dropdown (a month, or
+   "Custom dates…") with a From and a To date under it for a custom range. Side by side on a laptop; on a
+   phone they stack, and the arrow turns to point down from the first to the second. */
+.compare-picker { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: start; gap: 12px; margin-bottom: 16px; }
+.compare-side { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.compare-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 2px; }
+.compare-dates[hidden] { display: none; } /* display: grid would otherwise beat the hidden attribute */
+.compare-arrow { display: inline-flex; color: var(--faint); margin-top: 34px; } /* level with the dropdowns, below their labels */
+.compare-arrow svg { width: 16px; height: 16px; }
+@media (max-width: 599px) {
+  .compare-picker { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .compare-arrow { margin-top: 0; justify-self: center; transform: rotate(90deg); }
+}
+
+/* Four totals in a row on a laptop, two by two on smaller screens. */
+.stats.compare-totals { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 899px) { .stats.compare-totals { grid-template-columns: 1fr 1fr; } }
+
+/* One category: name · two thin bars (the first month grey, the second in the group's color) · amounts and change. */
+.compare-rows { display: flex; flex-direction: column; }
+.compare-row { display: grid; grid-template-columns: minmax(110px, 168px) 1fr auto; align-items: center; gap: 14px; padding: 9px 0; border-bottom: 1px solid var(--border); }
+.compare-row:last-child { border-bottom: 0; }
+.compare-bars { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.compare-bar { display: block; height: 6px; border-radius: 0 3px 3px 0; min-width: 2px; transform-origin: left; animation: grow 600ms var(--ease) both; }
+.compare-bar.is-empty { min-width: 0; }
+.compare-figures { display: flex; flex-direction: column; align-items: flex-end; font-size: 13px; white-space: nowrap; }
+.compare-change { font-size: 12px; color: var(--faint); }
+.compare-change.good { color: var(--positive); }
+/* On a phone the bars drop to their own line under the name and the figures. */
+@media (max-width: 599px) {
+  .compare-row { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; }
+  .compare-bars { grid-column: 1 / -1; grid-row: 2; }
+}
+
+/* "Campus Burrito · $33.84 → $45.81 · +$11.97": one place whose spending moved. The row itself is
+   .change-row, under "transaction lists". */
+.change-name { font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- privacy mode ("Hide amounts") ---------- */
+
+/* While <html data-privacy="on"> is set (ui/privacy.js sets it; theme.js does too before the first
+   paint), every amount is hidden. Every amount in the app sits in an element with class "num", so
+   these few rules cover every page:
+   - On the page itself, a .num is blurred. The layout doesn't move and you can still tell a number
+     is there, just not what it is. It can't be selected or copied either. The blur is in em, so a
+     big hero figure gets a bigger blur than a small one.
+   - Chart tooltips are plain HTML too, so the same rule blurs their amounts.
+   - Inside a chart's SVG, a CSS blur isn't reliable on a single text element, so amount labels are
+     made fully transparent instead. One exception: the line chart's day labels along the bottom
+     ("Oct 15") carry .num only to line up their digits. They're the only centered .num tick labels.
+   The browser's own hover tooltips (title attributes) can't be styled at all; ui/privacy.js removes
+   the ones that name an amount. */
+:root[data-privacy="on"] .num {
+  filter: blur(0.32em);
+  user-select: none; -webkit-user-select: none;
+}
+:root[data-privacy="on"] svg .num { filter: none; }
+:root[data-privacy="on"] svg text.num:not(.chart-tick[text-anchor="middle"]),
+:root[data-privacy="on"] svg tspan.num { fill: transparent; }
 
 /* ---------- motion ---------- */
 

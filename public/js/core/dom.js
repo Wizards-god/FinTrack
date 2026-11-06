@@ -10,12 +10,25 @@ export function findElements(selector, root = document) {
 
 const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
+// An amount the way formatMoney writes it inside a sentence: "$1,234.56", "$5" or "−$12.00".
+// The commas must come in threes, so a comma that ends a clause ("$750, then…") stays outside.
+const AMOUNT_IN_TEXT = /[−+-]?\$\d+(?:,\d{3})*(?:\.\d+)?/g;
+
 /**
  * Makes any value safe to put inside HTML. Merchant names and bank descriptions come from
  * outside this app, so every one of them goes through here before it touches the page.
  */
 export function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (character) => HTML_ESCAPES[character]);
+}
+
+/**
+ * Plain text made safe for the page, with every dollar amount in a .num element so "Hide amounts" can
+ * blur it. For sentences with amounts written in: notes, receipt summaries, flag messages, anomaly messages.
+ * escapeHtmlMarkingAmounts("Two $18.40 charges") → 'Two <span class="num">$18.40</span> charges'
+ */
+export function escapeHtmlMarkingAmounts(text) {
+  return escapeHtml(text).replace(AMOUNT_IN_TEXT, (amount) => `<span class="num">${amount}</span>`);
 }
 
 let hideToastTimer;
