@@ -6,12 +6,14 @@ import {
   addMonths, countOf, daysInMonth, formatBalance, formatMoney, formatMonthAndYear, formatMonthName,
   formatShortDate, formatShortMonthName, formatSignedMoney, formatWholeDollars, lastDayOfMonth, splitMoney,
 } from '../core/format.js';
+import { currentSettings } from '../data/settings.js';
 import { groupColor } from '../finance/kinds.js';
 import { projectMonthEnd } from '../finance/projection.js';
 import { spendableMoney } from '../finance/spendable.js';
 import { referenceDate } from '../finance/spending.js';
 import { isInPeriod, paceAgainstLastMonth, runningSpendingByDay, summarizeTransactions } from '../finance/totals.js';
 import { ICONS } from '../icons.js';
+import { budgetsCardHtml } from '../ui/budgets.js';
 import { categoryBars } from '../ui/charts/category-bars.js';
 import { drawLineChart } from '../ui/charts/line-chart.js';
 import { drawMonthlySpending } from '../ui/monthly-spending.js';
@@ -69,6 +71,8 @@ export function overviewPage({ database, period, setPeriod }) {
         ? `<div class="card-head"><div><h2 class="card-title">Spending pace</h2><p class="card-sub">${paceSubtitle}</p></div></div><div id="pace"></div><div class="legend" id="pace-legend"></div>`
         : '<div class="card-head"><div><h2 class="card-title">Monthly spending</h2><p class="card-sub">By group, last 6 months</p></div></div><div id="months"></div><div class="legend" id="months-legend"></div>'}
     </section>
+
+    ${budgetsCardHtml(database, currentSettings(), period)}
 
     ${recentCard(database, transactions)}
     ${needsALookCard(database, transactions, totals, unusual)}

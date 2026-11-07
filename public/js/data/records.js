@@ -33,6 +33,10 @@ export function buildDatabase(raw) {
     externalAccounts: meta.external || {}, // places money goes that aren't tracked accounts, e.g. a brokerage
     transactions, // newest first
     transactionsById: new Map(transactions.map((transaction) => [transaction.id, transaction])),
+    // Changes you made in the app that the nightly sync hasn't applied yet (see data/changes.js), one entry per
+    // change: { changeId, fileId, localId, unsent, madeAt, lines: [{ transactionId, merchant, describe }] }.
+    // `transactionId` is empty on a "every purchase at this merchant" line. The Review page lists these.
+    pendingChangeList: raw._pendingChangeList || [],
     months: [...new Set(transactions.map((transaction) => transaction.month))].sort(),
     card: toCardDetails(meta.card),
     rules: (meta.rules || []).map(toRule),
@@ -45,6 +49,22 @@ export function buildDatabase(raw) {
 /** An account's name, or the name of an outside place like a brokerage, or at worst its raw id. */
 export function accountName(database, accountId) {
   return database.accounts.get(accountId)?.name || database.externalAccounts[accountId] || accountId;
+}
+
+/**
+ * Which kinds of category a transaction may be moved to, as a list of category kinds (see finance/kinds.js).
+ * Empty means its category can't be changed in the app: transfers, card payments, investing and tuition
+ * are about moving money, not spending it, and a split already names its own categories.
+ *   a purchase (money out)             → spending categories only
+ *   money in (income, Family Support or a refund) → Family Support, income categories or spending (it becomes a refund)
+ * Works on a built transaction ({ kind, amount, split }) and on a raw one ({ kind, amt, split }) alike.
+ */
+export function allowedCategoryKinds(transaction) {
+  const amount = transaction.amount ?? transaction.amt;
+  if (transaction.split) return [];
+  if (amount < 0 && transaction.kind === 'spend') return ['spend'];
+  if (amount > 0 && ['spend', 'refund', 'family', 'income'].includes(transaction.kind)) return ['family', 'income', 'spend'];
+  return [];
 }
 
 function toTransaction(raw, categories, accounts) {
@@ -68,6 +88,9 @@ function toTransaction(raw, categories, accounts) {
     pairedId: raw.pair || '', // the other half: a transfer's second leg, a reversal's charge, a refund's purchase…
     source: raw.src || '', // cashflow, zolve_screenshot, manual or override
     sortedBy: raw.by || '', // rule, claude, override, receipt or user
+    // Your changes to this transaction that the nightly sync hasn't applied yet, already visible above (data/changes.js):
+    // [{ changeId, fileId, localId, unsent, describe }]. `unsent` is true while the change is only on this device.
+    pendingChanges: raw._pending || [],
   };
 
   // Totals work on "parts": the split if there is one, otherwise the whole transaction as one part.
