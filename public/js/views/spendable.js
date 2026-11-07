@@ -3,9 +3,11 @@
 
 import { escapeHtml } from '../core/dom.js';
 import {
-  formatBalance, formatMoney, formatShortDate, formatTimeAgo, formatTimestamp, pluralWord, splitMoney, toIsoDate,
+  countOf, formatBalance, formatMoney, formatShortDate, formatTimeAgo, formatTimestamp, pluralWord, splitMoney, toIsoDate,
 } from '../core/format.js';
+import { forecastSpendable } from '../finance/forecast.js';
 import { amountOwed, cashIn, recentBurnRate, spendableMoney } from '../finance/spendable.js';
+import { drawForecastChart } from '../ui/charts/forecast-chart.js';
 
 const ONE_HOUR_MS = 60 * 60 * 1000;
 const ONE_DAY_MS = 24 * ONE_HOUR_MS;
@@ -15,10 +17,13 @@ const CARD_DATA_IS_OLD_AFTER_MS = 3 * ONE_DAY_MS; // the card balance is only as
 export function spendablePage({ database }) {
   const money = spendableMoney(database);
   const burnRate = recentBurnRate(database, 30);
+  const forecast = forecastSpendable(database);
 
   const html = `
   <div class="grid">
     ${spendableHero(database, money)}
+
+    ${forecastCard(forecast)}
 
     <section class="card span-7 rise">
       <div class="card-head"><div><h2 class="card-title">How it adds up</h2><p class="card-sub">Available balances, so pending debits are already taken out</p></div></div>
@@ -32,7 +37,64 @@ export function spendablePage({ database }) {
     ${money.creditCards.map((card) => cardSummary(database, card)).join('')}
   </div>`;
 
-  return { title: 'Spendable', subtitle: 'What you can spend without carrying a balance on your card', html };
+  // The chart needs the page to be in the document before it can measure itself and draw.
+  const mount = (page) => drawForecastChart(page.querySelector('#forecast-chart'), forecast);
+
+  return { title: 'Spendable', subtitle: 'What you can spend without carrying a balance on your card', html, mount };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Next 30 days                                                               */
+/* -------------------------------------------------------------------------- */
+
+/** "Will I make it?": the chart of spendable over the next 30 days, the warning if there is one, and what it assumed. */
+function forecastCard(forecast) {
+  const lowestIsToday = forecast.lowest.date === forecast.today;
+  const lowestDay = lowestIsToday ? 'today' : formatShortDate(forecast.lowest.date);
+
+  return `<section class="card span-12 rise forecast-card">
+      <div class="card-head"><div><h2 class="card-title">Next ${forecast.days} days</h2><p class="card-sub">Where spendable is heading if you spend like you usually do</p></div></div>
+      ${forecastWarning(forecast.warning)}
+      <div id="forecast-chart"></div>
+      <div class="legend">
+        <span><i class="line dashed" style="background:var(--accent)"></i><span>Spendable, expected</span></span>
+        <span><i style="background:color-mix(in srgb, var(--accent) 22%, transparent)"></i><span>Likely range</span></span>
+        <span><i class="dot" style="background:var(--warning)"></i><span>Bill</span></span>
+        <span><i class="dot" style="background:var(--positive)"></i><span>Money in</span></span>
+      </div>
+      <div class="forecast-figures">
+        <div><div class="stat-label">Lowest point</div><div class="stat-value num ${forecast.lowest.value < 0 ? 'negative' : ''}">${formatBalance(forecast.lowest.value)}</div><div class="stat-note">${escapeHtml(lowestDay)}</div></div>
+        <div><div class="stat-label">In ${countOf(forecast.days, 'day')}</div><div class="stat-value num ${forecast.endValue < 0 ? 'negative' : ''}">${formatBalance(forecast.endValue)}</div><div class="stat-note">${escapeHtml(formatShortDate(forecast.path[forecast.path.length - 1].date))}</div></div>
+        <div><div class="stat-label">Everyday spending</div><div class="stat-value num">${formatMoney(forecast.dailySpend)}<span class="unit"> / day</span></div><div class="stat-note">Not counting bills</div></div>
+      </div>
+      <div class="forecast-lists">
+        ${forecastList('Bills coming up', forecast.bills.map((bill) => ({ date: bill.date, name: bill.merchant, amount: -bill.amount })), 'No recurring bills found in this stretch.')}
+        ${forecastList('Money coming in', forecast.income.map((deposit) => ({ date: deposit.date, name: deposit.label, amount: deposit.amount })), 'No regular income found, so none is assumed.')}
+      </div>
+      <p class="small-print forecast-assumptions">${forecastAssumptions(forecast)}</p>
+    </section>`;
+}
+
+/** The banner above the chart: amber for "getting tight", red for "you'd run out". Nothing when all is well. */
+function forecastWarning(warning) {
+  if (!warning) return '';
+  const isBelowZero = warning.level === 'below-zero';
+  return `<p class="forecast-warning ${isBelowZero ? 'below-zero' : 'tight'}" role="status"><b>${isBelowZero ? 'Heads up.' : 'Keep an eye on it.'}</b> ${escapeHtml(warning.message)}</p>`;
+}
+
+/** A short list of what the forecast assumed: "Netflix · Nov 12 · $15.49". `amount` is signed (bills are negative). */
+function forecastList(heading, items, emptyMessage) {
+  const rows = items.map((item) => `
+        <div class="split-row"><span>${escapeHtml(item.name)} <span class="forecast-date">· ${escapeHtml(formatShortDate(item.date))}</span></span><span class="num ${item.amount > 0 ? 'positive' : ''}">${formatMoney(Math.abs(item.amount))}</span></div>`).join('');
+  return `<div class="detail-section"><h4>${escapeHtml(heading)}</h4>${rows || `<p class="small-print">${escapeHtml(emptyMessage)}</p>`}</div>`;
+}
+
+/** One small-print line saying how the numbers are made, so nobody mistakes a guess for a promise. */
+function forecastAssumptions(forecast) {
+  const basis = forecast.historyDays
+    ? `Based on your spending over the last ${countOf(forecast.historyDays, 'day')}`
+    : 'There isn’t enough history yet to know your usual spending';
+  return `${basis}, plus the recurring bills and regular income found in your history. One-off purchases and bills aren’t known ahead of time, so treat this as a guide, not a promise.`;
 }
 
 /** When the newest card-balance reading was taken: the latest screenshot, else the account's as-of. */

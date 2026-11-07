@@ -23,6 +23,16 @@ export const STORAGE_KEYS = {
   deletePending: 'ft.forgetPending', // true while a sign-out still owes a delete of the saved copy (see data/database.js)
   notifiedInsights: 'ft.notified', // ids already sent as a notification, so none repeats
   lastDigestWeek: 'ft.digestWeek', // the week ("2026-10-26") of the last weekly digest notification
+  notifiedBudgets: 'ft.notifiedBudgets', // budget alerts already sent ("budget:2026-10:Dining Out:over"), so none repeats
+  notifiedForecast: 'ft.notifiedForecast', // "money gets tight" warnings already sent
+  wantsWriteAccess: 'ft.wantsWrite', // true once you've allowed FinTrack to save changes to your Drive
+  inboxFolderId: 'ft.inboxFolder', // the FinTrack folder, where the app's change files go (the Database folder's parent)
+  unsentChanges: 'ft.unsentChanges', // changes made in the app that haven't reached Drive yet (data/changes.js)
+  changeFilesToTrash: 'ft.filesToTrash', // change files you undid that still have to be moved to Drive's trash (data/changes.js)
+  unsentSettings: 'ft.unsentSettings', // settings changes that haven't reached Drive yet (data/settings.js)
+  settingsMigrated: 'ft.settingsMigrated', // true once the older saved searches and dismissals were moved into the settings
+  demoChanges: 'ft.demoChanges', // the demo's changes: they never leave this device
+  demoSettings: 'ft.demoSettings', // the demo's settings changes: they never leave this device
 
   // Only for this tab (sessionStorage)
   selectedPeriod: 'ft.period',

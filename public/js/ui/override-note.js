@@ -3,6 +3,15 @@
 import { escapeHtml } from '../core/dom.js';
 import { formatShortDate, formatSignedMoney } from '../core/format.js';
 
+/**
+ * A transaction as one short piece of text: "Aug 31 · Alex (Zelle) · +$28.00".
+ * Takes anything with a date, a merchant and an amount. The note lines the app writes for the nightly sync
+ * (data/changes.js) start with this, so they read just like the lines you'd write yourself.
+ */
+export function transactionSummary({ date, merchant, amount }) {
+  return `${formatShortDate(date)} · ${merchant} · ${formatSignedMoney(amount)}`;
+}
+
 /** The note line in three pieces, so the page can put the amount in its own element. */
 function noteLinePieces(transaction) {
   const prompt = transaction.flag?.type === 'needs_receipt' ? 'this was for: ' : 'this was: ';

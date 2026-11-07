@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "updated": "2026-10-16T02:55:00-05:00",
+  "budgets": {
+    "total": 1500,
+    "categories": {
+      "Entertainment": 90,
+      "Dining Out": 100,
+      "Coffee & Snacks": 70,
+      "Groceries": 280,
+      "Shopping": 120
+    }
+  },
+  "dismissed": [],
+  "savedSearches": [
+    { "name": "Coffee runs", "query": "q=brew" }
+  ]
+}

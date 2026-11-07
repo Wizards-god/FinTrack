@@ -8,7 +8,7 @@ Every night, a scheduled Claude task does this:
 2. Reads my credit-card screenshots, receipts and override notes from Google Drive.
 3. Sorts everything into categories and writes a small JSON database to `Drive/FinTrack/Database`.
 
-This web app signs in with **read-only** Google Drive access and turns that database into charts.
+This web app signs in with Google Drive access and turns that database into charts. It reads Drive by default. If I allow it, it can also save my edits and budgets (see *Saving changes*).
 
 - **Setup and hosting:** [SETUP.md](SETUP.md).
 - **Try it without any setup:** run it locally and choose *Try with demo data*, or open `/?demo`.
@@ -17,17 +17,18 @@ This web app signs in with **read-only** Google Drive access and turns that data
 
 | Page | What's on it |
 |---|---|
-| **Overview** | Spent this month, pace against last month and where the month is heading, money in (Family Support and other), net, card owed, spending by category, recent activity, and anything that needs a look |
-| **Spendable** | Cash across my bank accounts minus what I owe on the card, and how long it lasts at my recent pace |
+| **Overview** | Spent this month, pace against last month and where the month is heading, money in (Family Support and other), net, card owed, **budgets** (how far through each one I am, against the pace of the month), spending by category, recent activity, and anything that needs a look |
+| **Spendable** | Cash across my bank accounts minus what I owe on the card, how long it lasts at my recent pace, and **"Next 30 days"**: a forecast of spendable money day by day, with the bills and income it expects and a warning if money gets tight |
 | **Activity** | Every transaction, with search, filters and saved searches. A detail sheet shows the receipt, note, split and linked transaction, and links to everything bought at that place |
-| **Insights** | This week in a few lines, where the month is heading (with a likely range), unusual activity (possible duplicates, unusually large purchases, categories running high), recurring charges and subscriptions (with price changes), top merchants, and when I spend: a calendar, by day of the week, by time of day |
+| **Insights** | This week in a few lines, where the month is heading (with a likely range), unusual activity (possible duplicates, unusually large purchases, categories running high), recurring charges and subscriptions (with price changes), top merchants, and when I spend: a calendar, by day of the week, by time of day. It links to the **year in review** |
 | **Flow** | Where money came from and went (Sankey), monthly spending by group, moves between accounts, money in vs spending |
 | **Accounts** | Balances, the credit card (owed, limit used, how much is itemized), and data and sync settings: notifications, Export PDF, Hide amounts and Sign out |
-| **Review** | Flagged transactions with ready-made override lines, unusual activity to check or mark as fine, receipts waiting for a match, card stretches no screenshot covers, standing rules, and the sync log |
+| **Review** | Flagged transactions (fix them right there, or tap *Looks right*), changes waiting for tonight's sync, unusual activity to check or mark as fine, receipts waiting for a match, card stretches no screenshot covers, standing rules, and the sync log |
 | **A merchant's page** | Everything at one place: total spent, visits, how often, its share of my spending, month by month, and every purchase. Opens from Insights, Compare, or *All purchases at…* in a transaction's detail sheet |
+| **Year in review** | A whole year at a glance: spent and money in, month by month, top categories and places, the biggest purchase, the busiest and quietest month, subscriptions that started or lapsed, fun facts, a comparison with the year before, and a PDF of it all. Opens from Insights (`/year`) |
 | **Compare** | Any two periods side by side, each a month or any range of days (the first half of September against the first half of October, say): the totals (with spending per day when the two aren't the same length), every category, the places that changed the most, and places that are new or gone. Opens from Insights |
 
-The last two aren't in the tab bar; while one is open, Insights stays highlighted.
+The last three aren't in the tab bar; while one is open, Insights stays highlighted.
 
 On a phone the tab bar has six tabs: Review is the flag button in the top bar, next to the theme button, with the same count of things waiting.
 
@@ -60,7 +61,25 @@ Other pages link into Activity with these filters: a day on the Insights calenda
 
 ## Saved searches
 
-Once any filter is on, **Save search** keeps the whole set (the search box, the dropdowns and the toggles) under a name, as a chip above the list. Tap a chip to bring those filters back; × deletes it. The chip for the filters on screen is highlighted. Saved searches stay in this browser; they don't sync to my other devices.
+Once any filter is on, **Save search** keeps the whole set (the search box, the dropdowns and the toggles) under a name, as a chip above the list. Tap a chip to bring those filters back; × deletes it. The chip for the filters on screen is highlighted. Saved searches are kept with the app's settings, so once saving is allowed they follow me to my other devices (see *Saving changes*).
+
+## Saving changes
+
+The app signs in read-only. The first time I try to save something, it asks once for one more permission, `drive.file`: it can create files in my `FinTrack` folder and change **only the files it created itself**. It still can't see anything new in my Drive, and it can't touch the database. Setup is in SETUP.md (step 6).
+
+What it saves:
+- **Edits to a transaction:** its category, a note, *Looks right* on a flagged item, and *Also for every purchase at this place* (a standing rule). Each save becomes a small text file in `FinTrack` (`FinTrack app - Oct 16 Campus Burrito.txt`). The change shows at once, marked "applies at tonight's sync", and the nightly job applies it and moves the file to `Processed`. **Undo** moves the file to Drive's trash before then.
+- **Settings:** budgets, items marked as fine, and saved searches, in one file, `FinTrack/Database/app-settings.json`. The nightly job never edits it.
+
+If I'm offline, haven't allowed saving yet, or I'm in the demo, the change is still applied on this device and sent the next time it can be. In the demo nothing is ever sent.
+
+## Budgets
+
+**Set budgets** on the Overview opens a sheet with every spending category (and a total), each showing what I usually spend; *Use suggestions* fills them in from the last few months. The Overview card then shows each budget as a bar against the pace of the month, with what's left, or what it's on track to reach. The morning notification mentions it when a budget is over or on pace to go over (a simpler estimate than the Overview's bars, so the two can differ).
+
+## Next 30 days
+
+On Spendable, a forecast starts from today's spendable money, takes off my usual everyday spending and each bill on its expected date, and adds income that arrives on a schedule (none is assumed if there isn't any). The band is the likely range. If money would run out or get tight, it says when.
 
 ## Exporting a PDF
 
@@ -139,10 +158,12 @@ public/                    everything the browser loads (this folder is what Ver
     fonts.js               loads the Poppins font without making the page wait for it
     icons.js               the SVG icons
     core/                  small helpers: number and date formatting, math, DOM, local storage, registering sw.js
-    google/                Google sign-in (popup, or redirect on iPhone) and Drive reads
+    google/                Google sign-in (popup, or redirect on iPhone), Drive reads, and the saving of changes
     data/                  loading the database, and turning its compact JSON into readable records
       offline-store.js     the copy of the database kept on this device (IndexedDB)
       search-query.js      the Activity search language: cat:, >50, on:…
+      changes.js           edits made in the app: queue, apply on screen, send to Drive, undo
+      settings.js          budgets, items marked as fine and saved searches, kept in app-settings.json
     finance/               the money logic: totals, spendable, card coverage, moves, money flow
       spending.js          what counts as spending, totals per merchant, and "today" for the numbers
       recurring.js         bills and subscriptions that come back on a schedule
@@ -151,6 +172,9 @@ public/                    everything the browser loads (this folder is what Ver
       projection.js        where this month is heading, with a likely range
       patterns.js          when I spend: by day of the week, by time of day, day by day
       merchants.js         everything about one merchant
+      budgets.js           how far through each budget I am, suggestions, alerts
+      forecast.js          the "Next 30 days" spendable forecast
+      year.js              the year in review
       compare.js           two periods side by side (months or any ranges of days)
     export/                the PDF spending report: a small PDF writer, and the report drawn with it
     ui/                    shared pieces: the app frame, period picker, transaction rows and sheet, charts
@@ -160,7 +184,8 @@ public/                    everything the browser loads (this folder is what Ver
       privacy.js           Hide amounts
       notifications.js     what to send after a sync, and sending it
       dismissals.js        unusual items marked as fine
-    views/                 one file per page, including insights.js, merchant.js and compare.js
+      budgets.js           the budgets card and the budgets sheet
+    views/                 one file per page, including insights.js, merchant.js, compare.js and year.js
 tools/
   serve.py                 the local server behind serve.cmd / serve.sh
   make_demo.py             regenerates public/demo
@@ -177,7 +202,7 @@ There's no build step and there are no dependencies. The only third parties the 
 
 - **No financial data in this repo.** The only data here is the made-up demo. My real data lives in my own Google Drive.
 - **No secrets in this repo.** The Google client ID in `config.js` is public by design: every web app that uses Google sign-in shows it to the browser. The OAuth client *secret* isn't used by FinTrack at all, and `.gitignore` keeps likely secret files out.
-- **Read-only access.** The app can only *read* Drive (`drive.readonly`). Only the nightly job writes to the database.
+- **Limited access.** The app reads Drive with `drive.readonly`. Only if I allow saving does it also get `drive.file`, which lets it create files and change only the files it created itself (my edit notes and `app-settings.json`). It can never change the database or any other file of mine. Only the nightly job writes to the database.
 - **Nobody else can sign in.** The Google OAuth app stays in Testing mode with only my account as a test user, so Google refuses everyone else. Anyone who opens the site sees the welcome screen and nothing more.
-- **On the device.** The browser keeps a copy of the database in IndexedDB (local storage, where IndexedDB doesn't work), for instant start-up and offline use. **Sign out** (Accounts page) deletes it. The service worker's cache holds only FinTrack's own files, never anything from Google Drive. Saved searches, items marked as fine and the Hide amounts setting stay in this browser too.
+- **On the device.** The browser keeps a copy of the database in IndexedDB (local storage, where IndexedDB doesn't work), for instant start-up and offline use. **Sign out** (Accounts page) deletes it. The service worker's cache holds only FinTrack's own files, never anything from Google Drive. Changes and settings that haven't been sent yet wait here too. The Hide amounts setting stays in this browser only.
 - **Optional extra lock.** Vercel can put the whole site behind a Vercel login (SETUP.md, step 2).

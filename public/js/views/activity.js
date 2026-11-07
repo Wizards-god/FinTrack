@@ -6,8 +6,8 @@
 import { escapeHtml, showToast } from '../core/dom.js';
 import { countOf, formatDayHeading, formatMoney, formatMonthAndYear } from '../core/format.js';
 import { groupBy, sumBy } from '../core/math.js';
-import { localStore, STORAGE_KEYS } from '../core/storage.js';
 import { accountName } from '../data/records.js';
+import { changeSettings, currentSettings } from '../data/settings.js';
 import { describeSearch, matchesSearch, parseSearch } from '../data/search-query.js';
 import { EXCLUDED_KINDS, isSpendingKind } from '../finance/kinds.js';
 import { isInPeriod, summarizeTransactions } from '../finance/totals.js';
@@ -155,26 +155,23 @@ function searchTipsHtml() {
 /* Saved searches                                                             */
 /* -------------------------------------------------------------------------- */
 
-/** Your saved searches, in the order you saved them: [{ name, query }]. Anything malformed in storage is skipped. */
+/** Your saved searches, in the order you saved them: [{ name, query }]. They are part of your settings (data/settings.js). */
 function readSavedSearches() {
-  const stored = localStore.read(STORAGE_KEYS.savedFilters, []);
-  if (!Array.isArray(stored)) return [];
-  return stored.filter((saved) => saved && typeof saved.name === 'string' && typeof saved.query === 'string' && saved.query);
+  return currentSettings().savedSearches;
 }
 
 /**
  * Saves a set of filters under a name. Saving the same filters again, or reusing a name, replaces the
- * old one, so the row never shows two chips that look alike.
+ * old one, so the row never shows two chips that look alike (the settings do that: data/settings.js).
  */
 function saveSearch(name, query) {
-  const others = readSavedSearches().filter((saved) => tidyQuery(saved.query) !== query && saved.name.toLowerCase() !== name.toLowerCase());
-  localStore.write(STORAGE_KEYS.savedFilters, [...others, { name, query }]);
+  changeSettings({ type: 'save-search', name, query });
 }
 
+/** Deleting goes by name as well as position, so it still hits the right search if another device changed the list. */
 function deleteSavedSearch(index) {
-  const savedSearches = readSavedSearches();
-  savedSearches.splice(index, 1);
-  localStore.write(STORAGE_KEYS.savedFilters, savedSearches);
+  const name = readSavedSearches()[index]?.name;
+  changeSettings({ type: 'delete-search', name, index });
 }
 
 /**
@@ -349,7 +346,7 @@ export function activityPage({ database, period, params }) {
     });
 
     saveForm.addEventListener('submit', (event) => {
-      event.preventDefault(); // stay on the page; the search is only saved in this browser
+      event.preventDefault(); // stay on the page; the search is saved with your settings
       const name = nameInput.value.trim() || suggestedName(database, filters);
       saveSearch(name, queryOnScreen());
       closeSaveForm();

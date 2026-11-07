@@ -19,6 +19,7 @@ import { projectMonthEnd } from '../finance/projection.js';
 import { findRecurring } from '../finance/recurring.js';
 import { firstTransactionDate, referenceDate, spendingByMerchant } from '../finance/spending.js';
 import { summarizeTransactions } from '../finance/totals.js';
+import { yearsWithData } from '../finance/year.js';
 import { categoryBars } from '../ui/charts/category-bars.js';
 import { calendarHeatmapHtml, weekdayTimeHeatmapHtml } from '../ui/charts/heatmap.js';
 import { dismissalChecker, dismissedIds } from '../ui/dismissals.js';
@@ -53,6 +54,7 @@ export function insightsPage({ database }) {
     ${whenYouSpendCard(database, today, recent)}
     ${compareCard(database)}
     ${reportCard()}
+    ${yearCard(database, today)}
   </div>`;
 
   // A long calendar scrolls sideways on a phone. Start it at the newest weeks, which are the interesting ones.
@@ -588,6 +590,18 @@ function reportCard() {
       ${cardHeadHtml('Spending report', 'A PDF to keep or share')}
       <p class="hero-note">A summary of any month or range of dates: totals, categories and places, with the full list of transactions if you want it.</p>
       <div class="insight-actions"><button type="button" class="btn small" data-action="export">Make a PDF report</button></div>
+    </section>`;
+}
+
+/** A link to the Year in review page, for the year it is now. Nothing when there's no spending in that year. */
+function yearCard(database, today) {
+  const year = today.slice(0, 4);
+  if (!yearsWithData(database).includes(year)) return '';
+
+  return `<section class="card span-6 rise">
+      ${cardHeadHtml('Year in review', 'Your year in numbers')}
+      <p class="hero-note">The whole year on one page: month by month, where the money went, your top places and subscriptions, and how it compares with last year.</p>
+      <div class="insight-actions"><a class="btn small" href="/year">Your ${escapeHtml(year)} so far →</a></div>
     </section>`;
 }
 
