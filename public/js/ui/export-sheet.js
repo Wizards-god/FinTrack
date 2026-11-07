@@ -6,14 +6,17 @@ import { escapeHtml, findElement, showToast } from '../core/dom.js';
 import { lastDayOfMonth } from '../core/format.js';
 import { createSpendingReport, reportFileName } from '../export/spending-report.js';
 import { firstTransactionDate } from '../finance/spending.js';
+import { yearsWithData } from '../finance/year.js';
 import { ICONS } from '../icons.js';
 import { monthChoiceGroups } from './period-picker.js';
 import { attachSelectMenu, selectMenuHtml } from './select-menu.js';
 import { openSheet } from './transaction-sheet.js';
 
-// The period dropdown's two special choices. Every other choice is a month, like "2026-10".
+// The period dropdown's two special choices. Every other choice is a month, like "2026-10",
+// or a whole year, like "year-2026" (the value starts with YEAR_PREFIX).
 const ALL_TIME = 'all';
 const CUSTOM_DATES = 'range';
+const YEAR_PREFIX = 'year-';
 
 // The download link's temporary address is released after this long. Releasing it straight away
 // can cancel the download in some browsers before it has started.
@@ -24,7 +27,8 @@ const BUTTON_LABEL_WHILE_WORKING = 'Preparing…';
 
 /**
  * Opens the export options in the sheet. The period you're looking at (from the period picker,
- * or { mode: 'range', from, to }) is chosen to begin with.
+ * or { mode: 'range', from, to }, or { mode: 'year', year: '2026' } from the Year in review page)
+ * is chosen to begin with.
  */
 export function openExportSheet(database, period) {
   openSheet(exportSheetHtml(database, period));
@@ -46,6 +50,7 @@ function dataDateRange(database) {
 function startingChoice(database, period) {
   if (period?.mode === 'all') return ALL_TIME;
   if (period?.mode === 'range') return CUSTOM_DATES;
+  if (period?.mode === 'year' && yearsWithData(database).includes(String(period.year))) return `${YEAR_PREFIX}${period.year}`;
   if (period?.mode === 'month' && database.months.includes(period.month)) return period.month;
   return database.months[database.months.length - 1] || ALL_TIME;
 }
@@ -59,6 +64,13 @@ function startingDates(database, period, choice) {
   if (period?.mode === 'range') return { from: period.from, to: period.to };
   if (choice === ALL_TIME) return { from: firstDate, to: lastDate };
 
+  if (choice.startsWith(YEAR_PREFIX)) {
+    const year = choice.slice(YEAR_PREFIX.length);
+    const yearStart = `${year}-01-01`;
+    const yearEnd = `${year}-12-31`;
+    return { from: yearStart < firstDate ? firstDate : yearStart, to: yearEnd > lastDate ? lastDate : yearEnd };
+  }
+
   const monthStart = `${choice}-01`;
   const monthEnd = lastDayOfMonth(choice);
   return {
@@ -69,12 +81,14 @@ function startingDates(database, period, choice) {
 
 /**
  * The period dropdown's choices: the months with data, newest first, under a heading for each year
- * ("2026": October, September…), then All time and Custom dates.
+ * ("2026": October, September…), then a whole-year choice for each year with data ("All of 2026"),
+ * All time and Custom dates.
  */
 function periodChoiceGroups(database) {
+  const wholeYears = yearsWithData(database).map((year) => ({ value: `${YEAR_PREFIX}${year}`, label: `All of ${year}` }));
   return [
     ...monthChoiceGroups(database),
-    { options: [{ value: ALL_TIME, label: 'All time' }, { value: CUSTOM_DATES, label: 'Custom dates…' }] },
+    { options: [...wholeYears, { value: ALL_TIME, label: 'All time' }, { value: CUSTOM_DATES, label: 'Custom dates…' }] },
   ];
 }
 
@@ -136,11 +150,12 @@ function attachListeners(database) {
 }
 
 /**
- * The period the sheet is set to, from the dropdown's choice (a month, ALL_TIME or CUSTOM_DATES).
+ * The period the sheet is set to, from the dropdown's choice (a month, a whole year, ALL_TIME or CUSTOM_DATES).
  * Null when custom dates are missing. Dates in the wrong order are swapped.
  */
 function chosenPeriod(find, choice) {
   if (choice === ALL_TIME) return { mode: 'all' };
+  if (choice.startsWith(YEAR_PREFIX)) return { mode: 'year', year: choice.slice(YEAR_PREFIX.length) };
   if (choice !== CUSTOM_DATES) return { mode: 'month', month: choice };
 
   const from = find('#export-from').value; // "2026-09-01", or '' when empty

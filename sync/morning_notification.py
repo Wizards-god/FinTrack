@@ -20,6 +20,10 @@ shows it when you wake up rather than buzzing at 3 am. Tapping it opens FinTrack
   --now       deliver straight away instead of at 6 am (for trying it out).
   --today=YYYY-MM-DD  write the message as if it were that morning (for trying it on old data).
 
+If the folder also holds app-settings.json (the file the FinTrack app keeps its budgets in), one more short
+line says when a budget is over or on pace to go over: "1 budget is over". With --details it names the category
+and the amount: "Dining Out is $12 over budget". The nightly sync never edits that file; it only reads it.
+
 Only Python's standard library is used, so the nightly sync can run it anywhere. Exit code 0 means sent
 (or printed). If the network refuses the request, it prints a link that sends the same message when
 opened (ntfy accepts messages by link too), so the nightly sync can send it with its web tool instead.
@@ -40,7 +44,7 @@ try:
     CHICAGO = ZoneInfo("America/Chicago")
 except Exception:  # no time zone data on this machine: Central time without daylight saving is close enough
     from datetime import timezone
-    CHICAGO = timezone(timedelta(hours=-6))
+    CHICAGO = timezone(timedelta(hours=-6))  # fixed offset: in summer (daylight saving) delivery then lands an hour late, at 7 am
 
 NTFY_SERVER = "https://ntfy.sh"
 APP_ADDRESS = "https://fintrack.parjanya.me/#/overview"  # where tapping the notification takes you
@@ -50,6 +54,8 @@ SEND_TIMEOUT_SECONDS = 20
 
 SPENDING_KINDS = {"spend", "refund"}  # a refund counts as negative spending, as in the app
 MONTH_FILE = re.compile(r"^txns-\d{4}-\d{2}\.json$")
+APP_SETTINGS_FILE = "app-settings.json"  # written by the app, never by the sync
+MIN_DAYS_TO_PREDICT = 7  # before this, one big purchase would make every budget look like it is on pace to go over
 
 
 # --------------------------------------------------------------------------------------------------
@@ -75,20 +81,26 @@ def load_database(folder):
     return meta, transactions
 
 
-def spending_in(transaction):
-    """What one transaction added to spending: a $12 charge adds 12, a $5 refund takes 5 off, a transfer adds 0.
-    A split transaction only counts its spending parts; split amounts are sizes that take the transaction's sign."""
+def spending_parts(transaction):
+    """What one transaction added to spending, as (category, amount) pairs: a $12 charge gives one pair worth 12,
+    a $5 refund gives one worth -5, a transfer gives none. A split transaction gives one pair per spending part;
+    split amounts are sizes that take the transaction's sign."""
     if transaction.get("status") == "reversed":
-        return 0.0
+        return []
     amount = transaction.get("amt", 0)
     sign = -1 if amount < 0 else 1
-    parts = transaction.get("split") or [{"kind": transaction.get("kind"), "amt": amount}]
-    spent = 0.0
+    parts = transaction.get("split") or [{"kind": transaction.get("kind"), "cat": transaction.get("cat"), "amt": amount}]
+    pairs = []
     for part in parts:
         if part.get("kind") in SPENDING_KINDS:
             part_amount = abs(part.get("amt", 0)) * sign if transaction.get("split") else part.get("amt", 0)
-            spent += -part_amount  # a charge is negative in its account, so flip it
-    return spent
+            pairs.append((part.get("cat"), -part_amount))  # a charge is negative in its account, so flip it
+    return pairs
+
+
+def spending_in(transaction):
+    """What one transaction added to spending in total (the parts from spending_parts added up)."""
+    return sum(spent for _category, spent in spending_parts(transaction))
 
 
 def spent_between(transactions, first_day, last_day):
@@ -104,6 +116,62 @@ def things_waiting(meta, transactions):
     stale_receipts = sum(1 for receipt in meta.get("receipts_pending", []) if receipt.get("stale"))
     card_gaps = len((meta.get("card") or {}).get("gaps", []))
     return flagged + stale_receipts + card_gaps
+
+
+def load_budgets(folder):
+    """The app's budgets as (total limit or None, {category: monthly limit}). Missing, unreadable or empty
+    settings simply mean "no budgets": the morning message must never fail because of this file."""
+    try:
+        with open(os.path.join(folder, APP_SETTINGS_FILE), encoding="utf-8") as settings_file:
+            budgets = json.load(settings_file).get("budgets") or {}
+    except (OSError, ValueError, AttributeError):
+        return None, {}
+    total = budgets.get("total")
+    categories = budgets.get("categories") or {}
+    return (total if isinstance(total, (int, float)) and total > 0 else None,
+            {name: limit for name, limit in categories.items() if isinstance(limit, (int, float)) and limit > 0})
+
+
+def spent_by_category(transactions, first_day, last_day):
+    """Spending per category from first_day to last_day, both included."""
+    first, last = first_day.isoformat(), last_day.isoformat()
+    totals = {}
+    for transaction in transactions:
+        if first <= transaction.get("date", "") <= last:
+            for category, spent in spending_parts(transaction):
+                totals[category] = totals.get(category, 0) + spent
+    return totals
+
+
+def budgets_needing_a_look(transactions, budgets, yesterday):
+    """Budgets for yesterday's month that are over, or on course to go over, as two lists of (name, amount):
+    over = [(name, how much over)], heading_over = [(name, projected overspend)], biggest first.
+    "On pace to go over" assumes the rest of the month goes at the pace so far, and waits for a week of data.
+    It is a simpler estimate than the app's budget bars (which blend in your usual spending), so the two can
+    disagree about a budget that is close to its limit."""
+    total_limit, category_limits = budgets
+    month_start = first_of_month(yesterday)
+    days_in_month = (first_of_month(month_start + timedelta(days=32)) - month_start).days
+    month_is_over = yesterday.day == days_in_month
+
+    spent = spent_by_category(transactions, month_start, yesterday)
+    limits = dict(category_limits)
+    if total_limit:
+        limits["Total spending"] = total_limit
+        spent["Total spending"] = sum(spent.values())
+
+    over, heading_over = [], []
+    for name, limit in limits.items():
+        spent_so_far = round(spent.get(name, 0), 2)
+        if spent_so_far > limit:
+            over.append((name, round(spent_so_far - limit, 2)))
+            continue
+        if month_is_over or yesterday.day < MIN_DAYS_TO_PREDICT:
+            continue
+        projected = spent_so_far / yesterday.day * days_in_month
+        if projected > limit:
+            heading_over.append((name, round(projected - limit, 2)))
+    return sorted(over, key=lambda item: -item[1]), sorted(heading_over, key=lambda item: -item[1])
 
 
 # --------------------------------------------------------------------------------------------------
@@ -133,8 +201,11 @@ def pace_line(transactions, yesterday, show_amounts):
     previous_month_name = previous_month_day.strftime("%B")
 
     spent_so_far = spent_between(transactions, first_of_month(yesterday), yesterday)
-    previous_by_then = spent_between(transactions, first_of_month(previous_month_day), previous_month_day)
     is_whole_month = (yesterday + timedelta(days=1)).day == 1  # yesterday was the month's last day
+    # A finished month is compared with the whole month before it (not just up to the same day number:
+    # February's 28th would otherwise leave out the end of January).
+    previous_end = first_of_month(yesterday) - timedelta(days=1) if is_whole_month else previous_month_day
+    previous_by_then = spent_between(transactions, first_of_month(previous_month_day), previous_end)
 
     so_far = f"{month_name} came to {money(spent_so_far)}" if is_whole_month else f"{money(spent_so_far)} so far in {month_name}"
     if previous_by_then <= 0:
@@ -171,8 +242,37 @@ def last_week_line(transactions, yesterday, show_amounts):
     return f"Last week: {amount}{abs(percent)}% {more_or_less} than the week before"
 
 
-def morning_message(meta, transactions, today, show_amounts):
-    """(title, body) for the morning of `today`. Lines are joined with " · " so it reads as one short sentence."""
+def count_phrase(count, state):
+    """(1, "over") → "1 budget is over";  (2, "on pace to go over") → "2 budgets are on pace to go over" """
+    return f"{count} budget is {state}" if count == 1 else f"{count} budgets are {state}"
+
+
+def budget_line(transactions, budgets, yesterday, show_amounts):
+    """One short line about budgets, or "" when none needs a look.
+    Without amounts it only counts ("1 budget is over · 2 on pace to go over"), since the message shows on a lock screen.
+    With amounts it names the budget furthest over ("Dining Out is $12 over budget")."""
+    over, heading_over = budgets_needing_a_look(transactions, budgets, yesterday)
+    if not over and not heading_over:
+        return ""
+
+    if show_amounts:
+        if over:
+            name, amount = over[0]
+            line = f"{name} is {money(amount)} over budget"
+        else:
+            line = f"{heading_over[0][0]} is on pace to go over budget"
+        others = len(over) + len(heading_over) - 1
+        return line + (f" (+{others} more)" if others else "")
+
+    if over and heading_over:
+        return f"{count_phrase(len(over), 'over')} · {len(heading_over)} on pace to go over"
+    if over:
+        return count_phrase(len(over), "over")
+    return count_phrase(len(heading_over), "on pace to go over")
+
+
+def morning_message(meta, transactions, today, show_amounts, budgets=(None, {})):
+    """(title, body) for the morning of `today`. `budgets` is what load_budgets returns. Lines are joined with " · " so it reads as one short sentence."""
     yesterday = today - timedelta(days=1)
     lines = []
 
@@ -183,6 +283,8 @@ def morning_message(meta, transactions, today, show_amounts):
     lines.append(pace_line(transactions, yesterday, show_amounts))
     if today.weekday() == 0:  # Monday
         lines.append(last_week_line(transactions, yesterday, show_amounts))
+
+    lines.append(budget_line(transactions, budgets, yesterday, show_amounts))
 
     waiting = things_waiting(meta, transactions)
     if waiting:
@@ -203,8 +305,8 @@ def morning_message(meta, transactions, today, show_amounts):
 
 def delivery_time(now):
     """When ntfy should deliver: 6:00 am Chicago time, today if that's still ahead, else straight away."""
-    eight_today = datetime.combine(now.date(), DELIVER_AT, tzinfo=CHICAGO)
-    return eight_today if eight_today > now else None
+    deliver_today = datetime.combine(now.date(), DELIVER_AT, tzinfo=CHICAGO)
+    return deliver_today if deliver_today > now else None
 
 
 def send(topic, title, body, deliver_at):
@@ -239,7 +341,8 @@ def main(arguments):
     meta, transactions = load_database(folder)
     now = datetime.now(CHICAGO)
     today = date.fromisoformat(pretend_today) if pretend_today else now.date()
-    title, body = morning_message(meta, transactions, today, show_amounts="--details" in flags)
+    budgets = load_budgets(folder)
+    title, body = morning_message(meta, transactions, today, show_amounts="--details" in flags, budgets=budgets)
     deliver_at = None if "--now" in flags else delivery_time(now)
 
     when = f"at {deliver_at:%I:%M %p %Z}" if deliver_at else "now"

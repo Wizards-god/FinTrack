@@ -6,7 +6,7 @@ import { cardCoverage } from '../finance/card.js';
 import { movesBetweenAccounts } from '../finance/moves.js';
 import { amountOwed, cashIn, spendableMoney } from '../finance/spendable.js';
 import { isInPeriod } from '../finance/totals.js';
-import { currentAccessToken, rememberedEmail } from '../google/auth.js';
+import { currentAccessToken, hasWriteAccess, rememberedEmail, wantsWriteAccess } from '../google/auth.js';
 import { driveFolderLink } from '../google/drive.js';
 import { ICONS } from '../icons.js';
 import { sparkline } from '../ui/charts/sparkline.js';
@@ -133,6 +133,7 @@ function dataAndSyncCard(database) {
       <dt>Signed in</dt><dd>${signedIn}</dd>
       <dt>Transactions</dt><dd>${database.transactions.length} across ${countOf(database.months.length, 'month')}</dd>
       <dt>Notifications</dt><dd>${notificationsSetting(isDemo)}</dd>
+      <dt>Saving changes</dt><dd>${savingChangesSetting(isDemo)}</dd>
     </dl>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px">
       <button class="btn small" data-action="sync">${ICONS.sync}Sync now</button>
@@ -142,6 +143,25 @@ function dataAndSyncCard(database) {
       ${isDemo ? '<button class="btn small" data-action="exit-demo">Exit demo</button>' : `<button class="btn small" data-action="sign-out">${ICONS.logout}Sign out</button>`}
     </div>
   </section>`;
+}
+
+/**
+ * Saving changes: whether FinTrack may save what you change here (a category, a budget…) to your Drive,
+ * and a button that explains the permission and asks for it. The demo never saves anywhere.
+ */
+function savingChangesSetting(isDemo) {
+  if (isDemo) {
+    return '<div class="setting-row"><span>Demo: stays on this device</span></div>'
+      + '<p class="small-print setting-note">In the demo, changes stay on this device.</p>';
+  }
+
+  const isOn = hasWriteAccess() || wantsWriteAccess();
+  const button = isOn ? '' : `<button class="btn small" data-action="allow-saving" type="button">${ICONS.edit}Allow</button>`;
+  const explanation = isOn
+    ? 'Changes you make are saved to your FinTrack folder in Drive, and the nightly sync applies them.'
+    : 'Off. Changes you make still show here, and are saved to your Drive once you allow it. FinTrack can only add files to its own folder and change those files; it can’t see anything new or touch your database.';
+  return `<div class="setting-row"><span>${isOn ? 'On' : 'Off'}</span>${button}</div>`
+    + `<p class="small-print setting-note">${explanation}</p>`;
 }
 
 /**

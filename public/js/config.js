@@ -9,8 +9,15 @@ export const CONFIG = {
   // It looks like '1234567890-abcdefg.apps.googleusercontent.com'.
   GOOGLE_CLIENT_ID: '966608532233-72tmj4ca5mf702pcces6biqdomib0fki.apps.googleusercontent.com',
 
-  // Read-only. FinTrack never writes to your Drive; only the nightly Claude sync does.
+  // Reading. FinTrack always signs in with read-only access to your Drive. The database itself is
+  // only ever written by the nightly Claude sync.
   SCOPE: 'https://www.googleapis.com/auth/drive.readonly',
+
+  // Saving. Asked for only when you first allow FinTrack to save changes (Accounts > Saving changes,
+  // or your first Save). It lets FinTrack create files and change or trash only the files it created
+  // itself (the change files and app-settings.json). It can't see anything new, and it can't touch
+  // your database. SETUP.md explains how to add this scope in the Google Cloud console.
+  WRITE_SCOPE: 'https://www.googleapis.com/auth/drive.file',
 
   // Where the database lives. Leave the ID empty and FinTrack finds "FinTrack/Database" by name.
   DATABASE_FOLDER_ID: '',
