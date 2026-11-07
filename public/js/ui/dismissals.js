@@ -1,5 +1,6 @@
-// Unusual-activity items you've looked at and marked as fine. Their ids are remembered in this browser,
-// so a dismissed item stays hidden after reloads and syncs (the ids never change; see finance/anomalies.js).
+// Unusual-activity items you've looked at and marked as fine. Their ids are remembered with your other
+// settings (data/settings.js, saved in Drive once saving is allowed), so a dismissed item stays hidden
+// after reloads and syncs, on every device (the ids never change; see finance/anomalies.js).
 //
 // The purchases an item was about are remembered with it. The same purchase can come back as a
 // different item: "Entertainment running high" in October covers the $85 at Ticket Hub, and once
@@ -9,18 +10,16 @@
 // Stored as one list of strings: an item's id ("surge:2026-10:Entertainment"), and for each purchase it
 // covered, that id and the purchase's id joined by COVERS ("surge:2026-10:Entertainment|demo-0112").
 
-import { localStore, STORAGE_KEYS } from '../core/storage.js';
+import { changeSettings, currentSettings } from '../data/settings.js';
 import { findAnomalies } from '../finance/anomalies.js';
 
 const COVERS = '|'; // never appears in an item id or a transaction id
 
-// Old entries pile up as the months go by. The newest 2,000 is far more than the unusual-activity window
-// (UNUSUAL_WINDOW_DAYS) ever shows, even with a category running high that covered dozens of purchases.
-const MOST_ENTRIES_REMEMBERED = 2000;
+// (Old entries are trimmed by data/settings.js, which keeps the newest 2,000: far more than the
+// unusual-activity window ever shows, even with a category running high that covered dozens of purchases.)
 
 function storedEntries() {
-  const stored = localStore.read(STORAGE_KEYS.dismissedInsights, []);
-  return Array.isArray(stored) ? stored : [];
+  return currentSettings().dismissed;
 }
 
 /** The ids of every item you've dismissed, as a Set. */
@@ -46,20 +45,12 @@ export function dismissInsight(id, database) {
   const anomaly = findAnomalies(database).find((item) => item.id === id);
   const covered = (anomaly?.transactionIds || []).map((transactionId) => `${id}${COVERS}${transactionId}`);
 
-  // Newest last, so trimming the list drops the oldest.
-  const entries = withoutItem(storedEntries(), id);
-  entries.push(id, ...covered);
-  localStore.write(STORAGE_KEYS.dismissedInsights, entries.slice(-MOST_ENTRIES_REMEMBERED));
+  changeSettings({ type: 'dismiss', entries: [id, ...covered] });
 }
 
 /** Shows a dismissed item again, and lets the purchases it covered show up in other items again too. */
 export function restoreInsight(id) {
-  localStore.write(STORAGE_KEYS.dismissedInsights, withoutItem(storedEntries(), id));
-}
-
-/** The stored entries minus one item: its id and the purchases remembered with it. */
-function withoutItem(entries, id) {
-  return entries.filter((entry) => entry !== id && !entry.startsWith(`${id}${COVERS}`));
+  changeSettings({ type: 'restore', id });
 }
 
 /** findAnomalies without the items you've dismissed. Takes the same options ({ today, lookbackDays }). */

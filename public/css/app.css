@@ -896,3 +896,109 @@ a.stat-link { text-decoration: none; color: inherit; transition: border-color 25
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important; }
 }
+
+/* ---------- saving changes (permission sheet, Accounts setting) ---------- */
+/* The sheet that explains the permission to save: two short lists, "It can" and "It can’t". */
+.saving-title { margin: 4px 0 8px; font-size: 18px; }
+.saving-lists { display: grid; gap: 16px; margin: 16px 0; }
+@media (min-width: 560px) { .saving-lists { grid-template-columns: 1fr 1fr; } }
+.saving-lists h4 { margin: 0 0 6px; font-size: 13px; color: var(--muted); }
+.saving-lists ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 14px; }
+.saving-buttons { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 20px; }
+
+/* ---------- editing transactions and pending changes ---------- */
+/* The Edit button and Close button side by side in the detail sheet's top corner. */
+.sheet-head-actions { display: flex; align-items: center; gap: 4px; }
+
+/* "Saved — applies at tonight's sync": shown in the detail sheet under a transaction that has changes waiting,
+   with a row per change and an Undo button. */
+.pending-notice { margin: 0 0 16px; padding: 12px; font-size: 13px; border-radius: var(--radius-small); background: var(--accent-tint); border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border)); }
+.pending-title { font-weight: 500; margin-bottom: 4px; }
+.pending-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--muted); }
+.pending-row > span { min-width: 0; overflow-wrap: anywhere; }
+.pending-row .btn { flex: none; }
+
+/* The edit form reuses the export sheet's form classes (.export-title, .export-form, .form-field, .export-option). */
+.edit-readonly { padding: 10px 12px; font-size: 14px; border: 1px solid var(--border); border-radius: var(--radius-small); background: var(--surface-2); color: var(--muted); }
+.edit-buttons { display: flex; gap: 8px; }
+.edit-buttons .btn { flex: 1; height: 40px; font-size: 14px; }
+
+/* Review's "Waiting for tonight's sync" card: each change is one row, its Undo button on the right. */
+.pending-item { align-items: center; }
+.pending-line + .pending-line { margin-top: 8px; }
+.pending-line .review-why { margin-top: 2px; }
+.pending-line a { color: inherit; text-decoration: none; }
+@media (hover: hover) and (pointer: fine) { .pending-line a:hover { text-decoration: underline; } }
+.review-actions-inline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+
+/* ---------- budgets ---------- */
+/* Budgets: the Overview card (a bar for each budget, with a thin marker where an even pace would be)
+   and the sheet where the limits are set. The bar's color follows the status: green while fine, amber when
+   close or heading over, red once over. The status is also written out, so color is never the only clue. */
+.budget-rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 18px 32px; }
+.budget-row { --budget-color: var(--positive); display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.budget-row.budget-close, .budget-row.budget-heading-over { --budget-color: var(--warning); }
+.budget-row.budget-over { --budget-color: var(--palette-8); }
+.budget-line { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 13px; }
+.budget-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: var(--text); text-decoration: none; }
+a.budget-name:hover { text-decoration: underline; }
+.budget-amounts { color: var(--muted); white-space: nowrap; }
+.budget-track { position: relative; height: 10px; border-radius: 5px; background: var(--track); }
+.budget-fill { position: absolute; left: 0; top: 0; bottom: 0; min-width: 2px; border-radius: 5px; background: var(--budget-color); transform-origin: left; animation: grow 600ms var(--ease) both; }
+/* Where an even pace would have you by today. Taller than the bar so it stays visible over the fill. */
+.budget-pace { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--text); opacity: 0.6; }
+.budget-note { font-size: 12px; color: var(--muted); }
+.budget-status { display: inline-flex; align-items: center; gap: 6px; flex: none; font-weight: 500; color: var(--text); white-space: nowrap; }
+.budget-status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--budget-color); }
+.budget-unbudgeted { margin: 16px 0 0; }
+
+/* The edit sheet: one line per category, the name (and what's usual) on the left, the box on the right. */
+.budget-edit-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 8px; }
+.budget-edit-group { margin: 18px 0 2px; font-size: 12px; font-weight: 500; color: var(--faint); }
+.budget-edit-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.budget-edit-name { display: flex; flex-direction: column; min-width: 0; font-size: 14px; }
+.budget-edit-hint { font-size: 12px; color: var(--faint); }
+.budget-edit-box { display: flex; align-items: center; gap: 6px; flex: none; color: var(--muted); }
+.budget-input { width: 104px; text-align: right; }
+.budget-input[aria-invalid="true"] { border-color: var(--palette-8); }
+.budget-edit-buttons { display: flex; gap: 10px; margin-top: 24px; }
+.budget-edit-buttons .btn { flex: 1; height: 40px; }
+
+/* ---------- 30-day forecast ---------- */
+/* The "Next 30 days" card on the Spendable page. */
+.forecast-warning { margin: 0 0 14px; padding: 10px 14px; font-size: 14px; color: var(--muted); border-radius: var(--radius-small); border: 1px solid var(--border); border-left-width: 3px; background: var(--surface-2); }
+.forecast-warning b { color: var(--text); font-weight: 600; }
+.forecast-warning.tight { border-left-color: var(--warning); }
+.forecast-warning.below-zero { border-left-color: var(--negative); }
+.legend i.dot { width: 8px; height: 8px; border-radius: 50%; }
+.forecast-figures { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 18px; }
+.forecast-figures .negative { color: var(--negative); }
+.forecast-lists { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0 32px; }
+.forecast-date { color: var(--faint); }
+.forecast-assumptions { margin: 16px 0 0; }
+@media (max-width: 640px) {
+  .forecast-figures { grid-template-columns: 1fr; gap: 8px; }
+  .forecast-lists { grid-template-columns: 1fr; }
+}
+
+/* ---------- year in review ---------- */
+/* The row above the cards: the year switcher on the left, the PDF button on the right. */
+.year-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; margin: 0 0 16px; }
+/* The switcher's chips are links; the year on screen is marked like a pressed chip. */
+.chips a.chip { text-decoration: none; }
+.chips a.chip[aria-current="page"] { color: var(--text); border-color: var(--accent); background: var(--accent-tint); }
+@media (hover: hover) and (pointer: fine) { .chips a.chip:hover { color: var(--text); } }
+
+/* Highlights: a plain list of sentences, a thin rule between them. */
+.year-facts { list-style: none; margin: 0; padding: 0; }
+.year-facts li { padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 14px; line-height: 1.45; }
+.year-facts li:first-child { padding-top: 0; }
+.year-facts li:last-child { padding-bottom: 0; border-bottom: 0; }
+
+/* This year next to last year: a label and two amounts per row. */
+.year-compare { margin-top: 14px; }
+.year-compare-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(88px, auto) minmax(88px, auto); gap: 12px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
+.year-compare-row:last-child { border-bottom: 0; }
+.year-compare-row > span:not(:first-child) { text-align: right; }
+.year-compare-head { font-size: 12px; font-weight: 500; color: var(--muted); padding-top: 0; }
+@media (max-width: 599px) { .year-compare-row { grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; font-size: 13px; } }

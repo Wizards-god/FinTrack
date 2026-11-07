@@ -145,7 +145,8 @@ const HISTORY_COLUMNS = [
  *   createSpendingReport(database, { period: { mode: 'month', month: '2026-10' } })
  *   createSpendingReport(database, { period: { mode: 'range', from: '2026-09-01', to: '2026-10-15' }, includeTransactions: true })
  *
- * period is { mode: 'month', month }, { mode: 'all' } or { mode: 'range', from, to } (both days included).
+ * period is { mode: 'month', month }, { mode: 'year', year: '2026' }, { mode: 'all' } or { mode: 'range', from, to }
+ * (both days included).
  * theme is 'light' or 'dark'; export-sheet.js passes whichever the app is showing.
  * The totals are worked out exactly as the app's pages do (summarizeTransactions), so they match.
  */
@@ -186,19 +187,24 @@ function transactionsInPeriod(database, period) {
   if (period.mode === 'range') {
     return database.transactions.filter((transaction) => transaction.date >= period.from && transaction.date <= period.to);
   }
+  if (period.mode === 'year') {
+    return database.transactions.filter((transaction) => transaction.date.startsWith(`${period.year}-`));
+  }
   return database.transactions.filter((transaction) => isInPeriod(transaction, period));
 }
 
-/** "October 2026", "All time", or for a custom range "Sep 1 – Oct 15, 2026". */
+/** "October 2026", "2026", "All time", or for a custom range "Sep 1 – Oct 15, 2026". */
 function periodLabel(period) {
   if (period.mode === 'month') return formatMonthAndYear(period.month);
+  if (period.mode === 'year') return String(period.year);
   if (period.mode === 'range') return formatDateRange(period.from, period.to);
   return 'All time';
 }
 
 /**
  * How many days the period covers, for the "a day" averages. Days that haven't happened yet
- * don't count: October is 16 days long on October 16. "All time" starts at the first transaction.
+ * don't count: October is 16 days long on October 16. "All time" starts at the first transaction, and
+ * so does a year the data starts partway through (2026 is 106 days long if the data begins on Jul 3).
  */
 function dayCountOf(database, period) {
   let firstDay;
@@ -209,6 +215,10 @@ function dayCountOf(database, period) {
   } else if (period.mode === 'range') {
     firstDay = period.from;
     lastDay = period.to;
+  } else if (period.mode === 'year') {
+    const firstDataDay = firstTransactionDate(database);
+    firstDay = firstDataDay && firstDataDay > `${period.year}-01-01` ? firstDataDay : `${period.year}-01-01`;
+    lastDay = `${period.year}-12-31`;
   } else {
     firstDay = firstTransactionDate(database);
     if (!firstDay) return 0;

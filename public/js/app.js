@@ -4,16 +4,20 @@
 import { copyToClipboard, escapeHtml, findElement, findElements, showToast } from './core/dom.js';
 import { ADDRESS_CHANGED, addressFromOldStyle, goTo, inAppAddressOf } from './core/navigation.js';
 import { registerServiceWorker } from './core/service-worker.js';
-import { sessionStore, STORAGE_KEYS } from './core/storage.js';
+import { localStore, sessionStore, STORAGE_KEYS } from './core/storage.js';
 import {
   forgetDemoMode, forgetSavedDatabase, lastDataSource, loadDemo, loadFromDrive, loadFromLocalFolder, loadSavedDatabase,
+  updateSavedCopy,
 } from './data/database.js';
+import { editActions, pendingChangesFor, sendUnsentChanges, useChangesFor, withPendingChanges } from './data/changes.js';
 import { buildDatabase } from './data/records.js';
+import { sendUnsentSettings, settingsActions, useSettingsFor } from './data/settings.js';
 import {
   currentAccessToken, finishRedirectSignIn, preloadGoogleSignIn, signIn, SignInNeeded, signOut,
 } from './google/auth.js';
 import { rememberWhoIsSignedIn } from './google/drive.js';
 import { ICONS } from './icons.js';
+import { budgetActions } from './ui/budgets.js';
 import { dismissInsight, restoreInsight } from './ui/dismissals.js';
 import { openExportSheet } from './ui/export-sheet.js';
 import {
@@ -35,6 +39,7 @@ import { merchantPage } from './views/merchant.js';
 import { overviewPage } from './views/overview.js';
 import { reviewPage } from './views/review.js';
 import { spendablePage } from './views/spendable.js';
+import { yearActions, yearPage } from './views/year.js';
 
 /**
  * The pages, in navigation order. Pages with a period picker can be switched between months.
@@ -55,6 +60,7 @@ const ROUTES = {
   review: { label: 'Review', icon: ICONS.review, page: reviewPage, inTabBar: false },
   merchant: { label: 'Merchant', page: merchantPage, hidden: true, parent: 'insights' }, // /merchant?m=campus%20burrito
   compare: { label: 'Compare', page: comparePage, hidden: true, parent: 'insights' }, // /compare?a=2026-09&b=2026-10-01..2026-10-15
+  year: { label: 'Year in review', page: yearPage, hidden: true, parent: 'insights' }, // /year?y=2026
 };
 
 const REFRESH_AFTER_AWAY_MS = 10 * 60 * 1000; // coming back to the app after 10 minutes fetches fresh data
@@ -69,7 +75,8 @@ function holdsLastNightsData(database) {
 }
 
 const state = {
-  database: null, // everything loaded, in readable form (data/records.js)
+  raw: null, // the database as loaded (from Drive, the saved copy or the demo), before your pending changes are added
+  database: null, // everything loaded, in readable form (data/records.js), with your pending changes applied
   period: null, // which month you're looking at (ui/period-picker.js)
   isSyncing: false,
   shellIsDrawn: false, // false forces a full redraw of the frame on the next render
@@ -77,6 +84,50 @@ const state = {
 };
 
 const appRoot = findElement('#app');
+
+/**
+ * Makes `raw` the data on screen. The changes you've made in the app that the nightly sync hasn't
+ * applied yet (data/changes.js) are laid on top, so a new category shows straight away, and your
+ * settings (budgets, items marked as fine, saved searches: data/settings.js) are loaded with it.
+ */
+function showDatabase(raw) {
+  state.raw = raw;
+  useSettingsFor(raw);
+  useChangesFor(raw);
+  state.database = buildDatabase(withPendingChanges(raw, pendingChangesFor(raw)));
+}
+
+/** Rebuilds the page after you changed something (a category, a budget…), keeping the same raw data. */
+function rebuildAndRender() {
+  if (!state.raw) return;
+  showDatabase(state.raw);
+  render();
+}
+
+/**
+ * Sends the changes and settings saved on this device but not in Drive yet: after a sync, or right after
+ * you allow FinTrack to save. Neither ever throws. Redraws only if something was sent.
+ */
+async function sendWhatsWaiting() {
+  if (!state.raw || state.raw.source !== 'drive') return;
+  const changesSent = await sendUnsentChanges(state.raw);
+  const settingsSent = await sendUnsentSettings(state.raw);
+  if (changesSent || settingsSent) rebuildAndRender();
+}
+
+/**
+ * What the feature modules (data/changes.js, data/settings.js, ui/budgets.js, views/year.js) get to work
+ * with, so they don't need to reach into this file.
+ */
+const app = {
+  get database() { return state.database; },
+  get raw() { return state.raw; },
+  render: () => render(),
+  rebuild: () => rebuildAndRender(),
+  showToast: (message) => showToast(message),
+  syncWithDrive: (options) => syncWithDrive(options),
+  sendWhatsWaiting: () => sendWhatsWaiting(),
+};
 
 /* -------------------------------------------------------------------------- */
 /* Drawing                                                                    */
@@ -258,22 +309,64 @@ async function syncWithDrive({ interactive = false } = {}) {
   state.isSyncing = true;
   showSyncSpinner(true);
   try {
+    const downloadStartedAt = new Date().toISOString();
     const raw = await loadFromDrive();
     // Null: you signed out while this was downloading. Show nothing; the finally below draws the welcome screen.
     if (!raw) return;
     rememberWhoIsSignedIn();
     const hadDriveDataAlready = state.database?.source === 'drive';
-    state.database = buildDatabase(raw);
+    // Changes and settings can be uploading while this download runs. Two things keep them from getting lost:
+    //   - anything that finished uploading before now is taken over from the data on screen (no await
+    //     between this and showDatabase, so nothing can finish in between);
+    //   - anything that finishes later goes to whatever data is on screen when it does (data/changes.js and
+    //     data/settings.js both write to it), which is why showDatabase comes before the save below.
+    const tookSomethingOver = hadDriveDataAlready && keepWhatWasSentMeanwhile(raw, state.raw, downloadStartedAt);
+    showDatabase(raw);
+    if (tookSomethingOver) await updateSavedCopy(raw); // the copy loadFromDrive saved doesn't have it
     if (!state.period || !hadDriveDataAlready) state.period = startingPeriod(state.database);
     if (interactive || !hadDriveDataAlready) showToast(hadDriveDataAlready ? 'Up to date' : 'Loaded from Google Drive');
     // Only if you turned notifications on. Never throws, and never sends the same thing twice.
     notifyAboutNewInsights(state.database);
+    // Anything saved on this device while offline, or before you allowed saving, goes to Drive now.
+    sendWhatsWaiting();
   } catch (error) {
     showToast(error instanceof SignInNeeded ? 'Sign in again to refresh' : (error.message || 'Sync failed'));
   } finally {
     state.isSyncing = false;
     render();
   }
+}
+
+/**
+ * A download takes a few seconds, and you can save a change or a budget in the meantime. If that went
+ * up to Drive after the download had already read the folder, the fresh copy doesn't have it, and the
+ * queue on this device has already let it go. So it's taken over from the copy on screen:
+ *   - change files sent after the download started (they're in Drive; this listing just missed them);
+ *   - the settings, when this device uploaded them after the download started and the downloaded copy
+ *     is older. Only then: otherwise Drive's copy is the truth, even when it's older or missing.
+ * Answers true when anything was taken over.
+ */
+function keepWhatWasSentMeanwhile(downloaded, onScreen, downloadStartedAt) {
+  if (!onScreen || onScreen.source !== 'drive') return false;
+  let tookSomethingOver = false;
+
+  const downloadedFileIds = new Set((downloaded.pendingChanges || []).map((pending) => pending.fileId));
+  const sentMeanwhile = (onScreen.pendingChanges || [])
+    .filter((pending) => pending.sentAt && pending.sentAt >= downloadStartedAt && !downloadedFileIds.has(pending.fileId));
+  if (sentMeanwhile.length) {
+    downloaded.pendingChanges = [...(downloaded.pendingChanges || []), ...sentMeanwhile];
+    tookSomethingOver = true;
+  }
+
+  const updatedOnScreen = String(onScreen.appSettings?.updated || '');
+  const updatedDownloaded = String(downloaded.appSettings?.updated || '');
+  const uploadedDuringDownload = updatedOnScreen >= downloadStartedAt;
+  if (uploadedDuringDownload && updatedOnScreen > updatedDownloaded) {
+    downloaded.appSettings = onScreen.appSettings;
+    downloaded.appSettingsFileId = onScreen.appSettingsFileId;
+    tookSomethingOver = true;
+  }
+  return tookSomethingOver;
 }
 
 async function connectGoogleDrive() {
@@ -289,7 +382,7 @@ async function connectGoogleDrive() {
 
 async function startDemo() {
   try {
-    state.database = buildDatabase(await loadDemo());
+    showDatabase(await loadDemo());
     state.period = defaultPeriod(state.database);
     state.shellIsDrawn = false;
     render();
@@ -304,11 +397,19 @@ async function startDemo() {
  */
 function leaveDemo() {
   forgetDemoMode();
+  // Changes and budgets made in the demo only ever lived on this device, and only for the demo.
+  localStore.remove(STORAGE_KEYS.demoChanges);
+  localStore.remove(STORAGE_KEYS.demoSettings);
   location.assign(location.pathname);
 }
 
 async function signOutAndForget() {
   signOut();
+  // Changes and settings saved on this device but not sent to Drive yet belong to the account you're leaving.
+  localStore.remove(STORAGE_KEYS.unsentChanges);
+  localStore.remove(STORAGE_KEYS.unsentSettings);
+  localStore.remove(STORAGE_KEYS.changeFilesToTrash);
+  state.raw = null;
   sessionStore.write(STORAGE_KEYS.selectedPeriod, null);
   state.database = null;
   state.shellIsDrawn = false;
@@ -383,6 +484,11 @@ const ACTIONS = {
     showToast('Showing it again');
   },
   'close-sheet': () => closeTransactionSheet(),
+  // Editing transactions, the permission to save, budgets and the year in review live in their own modules.
+  ...editActions(app),
+  ...settingsActions(app),
+  ...budgetActions(app),
+  ...yearActions(app),
   demo: startDemo,
   'exit-demo': leaveDemo,
   'sign-out': signOutAndForget,
@@ -502,7 +608,7 @@ async function start() {
   // ?local=folder/ loads a database served next to the app (for testing).
   if (query.has('local')) {
     try {
-      state.database = buildDatabase(await loadFromLocalFolder(query.get('local')));
+      showDatabase(await loadFromLocalFolder(query.get('local')));
       state.period = startingPeriod(state.database);
       render();
     } catch (error) {
@@ -516,7 +622,7 @@ async function start() {
   // Show the copy saved from last time straight away, then fetch the latest behind it.
   const saved = await loadSavedDatabase();
   if (saved) {
-    state.database = buildDatabase(saved);
+    showDatabase(saved);
     state.period = startingPeriod(state.database);
     render();
     // When this copy already holds last night's data, send any notifications for it now rather than

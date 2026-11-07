@@ -5,13 +5,18 @@
 //
 // The database is one meta.json (accounts, categories, rules, the sync log…) plus one file of
 // transactions per month: txns-2026-08.json, txns-2026-09.json, …
+//
+// Next to it, two things the app itself wrote travel with the raw database (so the offline copy has
+// them too): app-settings.json (budgets, items marked as fine, saved searches: data/settings.js) and
+// the change files still waiting in the inbox for tonight's sync (data/changes.js).
 
 import { localStore, STORAGE_KEYS } from '../core/storage.js';
 import { currentAccessToken, SignInNeeded } from '../google/auth.js';
-import { downloadJson, findDatabaseFolder, listDatabaseFiles } from '../google/drive.js';
+import { downloadJson, findDatabaseFolder, findInboxFolder, listAppFiles, listDatabaseFiles } from '../google/drive.js';
 import { clearSavedCopy, readSavedCopy, writeSavedCopy } from './offline-store.js';
 
 const MONTH_FILE_NAME = /^txns-(\d{4}-\d{2})\.json$/;
+const SETTINGS_FILE_NAME = 'app-settings.json';
 
 // How many times the saved copy has been deleted on this device (signing out). A download that started
 // before a deletion must not save itself afterwards, or the data would come back right after you signed out.
@@ -54,7 +59,16 @@ export async function loadFromDrive() {
   const monthFiles = [...files.values()].filter((file) => MONTH_FILE_NAME.test(file.name));
   const [meta, ...months] = await Promise.all([downloadJson(metaFile.id), ...monthFiles.map((file) => downloadJson(file.id))]);
 
-  const raw = assembleRawDatabase(meta, months, 'drive', { folderId });
+  const [appSettings, pendingChanges] = await Promise.all([
+    loadAppSettings(files.get(SETTINGS_FILE_NAME)),
+    loadPendingChanges(folderId),
+  ]);
+  const raw = assembleRawDatabase(meta, months, 'drive', {
+    folderId,
+    appSettings: appSettings.settings,
+    appSettingsFileId: appSettings.fileId,
+    pendingChanges,
+  });
 
   // You signed out while the files were coming down: throw them away instead of saving or showing them.
   if (deletionsSoFar !== deletionsAtStart) return null;
@@ -63,6 +77,58 @@ export async function loadFromDrive() {
   localStore.write(STORAGE_KEYS.dataSource, 'drive');
   await saveCopyOnThisDevice(raw);
   return raw;
+}
+
+/**
+ * The settings the app saved in Drive (app-settings.json), given the file found by name, if any.
+ * Answers { settings, fileId }. A missing or unreadable file is not a reason to fail the whole load.
+ */
+async function loadAppSettings(settingsFile) {
+  if (!settingsFile) return { settings: null, fileId: null };
+  try {
+    return { settings: await downloadJson(settingsFile.id), fileId: settingsFile.id };
+  } catch (problem) {
+    console.warn('FinTrack: could not read app-settings.json', problem);
+    return { settings: null, fileId: settingsFile.id };
+  }
+}
+
+/**
+ * The changes made in the app that the nightly sync hasn't applied yet: the change files still in the
+ * FinTrack folder. Each file's description holds the change itself, so nothing needs downloading.
+ * Answers [{ fileId, createdTime, change }], skipping files whose description can't be read.
+ */
+async function loadPendingChanges(databaseFolderId) {
+  try {
+    const inboxFolderId = await findInboxFolder(databaseFolderId);
+    const changeFiles = await listAppFiles(inboxFolderId, 'change');
+
+    const pendingChanges = [];
+    for (const file of changeFiles) {
+      try {
+        const change = JSON.parse(file.description);
+        if (change && Array.isArray(change.edits)) pendingChanges.push({ fileId: file.id, createdTime: file.createdTime, change });
+      } catch {
+        // Not one of our change files, or damaged. Leave it alone.
+      }
+    }
+    return pendingChanges;
+  } catch (problem) {
+    // Pending changes are a nicety: without them the data is still right, just without the not-yet-applied edits.
+    console.warn('FinTrack: could not list pending changes', problem);
+    return [];
+  }
+}
+
+/**
+ * Saves `raw` again as this device's copy, after the app changed it without a new download: a change
+ * or a settings update it just sent to Drive, or an Undo. Without this, opening the app offline would
+ * show the copy from before. Only for Drive data you're still signed in to: signing out forgets the
+ * data source first (forgetSavedDatabase), so a send that finishes late can't bring the copy back.
+ */
+export async function updateSavedCopy(raw) {
+  if (raw?.source !== 'drive' || lastDataSource() !== 'drive') return;
+  await saveCopyOnThisDevice(raw);
 }
 
 /**
@@ -103,6 +169,11 @@ async function loadFromWebFolder(folderUrl, source, describeMissingFile) {
 export async function loadDemo() {
   const demoFolder = new URL('../../demo/', import.meta.url);
   const raw = await loadFromWebFolder(demoFolder, 'demo', (name) => `demo/${name} missing`);
+
+  // The demo has a few sample budgets, and nothing waiting for a sync. Missing sample settings are no reason to fail.
+  raw.appSettings = await fetchJson(new URL('app-settings.json', demoFolder), 'demo/app-settings.json missing').catch(() => null);
+  raw.appSettingsFileId = null;
+  raw.pendingChanges = [];
 
   // Remember "demo" for the next start only when there's no real copy on this device to show.
   // Otherwise one look at /?demo would hide your real data (and the offline use and notifications

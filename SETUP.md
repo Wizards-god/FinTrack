@@ -3,7 +3,7 @@
 FinTrack is a static site. It has no server and stores nothing of yours. Once you sign in, it reads your database straight from Google Drive.
 
 You need two things:
-- a Google OAuth client ID, so the site may ask for read-only Drive access;
+- a Google OAuth client ID, so the site may ask for Drive access (read-only, and optionally permission to save your edits: step 6);
 - somewhere to host the files. The plan is Vercel at **fintrack.parjanya.me**.
 
 ## 1. The Google OAuth client
@@ -23,7 +23,7 @@ Sign in to Google Cloud with the Google account that owns the FinTrack folder in
    - Under **Test users**, add your own Google account, and nobody else.
 
    In Testing mode, Google refuses to sign in anyone who isn't a test user. You don't need Google's verification for personal use.
-5. Under **Data Access → Add or remove scopes**, tick `.../auth/drive.readonly`, then **Update → Save**. That's the only scope FinTrack asks for.
+5. Under **Data Access → Add or remove scopes**, tick `.../auth/drive.readonly`, then **Update → Save**. That's the only scope FinTrack asks for until you turn on saving (step 6).
 6. Under **Clients**, open the **Web application** client (or create one), and add these addresses:
 
    | Authorized JavaScript origins | Authorized redirect URIs (with the trailing `/`) |
@@ -103,15 +103,18 @@ Mondays add how last week compared with the week before. Tapping it opens FinTra
 4. In `sync/NIGHTLY_SYNC.md`, add this as a new step between "### 8. Tidy the inbox" and "### 9. Finish", and renumber "Finish" to "### 10. Finish" (nothing else in the runbook refers to its number). Put your topic in it:
 
    > ### 9. Morning notification
-   > Only after step 7 succeeded: write the script under "Morning notification script" (at the end of this file) to `/tmp/fintrack/morning_notification.py`, word for word, and run
+   > Every night, unless the upload in step 7 failed: write the script under "Morning notification script" (at the end of this file) to `/tmp/fintrack/morning_notification.py`, word for word. If `app-settings.json` exists in the Database folder, read it into `/tmp/fintrack/db/app-settings.json` (undo the markdown escaping the same way as for the database files; it is only read, never uploaded), so the message can mention budgets. Then run
    > `python3 /tmp/fintrack/morning_notification.py /tmp/fintrack/db <your topic>`.
    > It asks ntfy to deliver the summary at 6:00 am Chicago time. If it prints "Could not reach ntfy" and a link, open that link once with the web fetch tool instead; that sends the same message. A failure here never affects the sync, but mention it in the step 10 summary.
 
    Then add a `## Morning notification script (/tmp/fintrack/morning_notification.py)` section at the very end, after the Validator, holding the whole of `sync/morning_notification.py`, the same way the runbook carries `validate.py`. In the "## Tools" section, add the web fetch tool to the tools it loads, for the fallback link. Then update the scheduled task with the file (as below).
 
-5. To try it straight away on your computer: `python3 sync/morning_notification.py public/demo <your topic> --now` sends a demo message.
+5. Keep the rest of the runbook in step with the app: in step 1 the sync must **ignore** `app-settings.json` (it is the app's file, not a database file: don't restore, validate, replace or trash it), and in step 3 it needs a handler for the app's change files (`FinTrack app - … .txt`, see section 6), or those edits never get applied. The runbook's own steps 1.1, 3e and 9.2 are the source of truth; copy them from there.
+6. To try it straight away on your computer: `python3 sync/morning_notification.py public/demo <your topic> --now` sends a demo message.
 
 The message is **discreet** by default: percentages and counts, no dollar amounts or merchant names, because it shows on your lock screen and passes through ntfy's server. Add `--details` to the command in step 4 if you'd rather see amounts ("Spent $23.40 yesterday · $745.74 so far in October…").
+
+If a budget is over or *on pace to go over*, one more line says so. That pace is a simple estimate (the month so far, carried forward), so it can differ from the budget bars in the app, which also weigh in what you usually spend.
 
 ## 5. Run it on your computer or phone (optional)
 
@@ -123,16 +126,41 @@ The message is **discreet** by default: percentages and counts, no dollar amount
 
 It runs at <http://localhost:8383>, and only this device can reach it. **Try with demo data** works without signing in.
 
+## 6. Let FinTrack save changes (optional)
+
+FinTrack signs in read-only. With one more permission it can save what you change in the app: a category, a note, *Looks right*, budgets, saved searches. Without it, the app still works; it just can't save.
+
+The permission is `drive.file`. It lets FinTrack **create files in your Drive, and change or delete only the files it created itself**. It can't see your other files, and it can't change the database, receipts or screenshots.
+
+**Add the scope in Google Cloud (once):**
+1. Open <https://console.cloud.google.com/>, select the **FinTrack** project.
+2. Go to **Google Auth Platform → Data Access**, then **Add or remove scopes**.
+3. Tick `.../auth/drive.file` ("See, edit, create, and delete only the specific Google Drive files you use with this app"). Keep `.../auth/drive.readonly` ticked.
+4. Click **Update**, then **Save**.
+
+The app stays in **Testing**, so no Google verification is needed. You're the only test user, so you can grant it.
+
+**Turn it on in FinTrack:** open **Accounts → Saving changes → Allow**, or just try to save something and the app asks. Google shows a short consent screen once. If an old sign-in doesn't have the new permission yet, you're sent through it once and come straight back.
+
+**What gets written:**
+- `FinTrack/Database/app-settings.json`: budgets, items marked as fine, saved searches.
+- A small text file in `FinTrack` for each edit (`FinTrack app - Oct 16 Campus Burrito.txt`). The nightly sync applies it (step 3e of the runbook) and moves it to `Processed`. Until then the app shows the edit as waiting, and **Undo** moves the file to Drive's trash.
+
+**If something goes wrong:** with no permission, the edit is applied on your device and sent after you allow saving. If the consent screen says the app isn't allowed that scope, the scope in step 3 wasn't saved; repeat it.
+
+**To take the permission back:** go to <https://myaccount.google.com/permissions>, choose **FinTrack**, and remove its access (this also removes read access; sign in again to read). Files it already made stay in your Drive; delete them yourself if you like. Signing out of FinTrack also forgets that you allowed saving on that device.
+
 ## How data gets in
 
-| You do | The nightly sync (2:55 am Chicago time) does |
+| You do | The nightly sync (12:55 am Chicago time) does |
 |---|---|
 | Nothing (banks) | Reads new Chase and Zolve-checking transactions and balances from Cashflow, sorts them, and flags anything ambiguous |
 | Your phone macro drops the Zolve screenshots into `FinTrack` | Reads the available credit (card owed = $3,000 − available), adds new card transactions, handles reversals, refunds and payments, and checks that the card adds up to the cent |
 | Drop a receipt or order page (photo, screenshot, PDF) into `FinTrack` | Matches it to its transaction by amount and date, and writes what you bought onto it (e.g. "Whey protein powder") |
 | Drop a `.txt` note into `FinTrack` | Applies each line ("the cash deposit on Aug 17 was from home", "always put Walmart under Groceries") |
+| Change something in the app (category, note, *Looks right*, "also for every purchase here") | Reads the small `FinTrack app - …` file the app saved, applies each line by transaction id, and moves it to `Processed`. Until then the app shows the change as waiting |
 
-Each processed file moves to `FinTrack/Processed`, so it's never read twice. Tap **Sync** in the app to load the newest database.
+Each processed file moves to `FinTrack/Processed`, so it's never read twice. The nightly job leaves `Database/app-settings.json` (budgets, saved searches) alone; the app owns it, and the job only reads it for the morning notification's budget line. Tap **Sync** in the app to load the newest database.
 
 The nightly job is a Claude scheduled task that runs in Anthropic's cloud, so **your PC can be off**.
 - Its instructions are `sync/NIGHTLY_SYNC.md`. That file names your accounts, family and Drive folders, so `.gitignore` keeps it off GitHub.

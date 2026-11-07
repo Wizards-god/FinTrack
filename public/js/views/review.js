@@ -26,12 +26,13 @@ export function reviewPage({ database }) {
   const html = `
   <div class="grid">
     ${nothingWaiting ? '<section class="card span-12 rise"><div class="empty"><b>All clear</b>Nothing needs you right now. Claude flags anything it can\'t sort out on its own.</div></section>' : ''}
+    ${waitingForSyncCard(database)}
     ${missingScreenshotsCard(database, gaps)}
     ${unusualActivityCard(database, unusual)}
     ${FLAG_TYPES.map((flagType) => flaggedCard(database, flagType, flagged)).join('')}
     ${pendingReceiptsCard(pendingReceipts)}
     <section class="card span-7 rise">
-      <div class="card-head"><div><h2 class="card-title">How to correct things</h2><p class="card-sub">Drop a .txt file in your FinTrack folder. One instruction per line, in plain English.</p></div></div>
+      <div class="card-head"><div><h2 class="card-title">How to correct things</h2><p class="card-sub">Open any transaction and tap Edit to change its category or add a note. Notes dropped in your FinTrack folder still work too: a .txt file, one instruction per line, in plain English.</p></div></div>
       <div class="note-line" style="white-space:pre-wrap">Aug 31 · Alex (Zelle) · <span class="num">+$28.00</span> → paying me back for dinner
 The cash deposit on Aug 17 was money from home, count it as Family Support
 Always put Walmart under Groceries and don't ask for a receipt
@@ -47,6 +48,45 @@ The campus shop charge on Aug 24 was school supplies (Education)</div>
   if (unusual.needsALook.length) waiting.push(`${countOf(unusual.needsALook.length, 'unusual thing')} to check`);
   const subtitle = waiting.length ? waiting.join(' · ') : 'Nothing waiting on you';
   return { title: 'Review', subtitle, html };
+}
+
+/**
+ * Changes you made in the app that the nightly sync hasn't applied yet, each with an Undo.
+ * (Once the sync applies one it becomes part of the data and leaves this list.)
+ */
+function waitingForSyncCard(database) {
+  const pendingChanges = database.pendingChangeList;
+  if (!pendingChanges.length) return '';
+
+  const anyOnlyOnThisDevice = pendingChanges.some((pending) => pending.unsent);
+  let subtitle = 'Saved. The nightly sync applies these tonight.';
+  if (anyOnlyOnThisDevice) {
+    subtitle = database.source === 'demo'
+      ? 'In the demo, changes stay on this device.'
+      : 'Some are saved on this device and will be sent when you next sync.';
+  }
+
+  return `<section class="card span-12 rise">
+      <div class="card-head"><div><h2 class="card-title">Waiting for tonight’s sync <span class="badge" style="margin-left:6px;vertical-align:2px">${pendingChanges.length}</span></h2><p class="card-sub">${escapeHtml(subtitle)}</p></div></div>
+      ${pendingChanges.map((pending) => pendingChangeItem(database, pending)).join('')}
+    </section>`;
+}
+
+/** One pending change: what it's about, what it does, and Undo. */
+function pendingChangeItem(database, pending) {
+  const lines = pending.lines.map((line) => {
+    const transaction = line.transactionId && database.transactionsById.get(line.transactionId);
+    const what = transaction
+      ? `<a href="#" data-transaction-id="${escapeHtml(transaction.id)}">${escapeHtml(transaction.merchant)}</a> <span class="small-print">· ${escapeHtml(formatShortDate(transaction.date))} · <span class="num">${escapeHtml(formatSignedMoney(transaction.amount))}</span></span>`
+      : `${escapeHtml(line.merchant)} <span class="small-print">· every purchase here, now and from now on</span>`;
+    return `<div class="pending-line"><div class="review-what">${what}</div><div class="review-why">${escapeHtmlMarkingAmounts(line.describe)}</div></div>`;
+  });
+
+  const where = pending.unsent ? ' <span class="pill">On this device</span>' : '';
+  return `<div class="review-item pending-item">
+      <div>${lines.join('')}</div>
+      <div class="review-actions-inline">${where}<button class="btn small" data-action="undo-change" data-change-id="${escapeHtml(pending.changeId)}">${ICONS.undo}Undo</button></div>
+    </div>`;
 }
 
 /**
@@ -111,6 +151,8 @@ function flaggedItem(database, transaction) {
       <div class="review-why">${escapeHtmlMarkingAmounts(transaction.flag.message)}</div>
       <div class="review-actions">
         <button class="btn small" data-transaction-id="${escapeHtml(transaction.id)}">Details</button>
+        <button class="btn small" data-action="looks-right" data-for-transaction="${escapeHtml(transaction.id)}">${ICONS.check}Looks right</button>
+        <button class="btn small" data-action="edit-transaction" data-for-transaction="${escapeHtml(transaction.id)}">${ICONS.edit}Edit</button>
         ${copyButton}
       </div>
     </div>`;
