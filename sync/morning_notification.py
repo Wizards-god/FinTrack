@@ -26,7 +26,7 @@ and the amount: "Dining Out is $12 over budget". The nightly sync never edits th
 
 Only Python's standard library is used, so the nightly sync can run it anywhere. Exit code 0 means sent
 (or printed). If the network refuses the request, it prints a link that sends the same message when
-opened (ntfy accepts messages by link too), so the nightly sync can send it with its web tool instead.
+opened (ntfy accepts messages by a GET link, /trigger, too), so the nightly sync can send it with its web tool instead.
 
 The copy in the FinTrack repo (sync/morning_notification.py) is the original; the runbook embeds it
 word for word, like validate.py.
@@ -47,7 +47,7 @@ except Exception:  # no time zone data on this machine: Central time without day
     CHICAGO = timezone(timedelta(hours=-6))  # fixed offset: in summer (daylight saving) delivery then lands an hour late, at 7 am
 
 NTFY_SERVER = "https://ntfy.sh"
-APP_ADDRESS = "https://fintrack.parjanya.me/#/overview"  # where tapping the notification takes you
+APP_ADDRESS = "https://fintrack.parjanya.me/overview"  # where tapping the notification takes you
 DELIVER_AT = time(6, 0)  # 6:00 am Chicago time
 ABOUT_THE_SAME_PERCENT = 5  # within 5% of last month reads as "about the same pace as"
 SEND_TIMEOUT_SECONDS = 20
@@ -310,23 +310,19 @@ def delivery_time(now):
 
 
 def send(topic, title, body, deliver_at):
-    """Posts the message to ntfy. Returns True when ntfy accepted it.
-    It goes as JSON rather than as headers, because headers can't safely carry characters like "·"."""
-    message = {"topic": topic, "title": title, "message": body, "click": APP_ADDRESS, "tags": ["moneybag"]}
-    if deliver_at:
-        message["delay"] = str(int(deliver_at.timestamp()))  # ntfy holds it until then
-    request = urllib.request.Request(NTFY_SERVER, data=json.dumps(message).encode("utf-8"),
-                                     headers={"Content-Type": "application/json"}, method="POST")
-    with urllib.request.urlopen(request, timeout=SEND_TIMEOUT_SECONDS) as response:
+    """Sends the message to ntfy. Returns True when ntfy accepted it.
+    It is a plain GET of the "trigger" link, with the message in the address: some networks (the cloud
+    this runs in) allow only GET requests, and ntfy's /trigger accepts those."""
+    with urllib.request.urlopen(link_that_sends(topic, title, body, deliver_at), timeout=SEND_TIMEOUT_SECONDS) as response:
         return 200 <= response.status < 300
 
 
 def link_that_sends(topic, title, body, deliver_at):
-    """The same message as a link: opening it sends the notification (ntfy's "publish by link")."""
+    """The message as a link: opening it (a GET, no body) sends the notification. Spaces and "·" are percent-encoded."""
     query = {"title": title, "message": body, "click": APP_ADDRESS, "tags": "moneybag"}
     if deliver_at:
         query["delay"] = str(int(deliver_at.timestamp()))
-    return f"{NTFY_SERVER}/{urllib.parse.quote(topic)}/publish?{urllib.parse.urlencode(query)}"
+    return f"{NTFY_SERVER}/{urllib.parse.quote(topic)}/trigger?{urllib.parse.urlencode(query, quote_via=urllib.parse.quote)}"
 
 
 def main(arguments):
@@ -355,7 +351,7 @@ def main(arguments):
         print(f"Morning notification sent, to arrive {when}: {body}")
         return 0
     except Exception as error:  # blocked network, ntfy down: hand over the link instead
-        print(f"Could not reach ntfy ({error}). Open this link once to send it instead:")
+        print(f"Could not reach ntfy ({error}). Open this link once (a GET) to send it instead:")
         print(link_that_sends(topic, title, body, deliver_at))
         return 1
 
