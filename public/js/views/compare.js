@@ -61,7 +61,7 @@ export function comparePage({ database, period, params }) {
 function nothingToComparePage() {
   const html = `
   <a class="back-link" href="/insights">← Insights</a>
-  <section class="card rise">
+  <section class="card">
     <div class="empty"><b>Nothing to compare yet</b>Comparing needs some spending history. Check back once the nightly sync has added some.</div>
   </section>`;
   return { title: 'Compare', html };
@@ -200,7 +200,7 @@ function changeHtml(change, { goodDirection, formatChange = moneyHtml, percent =
  * `extraNote` is an optional second line of small print (HTML).
  */
 function totalTile(label, valueB, change, valueA, periodA, extraNote = '') {
-  return `<section class="card stat rise">
+  return `<section class="card stat">
         <div class="stat-label">${label}</div>
         <div class="stat-value">${valueB}</div>
         <div class="stat-note">${change} vs ${valueA} in ${escapeHtml(periodA.shortLabel)}</div>
@@ -251,14 +251,14 @@ function categoriesCard({ a, b, categories }) {
     + `<p class="card-sub">Grey bar ${escapeHtml(a.shortLabel)}, colored bar ${escapeHtml(b.shortLabel)} · biggest change first</p></div></div>`;
 
   if (!categories.length) {
-    return `<section class="card span-12 rise">${head}<div class="empty"><b>No spending in either period</b>Nothing to compare yet.</div></section>`;
+    return `<section class="card span-12">${head}<div class="empty"><b>No spending in either period</b>Nothing to compare yet.</div></section>`;
   }
 
   // Every bar is measured against the biggest amount in either period, so the rows can be compared with each other.
   const largestAmount = Math.max(...categories.flatMap((row) => [row.a, row.b]), 0.01);
   const rows = categories.map((row) => categoryRow(row, largestAmount, a, b)).join('');
 
-  return `<section class="card span-12 rise">${head}<div class="compare-rows">${rows}</div></section>`;
+  return `<section class="card span-12">${head}<div class="compare-rows">${rows}</div></section>`;
 }
 
 function categoryRow(row, largestAmount, periodA, periodB) {
@@ -322,7 +322,7 @@ function merchantChangesCard({ a, b, merchants }) {
   }).join('');
 
   const body = rows || '<div class="empty"><b>No changes</b>You spent the same at every place in both periods.</div>';
-  return `<section class="card span-7 rise">
+  return `<section class="card span-7">
       <div class="card-head"><div><h2 class="card-title">Biggest changes by merchant</h2><p class="card-sub">${escapeHtml(a.shortLabel)} → ${escapeHtml(b.shortLabel)} · green means you spent less</p></div></div>
       <div class="list">${body}</div>
     </section>`;
@@ -330,7 +330,7 @@ function merchantChangesCard({ a, b, merchants }) {
 
 /** Places you spent at in one period but not the other. */
 function onlyInOnePeriodCard({ a, b, newMerchants, goneMerchants }) {
-  return `<section class="card span-5 rise">
+  return `<section class="card span-5">
       <div class="card-head"><div><h2 class="card-title">New and gone</h2><p class="card-sub">Places you spent at in one period but not the other</p></div></div>
       ${merchantListSection(`Only in ${b.shortLabel}`, newMerchants)}
       ${merchantListSection(`Only in ${a.shortLabel}`, goneMerchants)}

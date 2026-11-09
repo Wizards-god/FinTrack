@@ -15,6 +15,7 @@ import { merchantHref } from '../finance/merchants.js';
 import { referenceDate } from '../finance/spending.js';
 import { yearInReview, yearsWithData } from '../finance/year.js';
 import { categoryBars } from '../ui/charts/category-bars.js';
+import { yearComparisonHtml } from '../ui/comparisons.js';
 import { drawPairedColumns } from '../ui/charts/paired-columns.js';
 import { openExportSheet } from '../ui/export-sheet.js';
 
@@ -45,6 +46,7 @@ export function yearPage({ database, params }) {
     ${monthsCard(review)}
     ${categoriesCard(review)}
     ${merchantsCard(review)}
+    ${yearComparisonHtml(database, year)}
     ${highlightsCard(review)}
     ${subscriptionsCard(review)}
     ${comparisonCard(review)}
@@ -88,7 +90,7 @@ function chosenYear(database, years, requestedYear) {
 function noDataPage(years) {
   const html = `
   <a class="back-link" href="/insights">← Insights</a>
-  <section class="card rise">
+  <section class="card">
     <div class="empty"><b>Nothing to look back on yet</b>Once FinTrack has some spending, the year shows up here.</div>
   </section>`;
   return { title: 'Year in review', subtitle: years.length ? '' : 'No data yet', html };
@@ -124,7 +126,7 @@ function heroCard(review) {
   const parts = [`<span><b class="num" style="color:var(--text)">${formatMoney(review.averagePerDay)}</b> a day</span>`];
   if (review.startsMidYear) parts.push(`<span>Your data starts ${escapeHtml(formatShortDate(review.coveredFrom))}</span>`);
 
-  return `<section class="card hero span-6 rise" aria-label="Spent in ${escapeHtml(review.year)}">
+  return `<section class="card hero span-6" aria-label="Spent in ${escapeHtml(review.year)}">
       <div>
         <div class="hero-label">${escapeHtml(label)}</div>
         <div class="hero-value num">${escapeHtml(amount.whole)}<span class="cents">${escapeHtml(amount.cents)}</span></div>
@@ -135,7 +137,7 @@ function heroCard(review) {
 
 /** A small figure card: label, number, note. `value` and `note` are HTML. */
 function statTile(label, value, note) {
-  return `<section class="card stat rise">
+  return `<section class="card stat">
         <div class="stat-label">${label}</div>
         <div class="stat-value">${value}</div>
         <div class="stat-note">${note}</div>
@@ -173,7 +175,7 @@ function monthsCard(review) {
     ? '<p class="small-print insight-note">A month that isn’t over yet, or that starts before your data does, only shows part of a month.</p>'
     : '';
 
-  return `<section class="card span-12 rise">
+  return `<section class="card span-12">
       <div class="card-head"><div><h2 class="card-title">Month by month</h2><p class="card-sub">Money in next to spending</p></div></div>
       <div id="year-months"></div>
       <div class="legend"><span><i style="background:${MONEY_IN_COLOR}"></i>Money in</span><span><i style="background:${SPENT_COLOR}"></i>Spending</span></div>
@@ -211,7 +213,7 @@ function categoriesCard(review) {
     href: `/activity?cat=${encodeURIComponent(entry.category)}&q=${encodeURIComponent(dateSearch)}`,
   }));
 
-  return `<section class="card span-6 rise">
+  return `<section class="card span-6">
       <div class="card-head"><div><h2 class="card-title">Where it went</h2><p class="card-sub">Your biggest categories</p></div></div>
       ${categoryBars(rows, { total: review.spent })}
     </section>`;
@@ -220,7 +222,7 @@ function categoriesCard(review) {
 function merchantsCard(review) {
   const head = '<div class="card-head"><div><h2 class="card-title">Your top places</h2><p class="card-sub">Where you spent the most. Tap one to see every visit.</p></div></div>';
   if (!review.topMerchants.length) {
-    return `<section class="card span-6 rise">${head}<div class="empty"><b>No spending yet</b>Nothing to rank.</div></section>`;
+    return `<section class="card span-6">${head}<div class="empty"><b>No spending yet</b>Nothing to rank.</div></section>`;
   }
 
   const rows = review.topMerchants.map((place) => `<a class="recurring-row" href="${escapeHtml(merchantHref(place.merchant))}">
@@ -229,7 +231,7 @@ function merchantsCard(review) {
       <span class="recurring-cost num">${formatMoney(place.total)}</span>
     </a>`);
 
-  return `<section class="card span-6 rise">${head}<div class="list">${rows.join('')}</div></section>`;
+  return `<section class="card span-6">${head}<div class="list">${rows.join('')}</div></section>`;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -239,12 +241,12 @@ function merchantsCard(review) {
 function highlightsCard(review) {
   const head = '<div class="card-head"><div><h2 class="card-title">Highlights</h2><p class="card-sub">A few things that stand out</p></div></div>';
   if (!review.funFacts.length) {
-    return `<section class="card span-6 rise">${head}<div class="empty"><b>Not enough yet</b>Highlights appear once there are some purchases.</div></section>`;
+    return `<section class="card span-6">${head}<div class="empty"><b>Not enough yet</b>Highlights appear once there are some purchases.</div></section>`;
   }
 
   // The facts are plain sentences with amounts written in, so the amounts get marked for "Hide amounts".
   const items = review.funFacts.map((fact) => `<li>${escapeHtmlMarkingAmounts(fact)}</li>`);
-  return `<section class="card span-6 rise">${head}<ul class="year-facts">${items.join('')}</ul></section>`;
+  return `<section class="card span-6">${head}<ul class="year-facts">${items.join('')}</ul></section>`;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -255,7 +257,7 @@ function subscriptionsCard(review) {
   const head = '<div class="card-head"><div><h2 class="card-title">Subscriptions and bills</h2><p class="card-sub">Regular charges during the year</p></div></div>';
   const { subscriptions } = review;
   if (!subscriptions.active.length) {
-    return `<section class="card span-6 rise">${head}<div class="empty"><b>Nothing regular found</b>Bills and subscriptions show up once they’ve charged on a schedule a couple of times.</div></section>`;
+    return `<section class="card span-6">${head}<div class="empty"><b>Nothing regular found</b>Bills and subscriptions show up once they’ve charged on a schedule a couple of times.</div></section>`;
   }
 
   const lead = `<p class="insight-lead">They charged <span class="num">${formatMoney(subscriptions.paidInYear)}</span> ${review.isComplete ? 'this year' : 'so far this year'}.</p>`;
@@ -264,7 +266,7 @@ function subscriptionsCard(review) {
   const note = startedNote || lapsedNote ? `<p class="small-print insight-note">${escapeHtml((startedNote + lapsedNote).trim())}</p>` : '';
 
   const rows = subscriptions.active.map(subscriptionRowHtml);
-  return `<section class="card span-6 rise">${head}${lead}${note}<div class="list" style="margin-top:10px">${rows.join('')}</div></section>`;
+  return `<section class="card span-6">${head}${lead}${note}<div class="list" style="margin-top:10px">${rows.join('')}</div></section>`;
 }
 
 /** One recurring charge: its name and pills, how often and what it charged this year, and its yearly cost. */
@@ -305,7 +307,7 @@ function comparisonCard(review) {
     );
   }
 
-  return `<section class="card span-12 rise">
+  return `<section class="card span-12">
       <div class="card-head"><div><h2 class="card-title">Compared with ${escapeHtml(previous.year)}</h2><p class="card-sub">${escapeHtml(spanNote)}</p></div></div>
       <p class="insight-lead">${escapeHtml(changeSentence(previous))}</p>
       <div class="year-compare" role="table">

@@ -10,6 +10,7 @@ import { groupColor } from '../finance/kinds.js';
 import { merchantDetail } from '../finance/merchants.js';
 import { referenceDate, spendingIn } from '../finance/spending.js';
 import { drawStackedColumns } from '../ui/charts/stacked-columns.js';
+import { merchantComparisonHtml } from '../ui/comparisons.js';
 import { transactionRow } from '../ui/transaction-row.js';
 
 const MONTHS_IN_CHART = 12; // the chart shows up to a year; the list underneath has everything
@@ -36,7 +37,9 @@ export function merchantPage({ database, params }) {
       ${shareTile(detail)}
     </div>
 
-    <section class="card span-12 rise">
+    ${merchantComparisonHtml(detail)}
+
+    <section class="card span-12">
       <div class="card-head"><div><h2 class="card-title">Month by month</h2><p class="card-sub">Spending here each month, refunds taken off</p></div></div>
       <div id="merchant-months"></div>
       <div class="legend"><span><i style="background:${groupColor(detail.group)}"></i>${escapeHtml(detail.category)}</span></div>
@@ -55,7 +58,7 @@ export function merchantPage({ database, params }) {
 function unknownMerchantPage() {
   const html = `
   <a class="back-link" href="/insights">← Insights</a>
-  <section class="card rise">
+  <section class="card">
     <div class="empty"><b>No purchases here</b>Nothing in your spending matches this place. Its name may have changed since this link was made.</div>
   </section>`;
   return { title: 'Merchant', subtitle: 'Nothing to show', html };
@@ -88,7 +91,7 @@ function spentHero(detail, today) {
     ? `<a href="#" data-transaction-id="${escapeHtml(largest.id)}" style="text-decoration:none">Biggest <b class="num" style="color:var(--text)">${formatMoney(spendingIn(largest))}</b> on ${escapeHtml(formatShortDate(largest.date))} →</a>`
     : '';
 
-  return `<section class="card hero span-6 rise" aria-label="Spent here">
+  return `<section class="card hero span-6" aria-label="Spent here">
       <div>
         <div class="hero-label">Spent here, all time</div>
         <div class="hero-value num">${escapeHtml(amount.whole)}<span class="cents">${escapeHtml(amount.cents)}</span></div>
@@ -99,7 +102,7 @@ function spentHero(detail, today) {
 
 /** A small figure card: label, number, note. `value` and `note` are HTML. */
 function statTile(label, value, note) {
-  return `<section class="card stat rise">
+  return `<section class="card stat">
         <div class="stat-label">${label}</div>
         <div class="stat-value">${value}</div>
         <div class="stat-note">${note}</div>
@@ -198,7 +201,7 @@ function transactionsCard(database, detail) {
   // first visit) makes Activity look through every month, not just the one its period picker is on.
   const activityLink = `/activity?q=${encodeURIComponent(`merchant:"${detail.merchant}" from:${detail.firstDate}`)}`;
 
-  return `<section class="card span-12 rise">
+  return `<section class="card span-12">
       <div class="card-head"><div><h2 class="card-title">Every purchase</h2><p class="card-sub">Newest first · refunds and cancelled charges included</p></div><a class="card-link" href="${escapeHtml(activityLink)}">Search in Activity →</a></div>
       <div class="list">${rows}</div>
     </section>`;

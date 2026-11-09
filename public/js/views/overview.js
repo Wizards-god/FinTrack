@@ -18,7 +18,10 @@ import { categoryBars } from '../ui/charts/category-bars.js';
 import { drawLineChart } from '../ui/charts/line-chart.js';
 import { drawMonthlySpending } from '../ui/monthly-spending.js';
 import { transactionRow } from '../ui/transaction-row.js';
+import { askBoxHtml } from './ask.js';
 import { unusualActivity } from './insights.js';
+import { streakStripHtml } from './streaks.js';
+import { subscriptionAlertCountFor, subscriptionAlertRowHtml } from './subscriptions.js';
 
 const RECENT_COUNT = 7;
 const FLAGGED_PREVIEW_COUNT = 3;
@@ -52,7 +55,7 @@ export function overviewPage({ database, period, setPeriod }) {
     ${spentHero(database, period, totals, { today, projection })}
     <div class="stats span-6">
       ${moneyInTile(totals)}
-      <section class="card stat rise">
+      <section class="card stat">
         <div class="stat-label">Net</div>
         <div class="stat-value num ${totals.net > 0 ? 'positive' : ''}">${formatSignedMoney(totals.net)}</div>
         <div class="stat-note">Money in minus spending</div>
@@ -61,12 +64,15 @@ export function overviewPage({ database, period, setPeriod }) {
       ${investedTile(totals)}
     </div>
 
-    <section class="card span-7 rise">
+    ${askBoxHtml()}
+    ${streakStripHtml(database, today)}
+
+    <section class="card span-7">
       <div class="card-head"><div><h2 class="card-title">Where it went</h2><p class="card-sub">Spending by category${isMonth ? '' : ', all time'}</p></div><a class="card-link" href="/activity">All activity →</a></div>
       ${categoryBars(categoryRows(database, totals), { total: totals.spent })}
     </section>
 
-    <section class="card span-5 rise">
+    <section class="card span-5">
       ${isMonth
         ? `<div class="card-head"><div><h2 class="card-title">Spending pace</h2><p class="card-sub">${paceSubtitle}</p></div></div><div id="pace"></div><div class="legend" id="pace-legend"></div>`
         : '<div class="card-head"><div><h2 class="card-title">Monthly spending</h2><p class="card-sub">By group, last 6 months</p></div></div><div id="months"></div><div class="legend" id="months-legend"></div>'}
@@ -75,7 +81,7 @@ export function overviewPage({ database, period, setPeriod }) {
     ${budgetsCardHtml(database, currentSettings(), period)}
 
     ${recentCard(database, transactions)}
-    ${needsALookCard(database, transactions, totals, unusual)}
+    ${needsALookCard(database, transactions, totals, unusual, today)}
   </div>`;
 
   const mount = (page) => {
@@ -105,7 +111,7 @@ function spentHero(database, period, totals, { today, projection }) {
   const perDay = daysSoFar ? `<span><span class="num">${formatMoney(totals.spent / Math.max(daysSoFar, 1))}</span>/day</span>` : '';
   const label = isMonth ? `in ${escapeHtml(formatMonthName(period.month))}` : 'all time';
 
-  return `<section class="card hero span-6 rise" aria-label="Spending">
+  return `<section class="card hero span-6" aria-label="Spending">
       <div>
         <div class="hero-label">Spent ${label}</div>
         <div class="hero-value num">${escapeHtml(amount.whole)}<span class="cents">${escapeHtml(amount.cents)}</span></div>
@@ -138,7 +144,7 @@ function moneyInTile(totals) {
   const otherMoneyIn = totals.moneyIn - totals.familySupport;
   const familyPart = totals.familySupport > 0 ? `Family Support <span class="num">${formatMoney(totals.familySupport)}</span>` : 'No Family Support';
   const otherPart = otherMoneyIn > 0.004 ? ` · other <span class="num">${formatMoney(otherMoneyIn)}</span>` : '';
-  return `<section class="card stat rise">
+  return `<section class="card stat">
         <div class="stat-label">Money in</div>
         <div class="stat-value num">${formatMoney(totals.moneyIn)}</div>
         <div class="stat-note">${familyPart}${otherPart}</div>
@@ -148,7 +154,7 @@ function moneyInTile(totals) {
 function spendableTile(database) {
   const money = spendableMoney(database);
   const note = money.creditCards.length ? `After <span class="num">${formatMoney(money.owed)}</span> owed on the card` : 'Cash across your accounts';
-  return `<a class="card stat stat-link rise" href="/spendable">
+  return `<a class="card stat stat-link" href="/spendable">
         <div class="stat-label">Spendable</div>
         <div class="stat-value num ${money.spendable > 0 ? 'positive' : ''}">${formatBalance(money.spendable)}</div>
         <div class="stat-note">${note}</div>
@@ -158,7 +164,7 @@ function spendableTile(database) {
 function investedTile(totals) {
   const tuitionLeftOut = totals.tuitionIn || totals.tuitionOut;
   const note = tuitionLeftOut ? `Tuition <span class="num">${formatMoney(totals.tuitionOut || totals.tuitionIn)}</span> left out` : 'Not counted as spending';
-  return `<section class="card stat rise">
+  return `<section class="card stat">
         <div class="stat-label">Invested</div>
         <div class="stat-value num">${formatMoney(totals.invested)}</div>
         <div class="stat-note">${note}</div>
@@ -183,7 +189,7 @@ function recentCard(database, transactions) {
   const rows = recent.length
     ? recent.map((transaction) => transactionRow(database, transaction, { showDate: true })).join('')
     : '<div class="empty"><b>Quiet period</b>No transactions here.</div>';
-  return `<section class="card span-7 rise">
+  return `<section class="card span-7">
       <div class="card-head"><div><h2 class="card-title">Recent</h2><p class="card-sub">Spending and money in · transfers are on the Activity tab</p></div><a class="card-link" href="/activity">See all →</a></div>
       <div class="list">${rows}</div>
     </section>`;
@@ -193,15 +199,18 @@ function recentCard(database, transactions) {
  * Unusual activity (one row for all of it) and flagged items (from any month), money in by source,
  * and the tuition note when there's a tuition wire.
  */
-function needsALookCard(database, transactions, totals, unusual) {
+function needsALookCard(database, transactions, totals, unusual, today) {
   const flagged = database.transactions.filter((transaction) => transaction.flag);
 
   const waiting = [];
   if (flagged.length) waiting.push(`${countOf(flagged.length, 'item')} Claude couldn't settle alone`);
   if (unusual.length) waiting.push(`${countOf(unusual.length, 'unusual thing')} to check`);
+  const subscriptionAlerts = subscriptionAlertCountFor(database, today);
+  const hasReviewItems = waiting.length > 0; // the Review link is only for items that are in Review
+  if (subscriptionAlerts) waiting.push(countOf(subscriptionAlerts, 'subscription alert'));
   const subtitle = waiting.length ? waiting.join(' · ') : 'Nothing waiting on you';
 
-  const reviewLink = waiting.length ? '<a class="card-link" href="/review">Review →</a>' : '';
+  const reviewLink = hasReviewItems ? '<a class="card-link" href="/review">Review →</a>' : '';
   const unusualRow = unusual.length ? unusualActivityRow(unusual) : '';
   const flaggedRows = flagged.slice(0, FLAGGED_PREVIEW_COUNT).map((transaction) => transactionRow(database, transaction, { showDate: true, showFlagReason: true })).join('');
 
@@ -215,9 +224,9 @@ function needsALookCard(database, transactions, totals, unusual) {
   // The note is plain text from the data; escapeHtmlMarkingAmounts escapes it and puts its amounts in .num.
   const tuitionHtml = tuitionWire ? `<div class="note-box" style="margin-top:14px"><b>Tuition pass-through.</b> ${escapeHtmlMarkingAmounts(tuitionWire.note)}</div>` : '';
 
-  return `<section class="card span-5 rise">
+  return `<section class="card span-5">
       <div class="card-head"><div><h2 class="card-title">Needs a look</h2><p class="card-sub">${subtitle}</p></div>${reviewLink}</div>
-      <div class="list">${unusualRow}${flaggedRows}</div>
+      <div class="list">${unusualRow}${subscriptionAlertRowHtml(database, today)}${flaggedRows}</div>
       ${moneyInHtml}
       ${tuitionHtml}
     </section>`;

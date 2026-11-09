@@ -25,13 +25,13 @@ export function reviewPage({ database }) {
 
   const html = `
   <div class="grid">
-    ${nothingWaiting ? '<section class="card span-12 rise"><div class="empty"><b>All clear</b>Nothing needs you right now. Claude flags anything it can\'t sort out on its own.</div></section>' : ''}
+    ${nothingWaiting ? '<section class="card span-12"><div class="empty"><b>All clear</b>Nothing needs you right now. Claude flags anything it can\'t sort out on its own.</div></section>' : ''}
     ${waitingForSyncCard(database)}
     ${missingScreenshotsCard(database, gaps)}
     ${unusualActivityCard(database, unusual)}
     ${FLAG_TYPES.map((flagType) => flaggedCard(database, flagType, flagged)).join('')}
     ${pendingReceiptsCard(pendingReceipts)}
-    <section class="card span-7 rise">
+    <section class="card span-12">
       <div class="card-head"><div><h2 class="card-title">How to correct things</h2><p class="card-sub">Open any transaction and tap Edit to change its category or add a note. Notes dropped in your FinTrack folder still work too: a .txt file, one instruction per line, in plain English.</p></div></div>
       <div class="note-line" style="white-space:pre-wrap">Aug 31 · Alex (Zelle) · <span class="num">+$28.00</span> → paying me back for dinner
 The cash deposit on Aug 17 was money from home, count it as Family Support
@@ -66,7 +66,7 @@ function waitingForSyncCard(database) {
       : 'Some are saved on this device and will be sent when you next sync.';
   }
 
-  return `<section class="card span-12 rise">
+  return `<section class="card span-12">
       <div class="card-head"><div><h2 class="card-title">Waiting for tonight’s sync <span class="badge" style="margin-left:6px;vertical-align:2px">${pendingChanges.length}</span></h2><p class="card-sub">${escapeHtml(subtitle)}</p></div></div>
       ${pendingChanges.map((pending) => pendingChangeItem(database, pending)).join('')}
     </section>`;
@@ -101,7 +101,7 @@ function unusualActivityCard(database, { needsALook, markedFine }) {
   const items = needsALook.map((anomaly) => unusualItemHtml(database, anomaly, { showTransactions: true })).join('');
   const nothingNew = needsALook.length ? '' : '<p class="small-print" style="margin:0">Nothing new. Anything else that looks out of the ordinary will show up here.</p>';
 
-  return `<section class="card span-12 rise">
+  return `<section class="card span-12">
       <div class="card-head"><div><h2 class="card-title">Unusual activity${badge}</h2><p class="card-sub">Spending from the last ${UNUSUAL_WINDOW_DAYS} days that stands out. If it’s what you expected, mark it as fine.</p></div><a class="card-link" href="/insights">Insights →</a></div>
       ${items}${nothingNew}
       ${markedFineList(database, markedFine)}
@@ -122,7 +122,7 @@ function missingScreenshotsCard(database, gaps) {
   const amountMissing = coverage && coverage.notItemizedYet > 1 ? `<span class="small-print num">${formatMoney(coverage.notItemizedYet)}</span>` : '';
   const rows = gaps.map((gap) => `<div class="review-item"><div class="review-what">${escapeHtml(formatShortDate(gap.from))} – ${escapeHtml(formatShortDate(gap.to))}</div><div></div><div class="review-why">${escapeHtml(asSentence(gap.note || 'No screenshot covers this stretch'))} In your card app, scroll to these dates, screenshot them with a little overlap, and drop them in your FinTrack folder.</div></div>`);
 
-  return `<section class="card span-12 rise">
+  return `<section class="card span-12">
       <div class="card-head"><div><h2 class="card-title">Card screenshots missing <span class="badge" style="margin-left:6px;vertical-align:2px">${gaps.length}</span></h2><p class="card-sub">The card balance is exact, but these stretches of card history haven't been itemized.</p></div>${amountMissing}</div>
       ${rows.join('')}
     </section>`;
@@ -134,7 +134,7 @@ function flaggedCard(database, flagType, flagged) {
   if (!items.length) return '';
   const total = items.reduce((sum, transaction) => sum + Math.abs(transaction.amount), 0);
 
-  return `<section class="card span-12 rise">
+  return `<section class="card span-12">
       <div class="card-head"><div><h2 class="card-title">${escapeHtml(flagType.title)} <span class="badge" style="margin-left:6px;vertical-align:2px">${items.length}</span></h2><p class="card-sub">${escapeHtml(flagType.hint)}</p></div><span class="small-print num">${formatMoney(total)}</span></div>
       ${items.map((transaction) => flaggedItem(database, transaction)).join('')}
     </section>`;
@@ -167,7 +167,7 @@ function pendingReceiptsCard(pendingReceipts) {
     return `<div class="review-item"><div class="review-what">${escapeHtml(receipt.merchant || receipt.fileName)} <span class="small-print">· ${date}</span></div><div class="num">${receipt.amount != null ? formatMoney(receipt.amount) : ''}</div><div class="review-why">${escapeHtmlMarkingAmounts(receipt.summary)}${waiting}</div></div>`;
   });
 
-  return `<section class="card span-12 rise">
+  return `<section class="card span-12">
       <div class="card-head"><div><h2 class="card-title">Receipts waiting for a match</h2><p class="card-sub">Read and remembered. Claude retries the match every night as new transactions arrive.</p></div></div>
       ${rows.join('')}
     </section>`;
@@ -177,7 +177,7 @@ function syncLogCard(database) {
   const newestFirst = database.syncLog.slice().reverse().slice(0, LOG_ENTRIES_SHOWN);
   const entries = newestFirst.map((entry) => `<div><time>${escapeHtml(formatTimeAgo(entry.at))} · ${escapeHtml(entry.by)}</time>${escapeHtml(entry.summary)}</div>`).join('');
 
-  return `<section class="card span-5 rise">
+  return `<section class="card span-12">
       <details ${newestFirst.length ? 'open' : ''}><summary><h2 class="card-title" style="display:inline">Sync log</h2></summary>
         <div class="sync-log" style="margin-top:12px">${entries || '<span class="small-print">No runs yet</span>'}</div>
       </details>
@@ -187,7 +187,7 @@ function syncLogCard(database) {
 function standingRulesCard(database) {
   const rules = database.rules.map((rule) => `<div class="rule"><span class="rule-origin">${rule.isYours ? 'yours' : 'default'}</span><span class="rule-when">${escapeHtml(rule.when)}</span><span class="rule-then">→ ${escapeHtml(rule.then)}</span></div>`);
 
-  return `<section class="card span-12 rise">
+  return `<section class="card span-12">
       <details><summary><h2 class="card-title" style="display:inline">Standing rules (${database.rules.length})</h2></summary>
         <div class="rule-list" style="margin-top:14px">${rules.join('')}</div>
       </details>

@@ -25,7 +25,7 @@ export function spendablePage({ database }) {
 
     ${forecastCard(forecast)}
 
-    <section class="card span-7 rise">
+    <section class="card span-7">
       <div class="card-head"><div><h2 class="card-title">How it adds up</h2><p class="card-sub">Available balances, so pending debits are already taken out</p></div></div>
       ${equation(database, money)}
       ${splitBar(money)}
@@ -52,7 +52,7 @@ function forecastCard(forecast) {
   const lowestIsToday = forecast.lowest.date === forecast.today;
   const lowestDay = lowestIsToday ? 'today' : formatShortDate(forecast.lowest.date);
 
-  return `<section class="card span-12 rise forecast-card">
+  return `<section class="card span-12 forecast-card">
       <div class="card-head"><div><h2 class="card-title">Next ${forecast.days} days</h2><p class="card-sub">Where spendable is heading if you spend like you usually do</p></div></div>
       ${forecastWarning(forecast.warning)}
       <div id="forecast-chart"></div>
@@ -127,7 +127,7 @@ function spendableHero(database, money) {
     freshnessWarning = `<p class="hero-note warn-line">${bankPart}${cardPart}</p>`;
   }
 
-  return `<section class="card hero span-12 rise" aria-label="Spendable">
+  return `<section class="card hero span-12" aria-label="Spendable">
       <div>
         <div class="hero-label">Spendable now</div>
         <div class="hero-value num">${escapeHtml(amount.whole)}<span class="cents">${escapeHtml(amount.cents)}</span></div>
@@ -199,7 +199,7 @@ function howLongItLasts(money, burnRate) {
     body = '<div class="empty"><b>No spending in the last 30 days</b>Nothing left your accounts for purchases or card bills.</div>';
   }
 
-  return `<section class="card span-5 rise">
+  return `<section class="card span-5">
       <div class="card-head"><div><h2 class="card-title">How long it lasts</h2><p class="card-sub">At your pace over the last 30 days</p></div></div>
       ${body}
       <p class="card-sub" style="margin-top:14px">Transfers between your own accounts, tuition and investing aren't counted. Card charges are counted when you pay the card.</p>
@@ -222,7 +222,7 @@ function cardSummary(database, card) {
     ? `<p class="card-sub" style="margin-top:12px">The balance is exact (it's read from your screenshot), but some charges aren't itemized yet: no screenshot covers ${gaps.map((gap) => `${escapeHtml(formatShortDate(gap.from))} – ${escapeHtml(formatShortDate(gap.to))}`).join(', ')}.</p>`
     : '';
 
-  return `<section class="card span-12 rise">
+  return `<section class="card span-12">
         <div class="card-head"><div><h2 class="card-title">${escapeHtml(card.name)}</h2><p class="card-sub">Pay <span class="num">${formatMoney(owed)}</span> to clear it${availability}</p></div><a class="card-link" href="/accounts">Card details →</a></div>
         ${meter}
         ${gapNote}

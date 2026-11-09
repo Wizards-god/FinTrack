@@ -23,22 +23,22 @@ export function flowPage({ database, period, setPeriod }) {
 
   const html = `
   <div class="grid">
-    <section class="card span-12 rise">
+    <section class="card span-12">
       <div class="card-head"><div><h2 class="card-title">Where money came from, and where it went</h2>
       <p class="card-sub">${escapeHtml(periodName)} · money in on the left, spending by group, investing${kept ? ' and what you kept' : ''} on the right. Transfers, card payments and tuition pass-through are left out.</p></div></div>
       ${hasFlow ? '<div id="sankey"></div>' : '<div class="empty"><b>Nothing moved</b>No money in or spending in this period.</div>'}
       ${kept ? `<p class="card-sub" style="margin-top:10px">You kept <b class="num" style="color:var(--text)">${formatMoney(kept.value)}</b> of what came in.</p>` : ''}
       ${drawnFromBalances ? `<p class="card-sub" style="margin-top:10px">Spending and investing ran <b class="num" style="color:var(--text)">${formatMoney(drawnFromBalances.value)}</b> ahead of money in, covered from your balances.</p>` : ''}
     </section>
-    <section class="card span-7 rise">
+    <section class="card span-7">
       <div class="card-head"><div><h2 class="card-title">Monthly spending</h2><p class="card-sub">By group · double-click a month to open it</p></div></div>
       <div id="months"></div><div class="legend" id="months-legend"></div>
     </section>
-    <section class="card span-5 rise">
+    <section class="card span-5">
       <div class="card-head"><div><h2 class="card-title">Between your accounts</h2><p class="card-sub">${escapeHtml(periodName)} · each transfer counted once</p></div></div>
       ${movesList(database, transactions)}
     </section>
-    <section class="card span-12 rise">
+    <section class="card span-12">
       <div class="card-head"><div><h2 class="card-title">Money in vs spending</h2><p class="card-sub">Per month</p></div></div>
       <div id="money-in-vs-spending"></div>
       <div class="legend"><span><i style="background:var(--palette-3)"></i>Money in</span><span><i style="background:var(--palette-2)"></i>Spending</span></div>

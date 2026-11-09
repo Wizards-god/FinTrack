@@ -59,6 +59,9 @@ const PAIR_AMOUNT_TOLERANCE = 0.02;
 const PRICE_CHANGE_MIN_PERCENT = 5;
 const PRICE_CHANGE_MIN_DOLLARS = 0.5;
 
+// The price before a change counts as known when at least this many charges in a row cost about the same.
+const PRICE_RUN_FEWEST_CHARGES = 2;
+
 // A recurring charge is "new" when its first charge was within the last 45 days.
 const NEW_WITHIN_DAYS = 45;
 
@@ -66,6 +69,25 @@ const NEW_WITHIN_DAYS = 45;
 // plus 3 days of grace for slow posting. For a monthly bill that's 18 days late. Until then it's only
 // "overdue": late, but still expected any day.
 const LAPSED_GRACE_DAYS = 3;
+
+/*
+ * A trial: a first charge of at most $2.00 (a 99 cent trial, a $1 test charge) followed 3 to 35 days
+ * later by a charge of at least $4 that is also at least 4 times the first. That jump is more than
+ * double, so left in, it would hide the subscription (see LARGEST_PRICE_CHANGE): the first charge is
+ * left out before looking for a rhythm.
+ */
+const TRIAL_MOST = 2.0;
+const TRIAL_SECOND_CHARGE_FEWEST_DAYS = 3;
+const TRIAL_SECOND_CHARGE_MOST_DAYS = 35;
+const TRIAL_SECOND_CHARGE_LEAST_DOLLARS = 4;
+const TRIAL_SECOND_CHARGE_LEAST_TIMES_FIRST = 4;
+// A coffee shop can also show a $1.50 then a $5 purchase. A real subscription does not charge again
+// within days, so if a third charge exists it must come at least this many days after the second.
+const TRIAL_THIRD_CHARGE_FEWEST_DAYS = 26;
+
+// Places where a small charge followed by a bigger one is just shopping, not a trial ("Cafe Luna: $1.50
+// then $6.00"). Trials only happen with services, so a second charge in one of these groups is never one.
+const GROUPS_THAT_NEVER_HAVE_TRIALS = ['Food', 'Shopping', 'Getting Around', 'Education'];
 
 /**
  * Every recurring charge, biggest monthly cost first. Each one:
@@ -115,7 +137,9 @@ export function upcomingCharges(recurringList, { today = todayIsoDate(), days = 
 
 /** The recurring charge one merchant's purchases (oldest first) add up to, or null when they don't form one. */
 function recurringChargeFrom(database, allCharges, today, historyStart) {
-  const withoutDoubles = withoutDoubleCharges(allCharges);
+  // A trial's small first charge would break the rhythm, so it is left out first (see introChargeIn).
+  const withoutIntro = introChargeIn(allCharges, database) ? allCharges.slice(1) : allCharges;
+  const withoutDoubles = withoutDoubleCharges(withoutIntro);
   if (withoutDoubles.length < 2) return null;
 
   // Only the latest unbroken run counts. What came before a skipped month or a restart is history.
@@ -166,6 +190,44 @@ function recurringChargeFrom(database, allCharges, today, historyStart) {
     isLapsed: daysOverdue > lapsesAfterDays,
     transactionIds: charges.map((charge) => charge.transaction.id).reverse(),
   };
+}
+
+/**
+ * The leading trial charge of a merchant's purchases (oldest first, as purchasesUpTo gives them), or null
+ * when they don't start with one. "FitTrack Plus": $0.99 on Sep 28, then $11.99 on Oct 12 → the $0.99 charge.
+ * This is the one place that decides what a trial is, so the recurring list and the Subscription watch
+ * alerts always agree. The database gives the second charge's category group (see
+ * GROUPS_THAT_NEVER_HAVE_TRIALS).
+ */
+export function introChargeIn(charges, database) {
+  const [first, second, third] = charges;
+  if (!first || !second) return null;
+
+  const daysBetweenFirstAndSecond = daysBetween(first.transaction.date, second.transaction.date);
+  const looksLikeATrial = first.amount <= TRIAL_MOST
+    && daysBetweenFirstAndSecond >= TRIAL_SECOND_CHARGE_FEWEST_DAYS
+    && daysBetweenFirstAndSecond <= TRIAL_SECOND_CHARGE_MOST_DAYS
+    && second.amount >= TRIAL_SECOND_CHARGE_LEAST_DOLLARS
+    && second.amount >= first.amount * TRIAL_SECOND_CHARGE_LEAST_TIMES_FIRST;
+  if (!looksLikeATrial) return null;
+
+  // A third purchase days after the second means a shop you visit, not a subscription that renews.
+  const thirdIsTooSoon = third && daysBetween(second.transaction.date, third.transaction.date) < TRIAL_THIRD_CHARGE_FEWEST_DAYS;
+  if (thirdIsTooSoon) return null;
+
+  const group = database.categories.get(second.transaction.category)?.group || 'Other';
+  if (GROUPS_THAT_NEVER_HAVE_TRIALS.includes(group)) return null;
+
+  return first;
+}
+
+/**
+ * True when a recurring item is overdue enough to count as stopped, judged on `knownDay` (the last day
+ * the data is complete) instead of today. Same rule as item.isLapsed: more than half a cycle late plus
+ * the grace days. Savings use this so missing recent data is never mistaken for a cancellation.
+ */
+export function isLapsedAsOf(item, knownDay) {
+  return daysBetween(item.nextDate, knownDay) > item.cadenceDays / 2 + LAPSED_GRACE_DAYS;
 }
 
 /**
@@ -292,11 +354,19 @@ function priceChangeIn(charges, typicalAmount) {
   const oldCharges = amounts.slice(0, latestPriceStart);
   if (!oldCharges.length) return null;
 
-  // Only a bill that used to cost the same every time has a "price" that can change. One whose amount
-  // moves every time (electricity, a phone bill with extras) just came to a different total this time.
-  const oldPrice = median(oldCharges);
-  const hadAFixedPrice = oldCharges.every((amount) => !isNoticeablyDifferent(amount, oldPrice));
-  if (!hadAFixedPrice) return null;
+  // The old price is what the run of charges just before the latest price cost, when at least 2 of
+  // them match: a second price rise ($12.99, $14.99, $16.99) compares with $14.99, not with $12.99.
+  // Otherwise the bill must have cost the same every time to have a "price" that can change. One whose
+  // amount moves every time (electricity, a phone bill with extras) just came to a different total.
+  const runBefore = runEndingAt(amounts, latestPriceStart - 1);
+  let oldPrice;
+  if (runBefore.length >= PRICE_RUN_FEWEST_CHARGES) {
+    oldPrice = median(runBefore);
+  } else {
+    oldPrice = median(oldCharges);
+    const hadAFixedPrice = oldCharges.every((amount) => !isNoticeablyDifferent(amount, oldPrice));
+    if (!hadAFixedPrice) return null;
+  }
 
   return {
     from: roundToCents(oldPrice),
@@ -304,6 +374,13 @@ function priceChangeIn(charges, typicalAmount) {
     percent: Math.round(((latestAmount - oldPrice) / oldPrice) * 100), // negative when it got cheaper
     date: charges[latestPriceStart].transaction.date,
   };
+}
+
+/** The amounts ending at `lastIndex` that all cost about the same as it, oldest first. [12.99, 14.99, 14.99] at 2 → [14.99, 14.99]. */
+function runEndingAt(amounts, lastIndex) {
+  let start = lastIndex;
+  while (start > 0 && !isNoticeablyDifferent(amounts[start - 1], amounts[lastIndex])) start--;
+  return amounts.slice(start, lastIndex + 1);
 }
 
 /** More than 5% and more than 50¢ apart: big enough to call a price change rather than rounding or tax. */

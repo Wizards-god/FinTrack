@@ -28,8 +28,8 @@
    "inst": "Demo Card Co",
    "type": "credit",
    "limit": 3000,
-   "bal": -766.94,
-   "avail": 2233.06,
+   "bal": -799.9,
+   "avail": 2200.1,
    "as_of": "2026-10-16T08:00"
   }
  ],
@@ -44,8 +44,8 @@
   "snapshots": [
    {
     "at": "2026-10-16T08:00",
-    "avail": 2233.06,
-    "owed": 766.94,
+    "avail": 2200.1,
+    "owed": 799.9,
     "file": "demo"
    }
   ]

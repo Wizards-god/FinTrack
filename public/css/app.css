@@ -7,7 +7,7 @@
  * In order: tokens · base · app frame · controls · cards and layout · the pieces pages are built
  * from (bars, transactions, charts, heatmaps, accounts, review, detail sheet, export sheet, dropdown menu, welcome,
  * toasts and banners) · the pages' own pieces (overview stats, spendable, activity search, insights,
- * merchant and compare pages) · privacy mode · motion.
+ * merchant and compare pages) · privacy mode · motion · newer features, each in its own section.
  */
 
 /* ---------- tokens ---------- */
@@ -309,7 +309,9 @@ select.chip.active { color: var(--text); border-color: var(--accent); }
 .bar-name span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--palette-0); }
 .bar-track { height: 10px; border-radius: 0 4px 4px 0; position: relative; }
-.bar-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 0 4px 4px 0; min-width: 2px; background: var(--palette-1); transform-origin: left; animation: grow 600ms var(--ease) both; }
+.bar-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 0 4px 4px 0; min-width: 2px; background: var(--palette-1); transform-origin: left; }
+/* Bars draw themselves in when you arrive on a page, not on every redraw of the same page. */
+.just-arrived .bar-fill, .just-arrived .compare-bar, .just-arrived .budget-fill { animation: grow 420ms var(--ease) both; }
 @keyframes grow { from { transform: scaleX(0); } }
 .bar-value { font-size: 13px; text-align: right; white-space: nowrap; }
 .bar-value small { color: var(--faint); font-size: 12px; margin-left: 6px; }
@@ -844,7 +846,7 @@ a.stat-link { text-decoration: none; color: inherit; transition: border-color 25
 .compare-row { display: grid; grid-template-columns: minmax(110px, 168px) 1fr auto; align-items: center; gap: 14px; padding: 9px 0; border-bottom: 1px solid var(--border); }
 .compare-row:last-child { border-bottom: 0; }
 .compare-bars { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.compare-bar { display: block; height: 6px; border-radius: 0 3px 3px 0; min-width: 2px; transform-origin: left; animation: grow 600ms var(--ease) both; }
+.compare-bar { display: block; height: 6px; border-radius: 0 3px 3px 0; min-width: 2px; transform-origin: left; }
 .compare-bar.is-empty { min-width: 0; }
 .compare-figures { display: flex; flex-direction: column; align-items: flex-end; font-size: 13px; white-space: nowrap; }
 .compare-change { font-size: 12px; color: var(--faint); }
@@ -883,14 +885,17 @@ a.stat-link { text-decoration: none; color: inherit; transition: border-color 25
 
 /* ---------- motion ---------- */
 
-/* Cards rise in one after another as a page opens. */
-.rise { animation: rise 500ms var(--ease) both; }
-.rise:nth-child(2) { animation-delay: 60ms; }
-.rise:nth-child(3) { animation-delay: 120ms; }
-.rise:nth-child(4) { animation-delay: 180ms; }
-.rise:nth-child(5) { animation-delay: 240ms; }
-.rise:nth-child(n+6) { animation-delay: 300ms; }
-@keyframes rise { from { opacity: 0; transform: translateY(12px); } }
+/* Moving between pages: the old page fades straight into the new one (drawWithCrossFade in app.js). Nothing
+   slides or arrives card by card, and the frame around the page stays still. The fade doesn't block
+   clicks, so you can tap your way through several tabs quickly. */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 180ms; animation-timing-function: ease-out; }
+::view-transition { pointer-events: none; }
+
+/* A browser without View Transitions fades the new page in instead. */
+@supports not (view-transition-name: none) {
+  .just-arrived { animation: page-fade-in 180ms ease-out both; }
+}
+@keyframes page-fade-in { from { opacity: 0; } }
 
 /* Respect "reduce motion": everything still happens, just instantly. */
 @media (prefers-reduced-motion: reduce) {
@@ -944,7 +949,7 @@ a.stat-link { text-decoration: none; color: inherit; transition: border-color 25
 a.budget-name:hover { text-decoration: underline; }
 .budget-amounts { color: var(--muted); white-space: nowrap; }
 .budget-track { position: relative; height: 10px; border-radius: 5px; background: var(--track); }
-.budget-fill { position: absolute; left: 0; top: 0; bottom: 0; min-width: 2px; border-radius: 5px; background: var(--budget-color); transform-origin: left; animation: grow 600ms var(--ease) both; }
+.budget-fill { position: absolute; left: 0; top: 0; bottom: 0; min-width: 2px; border-radius: 5px; background: var(--budget-color); transform-origin: left; }
 /* Where an even pace would have you by today. Taller than the bar so it stays visible over the fill. */
 .budget-pace { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--text); opacity: 0.6; }
 .budget-note { font-size: 12px; color: var(--muted); }
@@ -1002,3 +1007,269 @@ a.budget-name:hover { text-decoration: underline; }
 .year-compare-row > span:not(:first-child) { text-align: right; }
 .year-compare-head { font-size: 12px; font-weight: 500; color: var(--muted); padding-top: 0; }
 @media (max-width: 599px) { .year-compare-row { grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; font-size: 13px; } }
+
+/* ---------- no-spend streaks ---------- */
+/* ==========================================================================
+   No-spend streaks: the /streaks page, the strip on Overview and the card on Insights.
+   Colors only come from the variables at the top of app.css, so both themes work.
+   ========================================================================== */
+
+/* The colors of a day. Used by the calendar squares, the legend swatches and the strip's tiny squares,
+   so a color means the same thing everywhere. The :is() prefix outranks .calendar-day's plain gray. */
+:is(.calendar-day, .streak-dot, .streak-swatch).status-no-spend { background: var(--positive); }
+:is(.calendar-day, .streak-dot, .streak-swatch).status-bills-only { background: color-mix(in srgb, var(--positive) 40%, var(--track)); }
+/* Not known: a faint diagonal hatch over the empty-square gray. */
+:is(.calendar-day, .streak-dot, .streak-swatch).status-unknown { background-color: var(--track); background-image: repeating-linear-gradient(135deg, var(--faint) 0 1.5px, transparent 1.5px 5px); }
+/* Spent: four steps of the accent color, as in the other heatmaps. */
+:is(.calendar-day, .streak-dot, .streak-swatch).status-spent.level-1 { background: color-mix(in srgb, var(--accent) 20%, var(--track)); }
+:is(.calendar-day, .streak-dot, .streak-swatch).status-spent.level-2 { background: color-mix(in srgb, var(--accent) 35%, var(--track)); }
+:is(.calendar-day, .streak-dot, .streak-swatch).status-spent.level-3 { background: color-mix(in srgb, var(--accent) 50%, var(--track)); }
+:is(.calendar-day, .streak-dot, .streak-swatch).status-spent.level-4 { background: var(--accent); }
+
+/* The chips above the page: a little room below them before the cards start. */
+.streak-chips { margin-bottom: 16px; }
+
+/* The flame beside "Current no-spend streak". */
+.streak-hero-label { display: flex; align-items: center; gap: 6px; }
+.streak-hero-label svg { width: 16px; height: 16px; flex: none; color: var(--positive); }
+
+/* The "Last spent" tile sits under the other two and spans the whole stats grid. */
+.streak-stat-wide { grid-column: 1 / -1; }
+
+/* The calendar card's key: a swatch and a few words for each kind of day. It wraps on narrow phones. */
+.streak-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: 12px; color: var(--muted); }
+.streak-legend-item { display: inline-flex; align-items: center; gap: 6px; }
+.streak-swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; flex: none; }
+
+/* The day counts under the calendar and the notes at the bottom of the page. */
+.streak-day-counts { margin: 10px 0 0; }
+.streak-notes { margin: 0; }
+
+/* The by-category list: a link row with a colored dot, the name over its details, and the streak on the right. */
+.streak-category-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--border); color: inherit; text-decoration: none; }
+.streak-category-row:first-child { border-top: 0; }
+.streak-category-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.streak-category-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.streak-category-name { font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
+.streak-category-meta { font-size: 12px; color: var(--muted); }
+.streak-category-current { flex: none; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.streak-category-row[aria-current="page"] .streak-category-name { color: var(--accent); }
+@media (hover: hover) and (pointer: fine) { .streak-category-row:hover .streak-category-name { text-decoration: underline; } }
+
+/* The slim card on Overview: flame and streak on top, the last 14 days as tiny squares, the best below. */
+.card.streak-strip { display: flex; flex-direction: column; gap: 12px; padding: 16px 18px; color: inherit; text-decoration: none; transition: border-color 250ms var(--ease); }
+@media (hover: hover) and (pointer: fine) { .streak-strip:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); } }
+.streak-strip-head { display: flex; align-items: center; gap: 12px; }
+.streak-strip-icon { width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; color: var(--positive); }
+.streak-strip-icon svg { width: 24px; height: 24px; }
+.streak-strip-title { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.3; }
+.streak-strip-days { display: flex; gap: 3px; }
+.streak-dot { flex: 1 1 0; min-width: 0; max-width: 18px; aspect-ratio: 1; border-radius: 3px; display: block; }
+
+/* ---------- subscription watch ---------- */
+/* Subscription watch (views/subscriptions.js). Rows reuse .review-item and .recurring-row from app.css;
+   only what they don't cover is here. */
+
+/* "a month" after the big figure in the top card: smaller and quieter, like the cents in .hero-value. */
+.subscription-unit { font-size: 0.4em; font-weight: 500; color: var(--muted); letter-spacing: 0; }
+
+/* "Cancelling saved you about $120.00 a year": the good news in the top card. */
+.subscription-saved { color: var(--positive); }
+.subscription-saved b { font-weight: 600; }
+
+/* A short explanation under a card's heading or list. */
+.subscription-note { margin: 10px 0 0; }
+
+/* The list of everything that renews: long merchant names shrink instead of pushing the page sideways. */
+.subscription-list { min-width: 0; }
+.subscription-list .recurring-meta { overflow-wrap: anywhere; }
+
+/* Buttons wrap on a narrow phone instead of running off the card. */
+.review-actions .btn { max-width: 100%; white-space: normal; text-align: left; }
+
+/* ---------- what could that have been ---------- */
+/* ---------- "What could that have been?" (ui/comparisons.js) ---------- */
+
+/* One sentence: the subject, its amount, and the comparison. Wraps freely on narrow phones. */
+.comparison-sentence { margin: 0 0 10px; font-size: 14px; line-height: 1.55; color: var(--text); overflow-wrap: anywhere; }
+.comparison-sentence a { color: var(--text); font-weight: 500; text-decoration: underline; text-decoration-color: var(--border); text-underline-offset: 3px; }
+@media (hover: hover) and (pointer: fine) { .comparison-sentence a:hover { text-decoration-color: var(--accent); } }
+
+/* The Insights card: the small print and the two buttons sit under the sentences. */
+.comparison-card .small-print { margin: 4px 0 12px; }
+.comparison-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* The slim strip on the merchant page and the Year in review: one line, tighter than a normal card. */
+.comparison-strip { padding-top: 12px; padding-bottom: 12px; }
+.comparison-strip .comparison-sentence { margin: 0; }
+
+/* The edit sheet: a row per comparison, with the name taking the free space, then the price, then remove. */
+.comparison-edit-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.comparison-edit-row .comparison-name-input { flex: 1 1 0; min-width: 0; }
+.comparison-edit-row .budget-edit-box { flex: 0 1 120px; min-width: 0; }
+.comparison-edit-row .comparison-price-input { width: 100%; min-width: 0; }
+.comparison-edit-row input[aria-invalid="true"] { border-color: var(--palette-8); }
+.comparison-edit-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+
+/* ---------- ask your money ---------- */
+/* Ask your money (views/ask.js): the question box, the answer, and the examples. Reuses .card, .insight-lead,
+   .pill, .chips, .chip, .split-row, .list, .card-link and .small-print from app.css; only what they don't
+   cover is here. Colors come from the variables at the top of app.css, so light and dark both work. */
+
+/* The question box: a text field that grows to fill the card, and the round "ask" button beside it. */
+.ask-form { display: flex; align-items: center; gap: 8px; margin: 0; }
+.ask-field {
+  display: flex; align-items: center; flex: 1 1 auto; min-width: 0; height: 40px; padding: 0 12px;
+  border: 1px solid var(--border); border-radius: var(--radius-small); background: var(--surface);
+  transition: border-color 200ms var(--ease), box-shadow 200ms var(--ease);
+}
+.ask-field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-tint); }
+.ask-field input { border: 0; outline: 0; background: transparent; width: 100%; min-width: 0; font-size: 14px; }
+.ask-field input::placeholder { color: var(--faint); }
+/* The button stays 40px tall like the field, so the two line up. */
+.ask-form .btn.icon { height: 40px; width: 40px; flex: none; }
+
+/* The answer card. Its sentence is .insight-lead; long merchant names wrap instead of widening the page. */
+.ask-answer { min-width: 0; }
+.ask-headline { overflow-wrap: anywhere; }
+
+/* "I understood" followed by one small pill for each thing that was understood. A wrong reading shows up here. */
+.ask-understood { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; }
+.ask-understood-label { font-size: 12px; color: var(--faint); margin-right: 2px; }
+/* A pill never grows wider than the card; a long merchant name wraps inside it. */
+.ask-understood .ask-understood-item { white-space: normal; max-width: 100%; overflow-wrap: anywhere; }
+
+/* The rows under the headline: a label on the left, the figure on the right. */
+.ask-rows { margin-top: 14px; }
+.ask-row { gap: 4px 16px; align-items: baseline; }
+.ask-row-label { min-width: 0; overflow-wrap: anywhere; }
+.ask-row-value { text-align: right; font-weight: 500; overflow-wrap: anywhere; }
+a.ask-row-link { color: inherit; text-decoration: none; transition: background 200ms var(--ease); }
+@media (hover: hover) and (pointer: fine) { a.ask-row-link:hover { background: var(--surface-2); } }
+/* On a narrow phone a long value moves under its label instead of squeezing it. */
+@media (max-width: 420px) { .ask-row { flex-wrap: wrap; } .ask-row-value { text-align: left; } }
+
+.ask-note { margin-top: 12px; }
+
+/* The transactions behind the answer, and the link to all of them. */
+.ask-transactions { margin-top: 14px; }
+.ask-see-all { display: inline-block; margin-top: 12px; }
+
+/* Suggestions and examples are chips, but a whole question is long: let it wrap onto a second line,
+   so on a 320px phone it never pushes the page sideways. */
+.ask-suggestions .chip {
+  height: auto; min-height: 30px; padding: 6px 12px; max-width: 100%;
+  white-space: normal; text-align: left; line-height: 1.35; text-decoration: none; border-radius: 16px;
+}
+@media (hover: hover) and (pointer: fine) { .ask-suggestions a.chip:hover { color: var(--text); border-color: var(--accent); } }
+.ask-suggestions-label { margin: 14px 0 8px; }
+
+/* "What you can ask": a folded list under the examples. */
+.ask-help { margin-top: 16px; font-size: 12px; color: var(--muted); }
+.ask-help summary { display: inline-block; color: var(--faint); cursor: pointer; }
+.ask-help summary::after { content: " +"; }
+.ask-help[open] summary::after { content: " −"; }
+.ask-help-list { display: grid; gap: 2px 16px; grid-template-columns: minmax(0, 1fr); margin: 10px 0 0; }
+.ask-help-list dt { color: var(--text); margin-top: 8px; }
+.ask-help-list dd { margin: 0; overflow-wrap: anywhere; }
+@media (min-width: 700px) {
+  .ask-help-list { grid-template-columns: minmax(0, 14rem) minmax(0, 1fr); }
+  .ask-help-list dt { margin-top: 0; }
+}
+
+/* The reassurance at the foot of the page. */
+.ask-privacy { margin: 0; text-align: center; }
+
+/* "Ask this instead →" under Activity's search box, shown when what you typed reads like a question.
+   Activity hides it with the hidden attribute (see .activity-tools [hidden] in app.css). */
+.ask-hint { display: inline-block; margin-top: 8px; }
+
+/* ---------- the verse at the foot of each page ---------- */
+/* The verse at the foot of every page (ui/verse.js).
+   A closing thought, not a card: no box, centered, small, with a short rule above it. */
+
+/* The block: centered, narrow, with generous space above it. */
+.verse {
+  position: relative;
+  max-width: 560px;
+  margin: 40px auto 0;
+  padding: 28px 0 8px;
+  text-align: center;
+}
+
+/* A short thin rule in the middle, in place of a full-width border. */
+.verse::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 36px;
+  height: 1px;
+  background: var(--border);
+  transform: translateX(-50%);
+}
+
+/* The Sanskrit. Tiro Devanagari is loaded by fonts.js; the others are fallbacks already on the device.
+   The tall line-height leaves room for the marks above and below Devanagari letters. */
+.verse-sanskrit {
+  margin: 0 0 12px;
+  font-family: "Tiro Devanagari Sanskrit", "Noto Serif Devanagari", "Nirmala UI", "Kohinoor Devanagari", "Devanagari Sangam MN", serif;
+  font-size: 17px;
+  line-height: 1.9;
+  color: var(--text);
+  overflow-wrap: break-word; /* a long line wraps on a 320px phone instead of pushing the page sideways */
+}
+
+/* Each line of the verse on its own line. */
+.verse-line { display: block; }
+
+/* The English translation. */
+.verse-translation {
+  margin: 0 0 8px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+/* What it can mean for how you live or handle money. */
+.verse-lesson {
+  margin: 0 0 14px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--faint);
+}
+
+/* The source and the "another verse" button, side by side on one line. */
+.verse-foot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--faint);
+}
+
+.verse-source { overflow-wrap: anywhere; }
+
+/* The small shuffle button: plain until you hover it, with a hit area big enough for a thumb. */
+.verse-another {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--faint);
+  cursor: pointer;
+  transition: color 0.15s var(--ease), background-color 0.15s var(--ease);
+}
+.verse-another svg { width: 15px; height: 15px; }
+@media (hover: hover) and (pointer: fine) { .verse-another:hover { color: var(--accent); background: var(--accent-tint); } }
+.verse-another:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; color: var(--accent); }
+
+/* A verse is not something to print or export. */
+@media print { .verse { display: none; } }

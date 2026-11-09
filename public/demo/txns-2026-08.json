@@ -1,10 +1,11 @@
-{"schema":1,"month":"2026-08","updated":"2026-10-16T02:55:00-05:00","n":40,"txns":[
+{"schema":1,"month":"2026-08","updated":"2026-10-16T02:55:00-05:00","n":41,"txns":[
 {"id":"demo-0037","acct":"demo-card","date":"2026-08-30","amt":-8.35,"merchant":"Pharmacy Plus","kind":"spend","cat":"Health & Fitness","src":"manual","by":"claude","time":"17:58"},
 {"id":"demo-0122","acct":"demo-checking","date":"2026-08-30","amt":-6.0,"merchant":"Laundry Card","kind":"spend","cat":"Housing","src":"manual","by":"claude"},
 {"id":"demo-0036","acct":"demo-card","date":"2026-08-28","amt":-2.0,"merchant":"MTD Day Pass","kind":"spend","cat":"Transport","src":"manual","by":"claude","time":"20:10"},
 {"id":"demo-0035","acct":"demo-card","date":"2026-08-28","amt":-16.12,"merchant":"Campus Bookstore","kind":"spend","cat":"Education","src":"manual","by":"claude","time":"10:47"},
 {"id":"demo-0034","acct":"demo-card","date":"2026-08-27","amt":-2.0,"merchant":"MTD Day Pass","kind":"spend","cat":"Transport","src":"manual","by":"claude","time":"16:29"},
 {"id":"demo-0033","acct":"demo-checking","date":"2026-08-26","amt":-19.52,"merchant":"Arcade Bar","kind":"spend","cat":"Entertainment","src":"manual","by":"claude"},
+{"id":"demo-0136","acct":"demo-card","date":"2026-08-25","amt":-9.99,"merchant":"Meal Box","kind":"spend","cat":"Bills & Subscriptions","src":"manual","by":"claude","time":"09:00"},
 {"id":"demo-0032","acct":"demo-checking","date":"2026-08-23","amt":-21.18,"merchant":"Pharmacy Plus","kind":"spend","cat":"Health & Fitness","src":"manual","by":"claude"},
 {"id":"demo-0108","acct":"demo-savings","date":"2026-08-22","amt":-19250,"merchant":"State University","kind":"tuition","cat":"Tuition","src":"manual","by":"claude","note":"Fall tuition","pair":"demo-0107"},
 {"id":"demo-0094","acct":"demo-card","date":"2026-08-21","amt":180,"merchant":"Payment received","kind":"card_payment","cat":"Card Payment","src":"manual","by":"claude","cp":"demo-checking","time":"18:02","pair":"demo-0093"},
