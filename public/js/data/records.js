@@ -143,6 +143,7 @@ function toCardDetails(raw) {
     accountId: raw.acct,
     limit: raw.limit || null,
     openingOwed: raw.opening_owed || 0, // owed before the first itemized charge
+    itemizedSince: raw.itemized_since || '', // the first day screenshots cover; before it the card's purchases aren't known
     // Balance readings from your card-app screenshots, oldest first.
     snapshots: (raw.snapshots || []).map((snapshot) => ({ takenAt: snapshot.at, available: snapshot.avail, owed: snapshot.owed, fileId: snapshot.file })),
     // Date ranges no transactions screenshot covers yet.

@@ -1,4 +1,5 @@
-// Your settings: budgets, the unusual-activity items you marked as fine, and your saved searches.
+// Your settings: budgets, the unusual-activity items you marked as fine, your saved searches, what you
+// decided about each subscription, and your own "what could that have been?" comparisons.
 // This is the one place they are read and changed.
 //
 // Where they live: in Drive, in FinTrack/Database/app-settings.json, a file only the app writes
@@ -7,7 +8,9 @@
 //   { "schema": 1, "updated": "<when>",
 //     "budgets": { "total": 900, "categories": { "Dining Out": 150 } },
 //     "dismissed": ["surge:2026-10:Entertainment"],
-//     "savedSearches": [{ "name": "Rides", "query": "q=uber" }] }
+//     "savedSearches": [{ "name": "Rides", "query": "q=uber" }],
+//     "subscriptionMarks": { "streambox": { "status": "keep", "at": "2026-10-16", "merchant": "StreamBox", "yearlyCost": 179.88 } },
+//     "comparisons": [{ "name": "flights home", "price": 1100 }] }
 //
 // How a change travels: every change is a small record ({ type: 'set-budgets', … }). It is first
 // queued on this device and shown at once. When FinTrack is allowed to save (and online), the queue is
@@ -34,14 +37,19 @@ const SCHEMA_VERSION = 1;
 // unusual-activity window ever shows (see ui/dismissals.js).
 const MOST_DISMISSED_REMEMBERED = 2000;
 const MOST_SAVED_SEARCHES = 50;
+const MOST_COMPARISONS = 40;
+const SUBSCRIPTION_STATUSES = ['keep', 'cancelling'];
 
 /* -------------------------------------------------------------------------- */
 /* The shape of the settings                                                  */
 /* -------------------------------------------------------------------------- */
 
-/** Settings with nothing set: no budgets, nothing dismissed, no saved searches. */
+/**
+ * Settings with nothing set: no budgets, nothing dismissed, no saved searches, no decisions about
+ * subscriptions. `comparisons` null means you haven't changed the built-in list (finance/comparisons.js).
+ */
 function emptySettings() {
-  return { budgets: { total: null, categories: {} }, dismissed: [], savedSearches: [] };
+  return { budgets: { total: null, categories: {} }, dismissed: [], savedSearches: [], subscriptionMarks: {}, comparisons: null };
 }
 
 /** A budget amount as a positive number of dollars and cents, or null when it isn't one. */
@@ -67,6 +75,35 @@ function cleanSavedSearches(savedSearches) {
     .map((saved) => ({ name: saved.name, query: saved.query }));
 }
 
+/**
+ * What you decided about each subscription, by merchant key (finance/spending.js): "keep" or "cancelling",
+ * the day you decided, and the name, yearly cost and price of one charge then, so a cancelled one can still be named and counted
+ * once it has stopped charging. Anything malformed is dropped.
+ */
+function cleanSubscriptionMarks(marks) {
+  const cleaned = {};
+  for (const [key, mark] of Object.entries(marks && typeof marks === 'object' ? marks : {})) {
+    if (!SUBSCRIPTION_STATUSES.includes(mark?.status) || typeof mark.at !== 'string') continue;
+    cleaned[key] = {
+      status: mark.status,
+      at: mark.at,
+      merchant: typeof mark.merchant === 'string' ? mark.merchant : key,
+      yearlyCost: Number.isFinite(mark.yearlyCost) ? mark.yearlyCost : 0,
+      price: Number.isFinite(mark.price) ? mark.price : 0, // one charge when decided; 0 = unknown (an older mark)
+    };
+  }
+  return cleaned;
+}
+
+/** Your list of comparisons, or null for the built-in one. Each needs a name and a price above zero. */
+function cleanComparisons(comparisons) {
+  if (!Array.isArray(comparisons)) return null;
+  return comparisons
+    .filter((item) => item && typeof item.name === 'string' && item.name.trim() && Number(item.price) > 0)
+    .map((item) => ({ name: item.name.trim(), price: roundToCents(Number(item.price)) }))
+    .slice(0, MOST_COMPARISONS);
+}
+
 /** Whatever was found in a file (or null) as settings that are safe to use. */
 function cleanSettings(found) {
   if (!found || typeof found !== 'object') return emptySettings();
@@ -74,6 +111,8 @@ function cleanSettings(found) {
     budgets: cleanBudgets(found.budgets),
     dismissed: Array.isArray(found.dismissed) ? found.dismissed.filter((entry) => typeof entry === 'string') : [],
     savedSearches: cleanSavedSearches(found.savedSearches),
+    subscriptionMarks: cleanSubscriptionMarks(found.subscriptionMarks),
+    comparisons: cleanComparisons(found.comparisons),
   };
 }
 
@@ -101,6 +140,8 @@ function withoutItem(dismissed, id) {
  *   { type: 'restore', id }                   shows a dismissed item again
  *   { type: 'save-search', name, query }      saves a search, replacing one with the same query or name
  *   { type: 'delete-search', name | index }   deletes a saved search (by name when given, else position)
+ *   { type: 'mark-subscription', key, mark }  remembers your decision about a subscription; mark null forgets it
+ *   { type: 'set-comparisons', comparisons }  replaces your list of comparisons; null goes back to the built-in one
  */
 export function applySettingsChange(settings, change) {
   switch (change?.type) {
@@ -129,6 +170,16 @@ export function applySettingsChange(settings, change) {
       return { ...settings, savedSearches: remaining };
     }
 
+    case 'mark-subscription': {
+      if (typeof change.key !== 'string' || !change.key) return settings;
+      const { [change.key]: previousMark, ...otherMarks } = settings.subscriptionMarks;
+      const marks = change.mark ? { ...otherMarks, [change.key]: change.mark } : otherMarks;
+      return { ...settings, subscriptionMarks: cleanSubscriptionMarks(marks) };
+    }
+
+    case 'set-comparisons':
+      return { ...settings, comparisons: cleanComparisons(change.comparisons) };
+
     default:
       return settings; // a change from a newer FinTrack that this one doesn't know about
   }
@@ -141,7 +192,7 @@ function applyChanges(settings, changes) {
 
 /**
  * Combines two copies of the settings file (when a failed upload left two in Drive). The newer one
- * wins for budgets; dismissed items and saved searches from both are kept.
+ * wins for budgets and comparisons; dismissed items, saved searches and subscription decisions from both are kept.
  */
 function mergeSettings(older, newer) {
   const keptFromOlder = older.savedSearches.filter((saved) => !newer.savedSearches.some((other) => other.name === saved.name || other.query === saved.query));
@@ -149,6 +200,8 @@ function mergeSettings(older, newer) {
     budgets: newer.budgets,
     dismissed: [...older.dismissed.filter((entry) => !newer.dismissed.includes(entry)), ...newer.dismissed],
     savedSearches: [...keptFromOlder, ...newer.savedSearches],
+    subscriptionMarks: { ...older.subscriptionMarks, ...newer.subscriptionMarks },
+    comparisons: newer.comparisons ?? older.comparisons,
   };
 }
 
@@ -226,7 +279,7 @@ export function useSettingsFor(raw) {
   effectiveSettings = settingsFor(raw);
 }
 
-/** The effective settings for the database on screen: { budgets, dismissed, savedSearches }. */
+/** The effective settings for the database on screen: { budgets, dismissed, savedSearches, subscriptionMarks, comparisons }. */
 export function currentSettings() {
   return effectiveSettings;
 }
@@ -342,7 +395,7 @@ async function readSettingsFilesFromDrive(databaseFolderId) {
     }
     settings = mergeSettings(settings, cleanSettings(found));
     extraFields = { ...found };
-    for (const knownField of ['schema', 'updated', 'budgets', 'dismissed', 'savedSearches']) delete extraFields[knownField];
+    for (const knownField of ['schema', 'updated', 'budgets', 'dismissed', 'savedSearches', 'subscriptionMarks', 'comparisons']) delete extraFields[knownField];
   }
   return { files, settings, extraFields };
 }

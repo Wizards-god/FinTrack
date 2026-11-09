@@ -156,6 +156,14 @@ def add_insight_examples():
     # Concert tickets, so Entertainment runs well above usual in October.
     add(CARD, date(2026, 10, 14), -85.00, "Ticket Hub", "spend", "Entertainment", time="20:40")
 
+    # A $0.99 trial that turned into a full-price charge two weeks later: Subscription watch points it out.
+    add(CARD, date(2026, 9, 28), -0.99, "FitTrack Plus", "spend", "Bills & Subscriptions", time="08:30")
+    add(CARD, date(2026, 10, 12), -11.99, "FitTrack Plus", "spend", "Bills & Subscriptions", time="08:30")
+
+    # A monthly subscription that stopped in August: Subscription watch shows it as probably cancelled.
+    add(CARD, date(2026, 7, 25), -9.99, "Meal Box", "spend", "Bills & Subscriptions", time="09:00")
+    add(CARD, date(2026, 8, 25), -9.99, "Meal Box", "spend", "Bills & Subscriptions", time="09:00")
+
 
 def all_categories():
     categories = [{"name": name, "kind": "spend", "group": group} for group, names in SPENDING_GROUPS for name in names]

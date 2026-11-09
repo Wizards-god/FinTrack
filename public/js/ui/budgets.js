@@ -35,7 +35,7 @@ export function budgetsCardHtml(database, settings, period) {
   const progress = budgetProgress(database, budgets, period.month);
   const rows = [progress.total, ...progress.categories].filter(Boolean);
 
-  return `<section class="card span-12 rise">
+  return `<section class="card span-12">
       <div class="card-head">
         <div><h2 class="card-title">Budgets</h2><p class="card-sub">${escapeHtml(subtitleFor(progress))}</p></div>
         <button type="button" class="btn small" data-action="edit-budgets">${ICONS.edit}Edit budgets</button>
@@ -52,7 +52,7 @@ function hasAnyBudget(budgets) {
 }
 
 function emptyBudgetsCardHtml() {
-  return `<section class="card span-12 rise">
+  return `<section class="card span-12">
       <div class="card-head">
         <div><h2 class="card-title">Budgets</h2><p class="card-sub">Set a limit for the month and see how you’re doing</p></div>
         <button type="button" class="btn small primary" data-action="edit-budgets">${ICONS.target}Set budgets</button>

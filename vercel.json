@@ -3,7 +3,7 @@
   "framework": null,
   "outputDirectory": "public",
   "rewrites": [
-    { "source": "/:page(overview|spendable|activity|insights|flow|accounts|review|merchant|compare|year)", "destination": "/index.html" }
+    { "source": "/:page(overview|spendable|activity|insights|flow|accounts|ask|review|merchant|compare|year|streaks|subscriptions)", "destination": "/index.html" }
   ],
   "headers": [
     {
