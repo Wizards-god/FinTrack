@@ -33,6 +33,7 @@ export const STORAGE_KEYS = {
   settingsMigrated: 'ft.settingsMigrated', // true once the older saved searches and dismissals were moved into the settings
   demoChanges: 'ft.demoChanges', // the demo's changes: they never leave this device
   demoSettings: 'ft.demoSettings', // the demo's settings changes: they never leave this device
+  versesSeen: 'ft.versesSeen', // which verses have shown lately, so each comes round before any repeats (ui/verse.js)
 
   // Only for this tab (sessionStorage)
   selectedPeriod: 'ft.period',

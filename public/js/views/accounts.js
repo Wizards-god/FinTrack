@@ -20,7 +20,7 @@ export function accountsPage({ database, period }) {
 
   const html = `
   <div class="grid">
-    <section class="card hero span-12 rise">
+    <section class="card hero span-12">
       <div><div class="hero-label">Cash across your accounts</div><div class="hero-value num">${formatMoney(money.cash)}</div></div>
       <div class="hero-meta">${money.creditCards.length ? `<span>Card owed <b class="num" style="color:var(--text)">${formatMoney(money.owed)}</b></span>` : ''}<a href="/spendable" style="text-decoration:none">Spendable <b class="num" style="color:var(--text)">${formatBalance(money.spendable)}</b> →</a></div>
     </section>
@@ -47,7 +47,7 @@ function moneyInAndOutByAccount(database, period) {
 }
 
 function bankAccountCard(account, flow = { moneyIn: 0, moneyOut: 0, count: 0 }, periodName) {
-  return `<section class="card account account-column rise">
+  return `<section class="card account account-column">
       <div class="account-top"><div><div class="account-name">${escapeHtml(account.name)}</div><div class="account-institution">${escapeHtml(account.institution)}${account.mask ? ` ··${escapeHtml(account.mask)}` : ''} · ${escapeHtml(account.type)}</div></div></div>
       <div class="account-balance num">${formatMoney(cashIn(account))}</div>
       ${account.syncedAt ? `<div class="account-institution">Bank data as of ${escapeHtml(formatTimestamp(account.syncedAt))}</div>` : ''}
@@ -86,7 +86,7 @@ function creditCardCard(database, card) {
     ? `<div class="detail-section"><h4>Paid from</h4>${paidFrom.map((move) => `<div class="split-row"><span>${escapeHtml(database.accounts.get(move.from)?.name || move.from)} · ${move.count}×</span><span class="num">${formatMoney(move.total)}</span></div>`).join('')}</div>`
     : '';
 
-  return `<section class="card span-7 rise">
+  return `<section class="card span-7">
       <div class="card-head"><div><h2 class="card-title">${escapeHtml(card.name)}</h2><p class="card-sub">Balance read from your card screenshot ${coverage?.latestSnapshot ? escapeHtml(formatTimeAgo(coverage.latestSnapshot.takenAt)) : ''}</p></div>${trend}</div>
       <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-end;margin-bottom:14px">
         <div><div class="stat-label">You owe</div><div class="account-balance num">${formatMoney(owed)}</div></div>
@@ -125,7 +125,7 @@ function dataAndSyncCard(database) {
   const lastSyncTime = database.lastSyncAt ? ` <span class="small-print">(${escapeHtml(formatTimestamp(database.lastSyncAt))})</span>` : '';
   const amountsHidden = isPrivacyOn();
 
-  return `<section class="card span-5 rise">
+  return `<section class="card span-5">
     <div class="card-head"><div><h2 class="card-title">Data & sync</h2><p class="card-sub">${isDemo ? 'Demo mode' : 'Google Drive · FinTrack/Database'}</p></div></div>
     <dl class="detail-list">
       <dt>Nightly sync</dt><dd>${escapeHtml(formatTimeAgo(database.lastSyncAt))}${lastSyncTime}</dd>

@@ -21,10 +21,12 @@ import { firstTransactionDate, referenceDate, spendingByMerchant } from '../fina
 import { summarizeTransactions } from '../finance/totals.js';
 import { yearsWithData } from '../finance/year.js';
 import { categoryBars } from '../ui/charts/category-bars.js';
+import { comparisonsCardHtml } from '../ui/comparisons.js';
 import { calendarHeatmapHtml, weekdayTimeHeatmapHtml } from '../ui/charts/heatmap.js';
 import { dismissalChecker, dismissedIds } from '../ui/dismissals.js';
 import { notificationsEnabled, notificationsSupported } from '../ui/notifications.js';
 import { transactionRow } from '../ui/transaction-row.js';
+import { streaksInsightCardHtml } from './streaks.js';
 
 const RECENT_DAYS = 90; // Top merchants and the weekday and time-of-day patterns look at the last 90 days
 const CALENDAR_WEEKS = 16; // the calendar shows about four months of days
@@ -52,6 +54,8 @@ export function insightsPage({ database }) {
     ${recurringCard(recurring)}
     ${topMerchantsCard(database, recent)}
     ${whenYouSpendCard(database, today, recent)}
+    ${streaksInsightCardHtml(database, today)}
+    ${comparisonsCardHtml(database, today)}
     ${compareCard(database)}
     ${reportCard()}
     ${yearCard(database, today)}
@@ -182,7 +186,7 @@ function thisWeekCard(database, digest, { isAlone }) {
     usualWeekNote = `<p class="small-print insight-note">A usual week, the average of the 4 before this one, comes to ${usualWeek}.</p>`;
   }
 
-  return `<section class="card ${isAlone ? 'span-12' : 'span-7'} rise">
+  return `<section class="card ${isAlone ? 'span-12' : 'span-7'}">
       ${cardHeadHtml('This week', `${escapeHtml(range)}${comparedWith}`)}
       <p class="insight-lead">${escapeHtmlMarkingAmounts(digest.headline)}</p>
       ${usualWeekNote}
@@ -268,14 +272,14 @@ function projectionCard(projection) {
 
   // Nothing spent and nothing to carry forward (a brand-new history): a forecast of $0 says nothing.
   if (projection.projected < 0.5) {
-    return `<section class="card span-5 rise">${head}
+    return `<section class="card span-5">${head}
         <div class="empty"><b>Nothing to go on yet</b>The forecast starts once there’s some spending in ${escapeHtml(monthName)}.</div>
       </section>`;
   }
 
   // On the last day there's nothing left to forecast.
   if (projection.daysLeft === 0) {
-    return `<section class="card span-5 rise">${head}
+    return `<section class="card span-5">${head}
         <p class="insight-lead">${escapeHtml(monthName)} ends today, at <span class="num">${formatMoney(projection.spentSoFar)}</span>.</p>
         ${comparedWithLastMonthHtml(projection, projection.spentSoFar)}
       </section>`;
@@ -285,7 +289,7 @@ function projectionCard(projection) {
   const range = `${formatWholeDollars(projection.low)}–${formatWholeDollars(projection.high)}`;
   const dayOfMonth = `<span class="small-print">· day ${projection.day} of ${projection.daysInMonth}</span>`;
 
-  return `<section class="card span-5 rise">${head}
+  return `<section class="card span-5">${head}
       <p class="insight-lead">At this pace you’ll finish ${escapeHtml(monthName)} at about ${projected}.</p>
       ${comparedWithLastMonthHtml(projection, projection.projected)}
       ${projectionBarHtml(projection)}
@@ -361,7 +365,7 @@ function unusualCard(database, { needsALook, markedFine }) {
   }
 
   const subtitle = `Spending from the last ${UNUSUAL_WINDOW_DAYS} days that stands out · these wait on Review too`;
-  return `<section class="card span-12 rise">
+  return `<section class="card span-12">
       ${cardHeadHtml('Unusual activity', subtitle, '<a class="card-link" href="/review">Review →</a>')}
       ${items || nothingUnusual}
       ${markedFineNote}
@@ -374,9 +378,9 @@ function unusualCard(database, { needsALook, markedFine }) {
 
 /** Every recurring charge, biggest monthly cost first, with what they add up to each month and year. */
 function recurringCard(recurring) {
-  const head = cardHeadHtml('Recurring and subscriptions', 'Charges that come back on a schedule, found across all your history');
+  const head = cardHeadHtml('Recurring and subscriptions', 'Charges that come back on a schedule, found across all your history', '<a class="card-link" href="/subscriptions">Subscription watch →</a>');
   if (!recurring.length) {
-    return `<section class="card span-6 rise">${head}
+    return `<section class="card span-6">${head}
         <div class="empty"><b>Nothing regular yet</b>Bills and subscriptions show up here once they’ve charged on a schedule a couple of times.</div>
       </section>`;
   }
@@ -389,7 +393,7 @@ function recurringCard(recurring) {
   const lapsedCount = recurring.length - stillCharging.length;
   const lapsedNote = lapsedCount ? ` Not counting ${countOf(lapsedCount, 'charge')} that ${lapsedCount === 1 ? 'has' : 'have'} probably been cancelled.` : '';
 
-  return `<section class="card span-6 rise">${head}
+  return `<section class="card span-6">${head}
       <p class="insight-lead">About ${perMonth} a month in regular charges, or ${perYear} a year.</p>
       <p class="small-print insight-note">${countOf(recurring.length, 'charge')} found.${lapsedNote} Tap one to see every payment.</p>
       <div class="list" style="margin-top:10px">${recurring.map(recurringRowHtml).join('')}</div>
@@ -473,7 +477,7 @@ function topMerchantsCard(database, recent) {
 
   // The percentages are each place's share of all spending in those days, not just of the ten shown.
   const subtitle = `${escapeHtml(recentDaysWording(recent).label)} · share of all spending`;
-  return `<section class="card span-6 rise">
+  return `<section class="card span-6">
       ${cardHeadHtml('Top merchants', subtitle, '<a class="card-link" href="/compare">Compare →</a>')}
       ${categoryBars(rows, { total: allSpending })}
     </section>`;
@@ -504,7 +508,7 @@ function whenYouSpendCard(database, today, recent) {
 
   const anySpending = days.some((day) => day.total > 0);
   if (!anySpending) {
-    return `<section class="card span-12 rise">${head}
+    return `<section class="card span-12">${head}
         <div class="empty"><b>No spending yet</b>Patterns show up here once there’s some history.</div>
       </section>`;
   }
@@ -514,7 +518,7 @@ function whenYouSpendCard(database, today, recent) {
   const { phrase } = recentDaysWording(recent);
 
   // Two columns on a wide screen: the calendar (it's narrow) above the weekday bars, and the grid beside them.
-  return `<section class="card span-12 rise">${head}
+  return `<section class="card span-12">${head}
       <div class="when-split">
         <div>
           <div class="detail-section">
@@ -569,7 +573,7 @@ function compareCard(database) {
   const months = database.months;
   if (months.length < 2) {
     // With one month of data, Compare starts on its first half against its second half.
-    return `<section class="card span-6 rise">${head}
+    return `<section class="card span-6">${head}
         <p class="hero-note">Pick any two stretches of days and see the totals, every category, and the places that changed the most.</p>
         <div class="insight-actions"><a class="btn small" href="/compare">Compare →</a></div>
       </section>`;
@@ -578,7 +582,7 @@ function compareCard(database) {
   const newestName = escapeHtml(formatMonthName(months[months.length - 1]));
   const beforeName = escapeHtml(formatMonthName(months[months.length - 2]));
   const href = compareHref(months[months.length - 2], months[months.length - 1]);
-  return `<section class="card span-6 rise">${head}
+  return `<section class="card span-6">${head}
       <p class="hero-note">See how ${newestName} compares with ${beforeName}: the totals, every category, and the places that changed the most.</p>
       <div class="insight-actions"><a class="btn small" href="${escapeHtml(href)}">Compare ${beforeName} and ${newestName} →</a></div>
     </section>`;
@@ -586,7 +590,7 @@ function compareCard(database) {
 
 /** The PDF spending report. The button's data-action="export" opens the export sheet (app.js). */
 function reportCard() {
-  return `<section class="card span-6 rise">
+  return `<section class="card span-6">
       ${cardHeadHtml('Spending report', 'A PDF to keep or share')}
       <p class="hero-note">A summary of any month or range of dates: totals, categories and places, with the full list of transactions if you want it.</p>
       <div class="insight-actions"><button type="button" class="btn small" data-action="export">Make a PDF report</button></div>
@@ -598,7 +602,7 @@ function yearCard(database, today) {
   const year = today.slice(0, 4);
   if (!yearsWithData(database).includes(year)) return '';
 
-  return `<section class="card span-6 rise">
+  return `<section class="card span-6">
       ${cardHeadHtml('Year in review', 'Your year in numbers')}
       <p class="hero-note">The whole year on one page: month by month, where the money went, your top places and subscriptions, and how it compares with last year.</p>
       <div class="insight-actions"><a class="btn small" href="/year">Your ${escapeHtml(year)} so far →</a></div>

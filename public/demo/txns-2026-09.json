@@ -1,7 +1,8 @@
-{"schema":1,"month":"2026-09","updated":"2026-10-16T02:55:00-05:00","n":43,"txns":[
+{"schema":1,"month":"2026-09","updated":"2026-10-16T02:55:00-05:00","n":44,"txns":[
 {"id":"demo-0064","acct":"demo-card","date":"2026-09-30","amt":-9.95,"merchant":"Campus Burrito","kind":"spend","cat":"Dining Out","src":"manual","by":"claude","time":"17:38"},
 {"id":"demo-0063","acct":"demo-checking","date":"2026-09-30","amt":-18.16,"merchant":"Pharmacy Plus","kind":"spend","cat":"Health & Fitness","src":"manual","by":"claude"},
 {"id":"demo-0062","acct":"demo-card","date":"2026-09-29","amt":-1.58,"merchant":"Quad Vending","kind":"spend","cat":"Coffee & Snacks","src":"manual","by":"claude","time":"10:32"},
+{"id":"demo-0133","acct":"demo-card","date":"2026-09-28","amt":-0.99,"merchant":"FitTrack Plus","kind":"spend","cat":"Bills & Subscriptions","src":"manual","by":"claude","time":"08:30"},
 {"id":"demo-0126","acct":"demo-checking","date":"2026-09-27","amt":-6.0,"merchant":"Laundry Card","kind":"spend","cat":"Housing","src":"manual","by":"claude"},
 {"id":"demo-0061","acct":"demo-card","date":"2026-09-26","amt":-14.89,"merchant":"Pharmacy Plus","kind":"spend","cat":"Health & Fitness","src":"manual","by":"claude","time":"21:49"},
 {"id":"demo-0059","acct":"demo-card","date":"2026-09-23","amt":-4.01,"merchant":"Brew Lab Coffee","kind":"spend","cat":"Coffee & Snacks","src":"manual","by":"claude","time":"21:09"},

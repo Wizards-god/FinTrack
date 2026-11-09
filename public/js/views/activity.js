@@ -50,6 +50,22 @@ const SEARCH_TIPS = [
 ];
 
 /* -------------------------------------------------------------------------- */
+/* Questions typed into the search box                                        */
+/* -------------------------------------------------------------------------- */
+
+/** Words a question starts with. "how much did I spend on coffee" is a question for Ask, not a search for Activity. */
+const QUESTION_OPENERS = /^(?:how|what|when|where|why|which|did|am|compare)\b/i;
+
+/** True when the search box holds something that reads like a question ("how much on uber", "uber?"). */
+function readsLikeAQuestion(text) {
+  const trimmed = text.trim();
+  return QUESTION_OPENERS.test(trimmed) || trimmed.endsWith('?');
+}
+
+/** The Ask page's address for a question. */
+const askAddressFor = (text) => `/ask?q=${encodeURIComponent(text.trim())}`;
+
+/* -------------------------------------------------------------------------- */
 /* Filters                                                                    */
 /* -------------------------------------------------------------------------- */
 
@@ -232,10 +248,11 @@ export function activityPage({ database, period, params }) {
   const hideSaveButton = currentQuery ? '' : 'hidden'; // nothing to save until some filter is on
 
   const html = `
-  <section class="card rise">
+  <section class="card">
     <div class="activity-tools" style="display:flex;flex-direction:column;gap:12px;margin-bottom:8px">
       <div>
         <label class="search">${ICONS.search}<span class="visually-hidden">Search</span><input id="activity-search" type="search" placeholder="Search merchant, note, amount, or try cat:food >20" value="${escapeHtml(filters.search)}" autocomplete="off"></label>
+        <a class="card-link ask-hint" id="activity-ask-hint" href="${escapeHtml(askAddressFor(filters.search))}" ${readsLikeAQuestion(filters.search) ? '' : 'hidden'}>Ask this instead →</a>
         <div class="search-problems" id="search-problems" role="status" ${hideProblems}>${problemsHtml(parsedSearch.problems)}</div>
         ${searchTipsHtml()}
       </div>
@@ -289,6 +306,10 @@ export function activityPage({ database, period, params }) {
       const results = filterTransactions(database, period, filters, search);
       find('#activity-list').innerHTML = transactionListHtml(database, results);
       find('#activity-summary').innerHTML = summaryLine(database, results, period, search);
+
+      const askHint = find('#activity-ask-hint');
+      askHint.hidden = !readsLikeAQuestion(filters.search);
+      askHint.setAttribute('href', askAddressFor(filters.search));
 
       const problemsBox = find('#search-problems');
       problemsBox.innerHTML = problemsHtml(search.problems);

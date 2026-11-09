@@ -17,18 +17,23 @@ This web app signs in with Google Drive access and turns that database into char
 
 | Page | What's on it |
 |---|---|
-| **Overview** | Spent this month, pace against last month and where the month is heading, money in (Family Support and other), net, card owed, **budgets** (how far through each one I am, against the pace of the month), spending by category, recent activity, and anything that needs a look |
+| **Overview** | Spent this month, pace against last month and where the month is heading, money in (Family Support and other), net, card owed, the **Ask** box, my no-spend streak, **budgets** (how far through each one I am, against the pace of the month), spending by category, recent activity, and anything that needs a look |
 | **Spendable** | Cash across my bank accounts minus what I owe on the card, how long it lasts at my recent pace, and **"Next 30 days"**: a forecast of spendable money day by day, with the bills and income it expects and a warning if money gets tight |
 | **Activity** | Every transaction, with search, filters and saved searches. A detail sheet shows the receipt, note, split and linked transaction, and links to everything bought at that place |
-| **Insights** | This week in a few lines, where the month is heading (with a likely range), unusual activity (possible duplicates, unusually large purchases, categories running high), recurring charges and subscriptions (with price changes), top merchants, and when I spend: a calendar, by day of the week, by time of day. It links to the **year in review** |
+| **Insights** | This week in a few lines, where the month is heading (with a likely range), unusual activity (possible duplicates, unusually large purchases, categories running high), recurring charges and subscriptions (with price changes), top merchants, and when I spend: a calendar, by day of the week, by time of day. It also has **What could that have been?**, and links to **Subscription watch**, **No-spend streaks** and the **year in review** |
 | **Flow** | Where money came from and went (Sankey), monthly spending by group, moves between accounts, money in vs spending |
 | **Accounts** | Balances, the credit card (owed, limit used, how much is itemized), and data and sync settings: notifications, Export PDF, Hide amounts and Sign out |
+| **Ask** | Plain questions about my money, answered on this device (see below). In the sidebar on a laptop, and from the box on Overview on a phone |
 | **Review** | Flagged transactions (fix them right there, or tap *Looks right*), changes waiting for tonight's sync, unusual activity to check or mark as fine, receipts waiting for a match, card stretches no screenshot covers, standing rules, and the sync log |
 | **A merchant's page** | Everything at one place: total spent, visits, how often, its share of my spending, month by month, and every purchase. Opens from Insights, Compare, or *All purchases at…* in a transaction's detail sheet |
 | **Year in review** | A whole year at a glance: spent and money in, month by month, top categories and places, the biggest purchase, the busiest and quietest month, subscriptions that started or lapsed, fun facts, a comparison with the year before, and a PDF of it all. Opens from Insights (`/year`) |
 | **Compare** | Any two periods side by side, each a month or any range of days (the first half of September against the first half of October, say): the totals (with spending per day when the two aren't the same length), every category, the places that changed the most, and places that are new or gone. Opens from Insights |
+| **No-spend streaks** | My current and best run of days without a purchase, a calendar of the past year, and the same for each category ("days since Dining Out"). Opens from Overview and Insights (`/streaks`) |
+| **Subscription watch** | Everything that renews and what it costs a year, price rises, trials that turned into charges, new subscriptions, and what I plan to cancel. Opens from Insights (`/subscriptions`) |
 
-The last three aren't in the tab bar; while one is open, Insights stays highlighted.
+Merchant, year, Compare, streaks and Subscription watch aren't in the tab bar; while one is open, Insights stays highlighted.
+
+At the foot of every page there's a short verse from Indian scripture, in Sanskrit with an English translation and what it can teach about money or life. A new one comes with each page, and each comes round before any repeats. The list is in `public/js/data/verses.js`, with the page each one's text was checked against.
 
 On a phone the tab bar has six tabs: Review is the flag button in the top bar, next to the theme button, with the same count of things waiting.
 
@@ -80,6 +85,24 @@ If I'm offline, haven't allowed saving yet, or I'm in the demo, the change is st
 ## Next 30 days
 
 On Spendable, a forecast starts from today's spendable money, takes off my usual everyday spending and each bill on its expected date, and adds income that arrives on a schedule (none is assumed if there isn't any). The band is the likely range. If money would run out or get tight, it says when.
+
+## Asking questions
+
+The **Ask** box takes plain English: "how much did I spend on Uber in March vs April?", "biggest purchase this year", "how many times did I go to Campus Burrito?", "how much is left on dining out?". It works by recognising patterns in the question and running the app's own sums, so it uses no AI service and the question never leaves the device.
+
+Every answer lists exactly what it understood (the subject, the dates), so a wrong reading is easy to spot. If a word can't be placed, it says so rather than answering a different question, and if the dates come before my history starts, it says that rather than reporting $0.
+
+## No-spend streaks
+
+A no-spend day is a finished day with no purchases. Refunds, transfers, tuition and bills that charge on their own don't break a streak (a day with only a bill is drawn differently). Card purchases only arrive through screenshots, so a quiet recent day may just be one the app hasn't been told about: those days show as *not known*, a streak counts only up to where the data reaches, and the page says how far that is.
+
+## Subscription watch
+
+Built on the same detection as Insights' recurring charges. It points out a price rise, a trial that turned into a full-price charge, and anything new. My bank can't show whether I still use something, so it asks "Still using it?", and I answer **Keep** or **Plan to cancel**. A planned cancellation is tracked: if it charges again the page says so, and once it has stopped, and the data reaches far enough to be sure, it counts toward what cancelling has saved. These decisions are saved in `app-settings.json` with my budgets.
+
+## What could that have been?
+
+Turns a total into something to picture: "Dining Out since Jan 1: $412.33. That's about 29 movie tickets." It only looks at spending that's a choice, not rent, bills or groceries. The prices are rough, and I can change the list under **Your comparisons**. **Another one** picks a different comparison.
 
 ## Exporting a PDF
 
@@ -155,7 +178,7 @@ public/                    everything the browser loads (this folder is what Ver
     app.js                 start-up, page routing, syncing, and every button and click
     config.js              Google client ID and where the database lives (nothing secret)
     theme.js               picks light or dark (and Hide amounts) before the page paints
-    fonts.js               loads the Poppins font without making the page wait for it
+    fonts.js               loads the Poppins and Sanskrit fonts without making the page wait for them
     icons.js               the SVG icons
     core/                  small helpers: number and date formatting, math, DOM, local storage, registering sw.js
     google/                Google sign-in (popup, or redirect on iPhone), Drive reads, and the saving of changes
@@ -163,7 +186,8 @@ public/                    everything the browser loads (this folder is what Ver
       offline-store.js     the copy of the database kept on this device (IndexedDB)
       search-query.js      the Activity search language: cat:, >50, on:…
       changes.js           edits made in the app: queue, apply on screen, send to Drive, undo
-      settings.js          budgets, items marked as fine and saved searches, kept in app-settings.json
+      settings.js          budgets, items marked as fine, saved searches, subscription decisions and comparisons, kept in app-settings.json
+      verses.js            the verses shown at the foot of each page
     finance/               the money logic: totals, spendable, card coverage, moves, money flow
       spending.js          what counts as spending, totals per merchant, and "today" for the numbers
       recurring.js         bills and subscriptions that come back on a schedule
@@ -176,16 +200,23 @@ public/                    everything the browser loads (this folder is what Ver
       forecast.js          the "Next 30 days" spendable forecast
       year.js              the year in review
       compare.js           two periods side by side (months or any ranges of days)
+      streaks.js           no-spend days and streaks, and which days the data can vouch for
+      subscriptions.js     Subscription watch: alerts, what to review, what's cancelling
+      comparisons.js       "What could that have been?": the list, and what's worth comparing
+      ask.js               the Ask box: reading a question, and answering it
     export/                the PDF spending report: a small PDF writer, and the report drawn with it
     ui/                    shared pieces: the app frame, period picker, transaction rows and sheet, charts
       charts/heatmap.js    the weekday × time-of-day grid and the calendar
+      charts/streak-calendar.js  the no-spend calendar
       export-sheet.js      the options for the PDF report
       select-menu.js       the app's own dropdown (the PDF report's period)
       privacy.js           Hide amounts
       notifications.js     what to send after a sync, and sending it
       dismissals.js        unusual items marked as fine
       budgets.js           the budgets card and the budgets sheet
-    views/                 one file per page, including insights.js, merchant.js, compare.js and year.js
+      comparisons.js       the comparison sentences, and the sheet for changing the list
+      verse.js             the verse at the foot of each page
+    views/                 one file per page, including insights.js, merchant.js, compare.js, year.js, streaks.js, subscriptions.js and ask.js
 tools/
   serve.py                 the local server behind serve.cmd / serve.sh
   make_demo.py             regenerates public/demo
@@ -196,7 +227,7 @@ sync/
 vercel.json                hosting settings: serve public/, security headers
 ```
 
-There's no build step and there are no dependencies. The only third parties the app loads are Google Fonts (Poppins) and Google Identity Services (sign-in). Its Content Security Policy blocks everything else.
+There's no build step and there are no dependencies. The only third parties the app loads are Google Fonts (Poppins, and Tiro Devanagari Sanskrit for the verses) and Google Identity Services (sign-in). Its Content Security Policy blocks everything else.
 
 ## Privacy and security
 

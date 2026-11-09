@@ -18,6 +18,7 @@ import {
 import { rememberWhoIsSignedIn } from './google/drive.js';
 import { ICONS } from './icons.js';
 import { budgetActions } from './ui/budgets.js';
+import { comparisonActions } from './ui/comparisons.js';
 import { dismissInsight, restoreInsight } from './ui/dismissals.js';
 import { openExportSheet } from './ui/export-sheet.js';
 import {
@@ -29,9 +30,11 @@ import { removeAmountTooltips, togglePrivacy } from './ui/privacy.js';
 import { bannersHtml, shellHtml } from './ui/shell.js';
 import { applyTheme, matchBrowserBarToTheme, themeFollowsDevice, toggleTheme } from './ui/theme-switch.js';
 import { closeTransactionSheet, isSheetOpen, openTransactionSheet } from './ui/transaction-sheet.js';
+import { verseActions, verseFooterHtml } from './ui/verse.js';
 import { welcomeHtml } from './ui/welcome.js';
 import { accountsPage } from './views/accounts.js';
 import { activityPage } from './views/activity.js';
+import { askPage } from './views/ask.js';
 import { comparePage } from './views/compare.js';
 import { flowPage } from './views/flow.js';
 import { insightsPage } from './views/insights.js';
@@ -39,6 +42,8 @@ import { merchantPage } from './views/merchant.js';
 import { overviewPage } from './views/overview.js';
 import { reviewPage } from './views/review.js';
 import { spendablePage } from './views/spendable.js';
+import { streaksPage } from './views/streaks.js';
+import { subscriptionActions, subscriptionsPage } from './views/subscriptions.js';
 import { yearActions, yearPage } from './views/year.js';
 
 /**
@@ -46,7 +51,8 @@ import { yearActions, yearPage } from './views/year.js';
  * Hidden pages aren't in the navigation: you reach them from a link (a merchant's name, "Compare
  * months"), and while one is open the navigation highlights its parent instead.
  * Review sits in the laptop sidebar like any page, but on a phone it's the flag button in the top
- * bar (inTabBar: false), so the tab bar keeps six tabs.
+ * bar (inTabBar: false), so the tab bar keeps six tabs. Ask is in the sidebar too; on a phone you reach it
+ * from the box on Overview.
  * Each page's address is its name (/insights). Adding a page? Add its name to "rewrites" in vercel.json
  * too, so that address serves the app (tools/serve.py reads the same list).
  */
@@ -57,13 +63,18 @@ const ROUTES = {
   insights: { label: 'Insights', icon: ICONS.insights, page: insightsPage },
   flow: { label: 'Flow', icon: ICONS.flow, page: flowPage, hasPeriodPicker: true },
   accounts: { label: 'Accounts', icon: ICONS.accounts, page: accountsPage },
+  ask: { label: 'Ask', icon: ICONS.ask, page: askPage, inTabBar: false }, // /ask?q=how%20much%20on%20coffee%20this%20year
   review: { label: 'Review', icon: ICONS.review, page: reviewPage, inTabBar: false },
   merchant: { label: 'Merchant', page: merchantPage, hidden: true, parent: 'insights' }, // /merchant?m=campus%20burrito
   compare: { label: 'Compare', page: comparePage, hidden: true, parent: 'insights' }, // /compare?a=2026-09&b=2026-10-01..2026-10-15
   year: { label: 'Year in review', page: yearPage, hidden: true, parent: 'insights' }, // /year?y=2026
+  streaks: { label: 'No-spend streaks', page: streaksPage, hidden: true, parent: 'insights' }, // /streaks?cat=Dining%20Out
+  subscriptions: { label: 'Subscription watch', page: subscriptionsPage, hidden: true, parent: 'insights' },
 };
 
 const REFRESH_AFTER_AWAY_MS = 10 * 60 * 1000; // coming back to the app after 10 minutes fetches fresh data
+// Long enough for the 180 ms fade (app.css) to finish: skipping it after that changes nothing you can see.
+const MOST_TO_WAIT_FOR_A_FADE_MS = 400;
 // The nightly sync runs once a day, so data written in the last 26 hours (a day, plus slack for a late
 // run) includes last night's. Used to decide whether the saved copy is fresh enough to notify from.
 const LAST_NIGHT_WITHIN_MS = 26 * 60 * 60 * 1000;
@@ -81,6 +92,9 @@ const state = {
   isSyncing: false,
   shellIsDrawn: false, // false forces a full redraw of the frame on the next render
   drawnRouteName: null, // the page drawn last time
+  // True from a link, Back or Forward until the next draw. A link can stay on the same page with a new address
+  // (/streaks to /streaks?cat=Dining%20Out), and that still counts as arriving somewhere new.
+  movedToNewAddress: false,
 };
 
 const appRoot = findElement('#app');
@@ -116,7 +130,7 @@ async function sendWhatsWaiting() {
 }
 
 /**
- * What the feature modules (data/changes.js, data/settings.js, ui/budgets.js, views/year.js) get to work
+ * What the feature modules (data/changes.js, data/settings.js, ui/budgets.js, views/year.js and others) get to work
  * with, so they don't need to reach into this file.
  */
 const app = {
@@ -205,6 +219,27 @@ function restoreFocus(selector, position) {
   focusTarget?.focus({ preventScroll: true });
 }
 
+/**
+ * Runs `draw` (which redraws the page) so the old page fades into the new one, with the browser's View
+ * Transitions: it takes a picture of the screen, lets `draw` run, then fades from the picture to the real
+ * thing (the timing is in the "motion" section of app.css). The sidebar and tab bar look the same in both,
+ * so they stay perfectly still. The page simply changes at once in a browser without it, or with "reduce motion" on.
+ */
+function drawWithCrossFade(draw) {
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!document.startViewTransition || reduceMotion) {
+    draw();
+    return;
+  }
+  // `draw` always runs. Only the fade can be skipped (a hidden tab, or a newer page change), and that's no problem.
+  const crossFade = document.startViewTransition(draw);
+  crossFade.ready.catch(() => {});
+
+  // The browser waits for its next painted frame before calling `draw`. A window that isn't painting never
+  // gets one, so the new page would not appear. Skipping the fade makes it call `draw` right away.
+  setTimeout(() => crossFade.skipTransition(), MOST_TO_WAIT_FOR_A_FADE_MS);
+}
+
 /** Draws the current page from the current data. Called after anything changes. */
 function render() {
   if (!state.database) return showWelcome();
@@ -224,13 +259,15 @@ function render() {
   }
 
   const routeChanged = state.drawnRouteName !== routeName;
-  if (!findElement('.shell') || routeChanged || !state.shellIsDrawn) {
+  const arrivedSomewhereNew = routeChanged || state.movedToNewAddress;
+  state.movedToNewAddress = false;
+  if (!findElement('.shell') || !state.shellIsDrawn) {
     appRoot.className = '';
     appRoot.innerHTML = shellHtml(ROUTES, routeName, state.database);
     state.shellIsDrawn = true;
   } else {
-    // Same page, new data or period: refresh the navigation and sync status but keep the frame,
-    // so an open detail sheet stays open.
+    // The frame stays, so nothing around the page flickers and an open detail sheet stays open.
+    // Only the navigation and the sync status are refreshed.
     const freshShell = document.createElement('div');
     freshShell.innerHTML = shellHtml(ROUTES, routeName, state.database);
     for (const part of ['.sidebar', '.tabbar', '.topbar']) findElement(part).replaceWith(findElement(part, freshShell));
@@ -241,11 +278,15 @@ function render() {
   const periodPicker = route.hasPeriodPicker ? periodPickerHtml(state.period, state.database) : '';
   const header = `<div class="page-head"><div><h1 class="page-title" tabindex="-1">${escapeHtml(page.title)}</h1>${subtitle}</div>${periodPicker}</div>`;
   // The notices sit in their own box, so they can be redrawn without touching the page below (refreshBanners).
-  pageElement.innerHTML = `<div id="banners">${bannersHtml(state.database)}</div>` + header + page.html;
+  // Arriving somewhere gets a new verse at the foot. A redraw of the same page (a sync, a new month) keeps the one you were reading.
+  const verse = verseFooterHtml({ pickNew: arrivedSomewhereNew });
+  pageElement.innerHTML = `<div id="banners">${bannersHtml(state.database)}</div>` + header + page.html + verse;
+  // Bars draw themselves in when you arrive on a page, not every time the same page redraws (see "motion" in app.css).
+  pageElement.classList.toggle('just-arrived', arrivedSomewhereNew);
   page.mount?.(pageElement); // charts and filters need the page in the document before they can attach
   removeAmountTooltips(pageElement); // only while "Hide amounts" is on: CSS can blur amounts, not hover tooltips
 
-  if (routeChanged) window.scrollTo(0, 0);
+  if (arrivedSomewhereNew) window.scrollTo(0, 0);
   state.drawnRouteName = routeName;
   document.title = `${page.title} · FinTrack`;
   showSyncSpinner(state.isSyncing);
@@ -265,7 +306,7 @@ function refreshBanners() {
 function setPeriod(period) {
   state.period = period;
   savePeriod(period);
-  render();
+  drawWithCrossFade(render);
 }
 
 /** Picks the period for freshly loaded data: the one you had in this tab, else the default. */
@@ -489,6 +530,9 @@ const ACTIONS = {
   ...settingsActions(app),
   ...budgetActions(app),
   ...yearActions(app),
+  ...subscriptionActions(app),
+  ...comparisonActions(app),
+  ...verseActions(),
   demo: startDemo,
   'exit-demo': leaveDemo,
   'sign-out': signOutAndForget,
@@ -542,7 +586,8 @@ document.addEventListener('keydown', (event) => {
 /** Draws the page in the address bar, after a link, Back or Forward changed it. */
 function showPageInAddressBar() {
   closeTransactionSheet({ fromHistory: true });
-  render();
+  state.movedToNewAddress = true;
+  drawWithCrossFade(render);
 }
 
 // A link, or code like Compare's period dropdowns, moved to another page (core/navigation.js).

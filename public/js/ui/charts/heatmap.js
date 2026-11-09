@@ -202,7 +202,7 @@ function calendarDayHtml(date, day, { today, scaleMax }) {
  * Every Monday-to-Sunday week that touches the range, as lists of seven dates:
  * [["2026-09-28", …, "2026-10-04"], …]. The first week starts on the Monday on or before `firstDate`.
  */
-function weeksCovering(firstDate, lastDate) {
+export function weeksCovering(firstDate, lastDate) {
   const weeks = [];
   let monday = addDays(firstDate, -weekdayIndex(firstDate));
   while (monday <= lastDate) {
@@ -219,7 +219,7 @@ function weeksCovering(firstDate, lastDate) {
  * when that month starts during it. The very first week is named too (it's where the calendar
  * starts), unless another month starts within the next two weeks, where the two labels would collide.
  */
-function monthLabelForWeek(weeks, weekIndex, firstDate, lastDate) {
+export function monthLabelForWeek(weeks, weekIndex, firstDate, lastDate) {
   const isFirstOfMonthInRange = (date) => date.endsWith('-01') && date >= firstDate && date <= lastDate;
 
   const monthStart = weeks[weekIndex].find(isFirstOfMonthInRange);

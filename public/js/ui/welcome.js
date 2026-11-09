@@ -6,7 +6,7 @@ import { BRAND_MARK_LARGE, ICONS } from '../icons.js';
 
 export function welcomeHtml(problem) {
   const canConnect = isGoogleConfigured();
-  return `<div class="welcome"><div class="welcome-box rise">
+  return `<div class="welcome"><div class="welcome-box">
     ${BRAND_MARK_LARGE}
     <h1>Every dollar, <span>sorted overnight.</span></h1>
     <p>FinTrack reads the database your nightly Claude sync keeps in Google Drive: bank transactions, credit-card screenshots, receipts and your notes, all categorized.</p>
