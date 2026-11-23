@@ -1,0 +1,465 @@
+// Accounts: balances, the credit card (owed, limit used, how much is itemized), and the app's own
+// settings: appearance, Hide amounts, data and sync.
+// The same page as the website's (public/js/views/accounts.js), plus the settings a phone app needs.
+
+package me.parjanya.fintrack.ui.screens.accounts
+
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.os.Build
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import me.parjanya.fintrack.FinTrackApplication
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.sp
+import me.parjanya.fintrack.SyncStatus
+import me.parjanya.fintrack.data.WidgetColours
+import me.parjanya.fintrack.ui.components.pressable
+import me.parjanya.fintrack.ui.theme.FONT_CHOICES
+import me.parjanya.fintrack.ui.theme.FontChoice
+import me.parjanya.fintrack.ui.theme.Shapes
+import me.parjanya.fintrack.ui.theme.fontFamilyFor
+import me.parjanya.fintrack.core.data.Account
+import me.parjanya.fintrack.core.data.DataSource
+import me.parjanya.fintrack.core.data.Database
+import me.parjanya.fintrack.core.finance.CardCoverage
+import me.parjanya.fintrack.core.finance.Period
+import me.parjanya.fintrack.core.finance.amountOwed
+import me.parjanya.fintrack.core.finance.cardCoverage
+import me.parjanya.fintrack.core.finance.cashIn
+import me.parjanya.fintrack.core.finance.isInPeriod
+import me.parjanya.fintrack.core.finance.spendableMoney
+import me.parjanya.fintrack.core.format.countOf
+import me.parjanya.fintrack.core.format.formatBalance
+import me.parjanya.fintrack.core.format.formatMoney
+import me.parjanya.fintrack.core.format.formatMonthName
+import me.parjanya.fintrack.core.format.formatTimeAgo
+import me.parjanya.fintrack.core.format.formatTimestamp
+import me.parjanya.fintrack.ui.components.ActionRow
+import me.parjanya.fintrack.ui.components.AmountText
+import me.parjanya.fintrack.ui.components.Card
+import me.parjanya.fintrack.ui.components.Chip
+import me.parjanya.fintrack.ui.components.FinTrackScreen
+import me.parjanya.fintrack.ui.components.LabelValueRow
+import me.parjanya.fintrack.ui.components.Meter
+import me.parjanya.fintrack.ui.components.NoteBox
+import me.parjanya.fintrack.ui.components.SectionHeader
+import me.parjanya.fintrack.ui.components.SwitchRow
+import me.parjanya.fintrack.ui.components.hiddenWhenPrivate
+import me.parjanya.fintrack.ui.icons.FinTrackIcons
+import me.parjanya.fintrack.ui.navigation.PageContext
+import me.parjanya.fintrack.ui.navigation.Route
+import me.parjanya.fintrack.ui.navigation.StandardBarActions
+import me.parjanya.fintrack.ui.screens.spendable.gapText
+import me.parjanya.fintrack.ui.theme.FinTrackTheme
+import me.parjanya.fintrack.ui.theme.Metrics
+import me.parjanya.fintrack.ui.theme.ThemeMode
+import java.time.Instant
+import java.util.Locale
+
+/** Money in and out of one account over a period. */
+private data class AccountFlow(
+    val moneyIn: Double = 0.0,
+    val moneyOut: Double = 0.0,
+    val count: Int = 0,
+)
+
+/** Money in and out of each account in the period, counting every kind of transaction (transfers too). */
+private fun moneyInAndOutByAccount(database: Database, period: Period): Map<String, AccountFlow> {
+    val flows = HashMap<String, AccountFlow>()
+    for (transaction in database.transactions) {
+        if (!isInPeriod(transaction, period)) continue
+        val flow = flows[transaction.accountId] ?: AccountFlow()
+        flows[transaction.accountId] = if (transaction.amount > 0) {
+            flow.copy(moneyIn = flow.moneyIn + transaction.amount, count = flow.count + 1)
+        } else {
+            flow.copy(moneyOut = flow.moneyOut - transaction.amount, count = flow.count + 1)
+        }
+    }
+    return flows
+}
+
+/** A plain-words verdict on how much of the limit is in use. */
+private fun utilizationVerdict(percentUsed: Double): String = when {
+    percentUsed < 10 -> "Great"
+    percentUsed < 30 -> "Healthy"
+    percentUsed < 50 -> "Getting high"
+    else -> "High"
+}
+
+@Composable
+fun AccountsScreen(page: PageContext) {
+    val database = page.database
+    val period = page.periodSelection.period
+    val money = remember(database) { spendableMoney(database) }
+    val flowsByAccount = remember(database, period) { moneyInAndOutByAccount(database, period) }
+    val periodName = when (period) {
+        is Period.Month -> formatMonthName(period.month)
+        is Period.AllTime -> "all time"
+    }
+
+    FinTrackScreen(
+        title = "Accounts",
+        subtitle = "Bank balances sync nightly; the card balance comes from your screenshots",
+        actions = { StandardBarActions(page) },
+    ) {
+        item(key = "cash") {
+            Card(contentPadding = PaddingValues(24.dp)) {
+                Text(
+                    text = "Cash across your accounts",
+                    style = FinTrackTheme.type.secondary.copy(fontWeight = FontWeight.Medium),
+                    color = FinTrackTheme.colors.muted,
+                )
+                AmountText(text = formatMoney(money.cash), style = FinTrackTheme.type.heroNumber, modifier = Modifier.padding(top = 4.dp))
+                Spacer(Modifier.height(12.dp))
+                if (money.creditCards.isNotEmpty()) {
+                    LabelValueRow(label = "Card owed", value = formatMoney(money.owed), isAmount = true)
+                }
+                LabelValueRow(label = "Spendable", value = formatBalance(money.spendable), isAmount = true)
+            }
+        }
+
+        for (account in money.bankAccounts) {
+            item(key = "bank-${account.id}") {
+                BankAccountCard(account, flowsByAccount[account.id] ?: AccountFlow(), periodName)
+            }
+        }
+        for (card in money.creditCards) {
+            item(key = "card-${card.id}") { CreditCardCard(database, card) }
+        }
+
+        item(key = "appearance-header") { SectionHeader("Appearance and privacy") }
+        item(key = "appearance") { AppearanceCard(page) }
+
+        item(key = "data-header") { SectionHeader("Data and sync") }
+        item(key = "data") { DataAndSyncCard(page) }
+    }
+}
+
+@Composable
+private fun BankAccountCard(account: Account, flow: AccountFlow, periodName: String) {
+    val colors = FinTrackTheme.colors
+    val type = FinTrackTheme.type
+    val maskPart = if (account.mask.isNotEmpty()) " ··${account.mask}" else ""
+
+    Card(title = account.name, subtitle = "${account.institution}$maskPart · ${account.type.name.lowercase()}") {
+        AmountText(text = formatMoney(cashIn(account)), style = type.statNumber.copy(fontSize = type.statNumber.fontSize * 1.25f))
+        if (account.syncedAt.isNotEmpty()) {
+            Text(text = "Bank data as of ${formatTimestamp(account.syncedAt)}", style = type.secondary, color = colors.faint)
+        }
+        Spacer(Modifier.height(10.dp))
+        LabelValueRow(label = "In ($periodName)", value = formatMoney(flow.moneyIn), isAmount = true)
+        LabelValueRow(label = "Out", value = formatMoney(flow.moneyOut), isAmount = true)
+        Text(text = countOf(flow.count, "transaction"), style = type.secondary, color = colors.faint, modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+@Composable
+private fun CreditCardCard(database: Database, card: Account) {
+    val colors = FinTrackTheme.colors
+    val type = FinTrackTheme.type
+
+    val owed = amountOwed(card)
+    val limit = card.limit ?: database.card?.limit
+    val percentUsed = if (limit != null && limit > 0) minOf(100.0, owed / limit * 100) else null
+    val coverage = remember(database) { cardCoverage(database) }
+    val readAgo = coverage?.latestSnapshot?.let { snapshot -> formatTimeAgo(snapshot.takenAt, Instant.now()) }.orEmpty()
+
+    Card(title = card.name, subtitle = "Balance read from your card screenshot $readAgo".trim()) {
+        Text(text = "You owe", style = type.secondary.copy(fontWeight = FontWeight.Medium), color = colors.muted)
+        AmountText(text = formatMoney(owed), style = type.statNumber.copy(fontSize = type.statNumber.fontSize * 1.25f))
+
+        if (limit != null) {
+            Spacer(Modifier.height(8.dp))
+            LabelValueRow(label = "Available credit", value = formatMoney(limit - owed), isAmount = true)
+            LabelValueRow(label = "Limit", value = formatMoney(limit), isAmount = true)
+        }
+        if (percentUsed != null) {
+            Spacer(Modifier.height(8.dp))
+            Meter(fraction = (percentUsed / 100).toFloat(), color = colors.paletteColor(1))
+            LabelValueRow(
+                label = "${String.format(Locale.US, "%.1f", percentUsed)}% of your limit used",
+                value = utilizationVerdict(percentUsed),
+                isStrong = false,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+        if (coverage != null) NotItemizedNote(database, coverage, owed)
+    }
+}
+
+/**
+ * When payments plus what you owe add up to more than the screenshots have itemized, some card
+ * charges haven't been seen yet. Says how much, and which dates still need screenshots.
+ */
+@Composable
+private fun NotItemizedNote(database: Database, coverage: CardCoverage, owed: Double) {
+    if (coverage.notItemizedYet <= 1) return
+    val colors = FinTrackTheme.colors
+    val type = FinTrackTheme.type
+
+    val gaps = database.card?.gaps.orEmpty()
+    val whatToDo = if (gaps.isNotEmpty()) {
+        " No screenshot covers ${gaps.joinToString(" or ") { gap -> gapText(gap.from, gap.to) }} yet; upload screenshots of that stretch and the next sync fills it in."
+    } else {
+        " Upload screenshots of older card transactions and the next sync fills it in."
+    }
+    val credits = if (coverage.otherCredits > 0.004) " and ${formatMoney(coverage.otherCredits)} in other credits" else ""
+
+    NoteBox(modifier = Modifier.padding(top = 16.dp)) {
+        Text(
+            text = "${formatMoney(coverage.notItemizedYet)} of card spending isn't itemized yet.",
+            style = type.secondary.copy(fontWeight = FontWeight.SemiBold),
+            color = colors.text,
+            modifier = Modifier.hiddenWhenPrivate(),
+        )
+        Text(
+            text = "Your payments to the card (${formatMoney(coverage.paid)})$credits plus what you owe now (${formatMoney(owed)}) " +
+                "mean about ${formatMoney(coverage.mustHaveBeenCharged)} has gone on this card, but screenshots only show ${formatMoney(coverage.itemized)}.$whatToDo",
+            style = type.secondary,
+            color = colors.muted,
+            modifier = Modifier.padding(top = 2.dp).hiddenWhenPrivate(),
+        )
+    }
+}
+
+/** Where the phone's lock-screen notification settings live. Not a public constant, but Samsung and stock Android both answer it. */
+private const val NOTIFICATION_SETTINGS_ACTION = "android.settings.NOTIFICATION_SETTINGS"
+
+/**
+ * Whether the summary can include amounts. It can only when the phone hides notification content on
+ * the lock screen (see Notifier.lockScreenHidesContent); otherwise this row says how to turn that on.
+ * It checks again each time you come back to the app, so it updates right after you change the setting.
+ */
+@Composable
+private fun LockScreenPrivacyRow() {
+    val context = LocalContext.current
+    val notifier = (context.applicationContext as FinTrackApplication).notifier
+    var hidesContent by remember { mutableStateOf(notifier.lockScreenHidesContent()) }
+    LifecycleResumeEffect(Unit) {
+        hidesContent = notifier.lockScreenHidesContent()
+        onPauseOrDispose {}
+    }
+
+    if (hidesContent == true) {
+        ActionRow(
+            title = "Amounts only when unlocked",
+            detail = "Your lock screen hides notification content, so the summary shows amounts once the phone is unlocked.",
+            icon = FinTrackIcons.Lock,
+            onClick = {},
+            showChevron = false,
+        )
+    } else {
+        ActionRow(
+            title = "Amounts are left out",
+            detail = "Your phone shows full notification content on the lock screen, so the summary sticks to percentages and counts. " +
+                "To see amounts once unlocked, turn on Notifications > Lock screen notifications > Hide content.",
+            icon = FinTrackIcons.Lock,
+            value = "Settings",
+            onClick = {
+                val intent = Intent(NOTIFICATION_SETTINGS_ACTION)
+                try {
+                    context.startActivity(intent)
+                } catch (_: ActivityNotFoundException) {
+                    context.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS))
+                }
+            },
+        )
+    }
+}
+
+/** One font choice, its name written in that font. */
+@Composable
+private fun FontChip(choice: FontChoice, isSelected: Boolean, onClick: () -> Unit) {
+    val colors = FinTrackTheme.colors
+    val family = remember(choice.font) { fontFamilyFor(choice.font) }
+    Text(
+        text = choice.name,
+        style = FinTrackTheme.type.secondary.copy(fontFamily = family, fontWeight = FontWeight.Medium, fontSize = 14.sp),
+        color = if (isSelected) colors.text else colors.muted,
+        modifier = Modifier
+            .clip(Shapes.pill)
+            .background(if (isSelected) colors.accentTint else colors.surface)
+            .border(1.dp, if (isSelected) colors.accent else colors.border, Shapes.pill)
+            .pressable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+    )
+}
+
+/** Theme, wallpaper colors, font, widget colours and Hide amounts. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AppearanceCard(page: PageContext) {
+    val colors = FinTrackTheme.colors
+    val type = FinTrackTheme.type
+
+    Card(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(text = "Theme", style = type.rowTitle, color = colors.text)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip("Same as phone", isSelected = page.themeMode == ThemeMode.SYSTEM, onClick = { page.actions.setThemeMode(ThemeMode.SYSTEM) })
+                Chip("Light", icon = FinTrackIcons.Sun, isSelected = page.themeMode == ThemeMode.LIGHT, onClick = { page.actions.setThemeMode(ThemeMode.LIGHT) })
+                Chip("Dark", icon = FinTrackIcons.Moon, isSelected = page.themeMode == ThemeMode.DARK, onClick = { page.actions.setThemeMode(ThemeMode.DARK) })
+            }
+        }
+
+        // The wallpaper's colors only exist from Android 12 on.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            SwitchRow(
+                title = "Match wallpaper colors",
+                detail = "Use your phone's color palette instead of FinTrack gold",
+                icon = FinTrackIcons.Palette,
+                isOn = page.useWallpaperColors,
+                onChange = page.actions.setUseWallpaperColors,
+            )
+        }
+        // The typeface: each choice is shown in its own font, so you can see what you're picking.
+        Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(text = "Font", style = type.rowTitle, color = colors.text)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (choice in FONT_CHOICES) {
+                    FontChip(choice = choice, isSelected = page.font == choice.font, onClick = { page.actions.setFont(choice.font) })
+                }
+            }
+            val chosen = FONT_CHOICES.firstOrNull { choice -> choice.font == page.font }
+            if (chosen != null) Text(text = chosen.description, style = type.secondary, color = colors.faint)
+        }
+
+        // The home-screen widgets: the phone's colour palette, or FinTrack's own colours.
+        Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(text = "Widget colours", style = type.rowTitle, color = colors.text)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip(
+                    "Phone theme",
+                    icon = FinTrackIcons.Palette,
+                    isSelected = page.widgetColours == WidgetColours.PHONE_THEME,
+                    onClick = { page.actions.setWidgetColours(WidgetColours.PHONE_THEME) },
+                )
+                Chip(
+                    "FinTrack",
+                    isSelected = page.widgetColours == WidgetColours.FINTRACK,
+                    onClick = { page.actions.setWidgetColours(WidgetColours.FINTRACK) },
+                )
+            }
+            Text(
+                text = if (page.widgetColours == WidgetColours.PHONE_THEME) {
+                    "Widgets follow your phone's colour palette (Wallpaper and style), like the rest of your home screen"
+                } else {
+                    "Widgets use FinTrack's gold and charcoal"
+                },
+                style = type.secondary,
+                color = colors.faint,
+            )
+        }
+
+        SwitchRow(
+            title = "Hide amounts",
+            detail = "Blur every amount, for the bus or a shared screen",
+            icon = if (page.amountsHidden) FinTrackIcons.EyeOff else FinTrackIcons.Eye,
+            isOn = page.amountsHidden,
+            onChange = page.actions.setAmountsHidden,
+        )
+    }
+}
+
+@Composable
+private fun DataAndSyncCard(page: PageContext) {
+    val database = page.database
+    val isDemo = database.source == DataSource.DEMO
+    val now = Instant.now()
+
+    Card(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 8.dp)) {
+            LabelValueRow(label = "Source", value = if (isDemo) "Demo data" else "Google Drive · FinTrack/Database")
+            LabelValueRow(
+                label = "Nightly sync",
+                detail = formatTimestamp(database.lastSyncAt).ifEmpty { null },
+                value = formatTimeAgo(database.lastSyncAt, now),
+            )
+            LabelValueRow(label = "Loaded here", value = formatTimeAgo(database.fetchedAt, now))
+            LabelValueRow(label = "Transactions", value = "${database.transactions.size} across ${countOf(database.months.size, "month")}")
+        }
+
+        if (!isDemo) {
+            val syncStatus = page.syncStatus
+            ActionRow(
+                title = if (syncStatus is SyncStatus.Syncing) "Syncing…" else "Sync now",
+                detail = when (syncStatus) {
+                    is SyncStatus.Failed -> syncStatus.message
+                    else -> "Also runs by itself every morning at about 5 am"
+                },
+                icon = FinTrackIcons.Sync,
+                onClick = page.actions.syncNow,
+                showChevron = false,
+            )
+        }
+
+        SwitchRow(
+            title = "Morning summary",
+            detail = if (isDemo) {
+                "A notification after the daily sync. In the demo, use the sample below."
+            } else {
+                "A notification after the daily sync, at about 5 am"
+            },
+            icon = FinTrackIcons.Bell,
+            isOn = page.notificationsEnabled,
+            onChange = page.actions.setNotificationsEnabled,
+        )
+        if (page.notificationsEnabled) {
+            LockScreenPrivacyRow()
+            ActionRow(
+                title = "Send a sample now",
+                detail = "Lock the phone to see the version without amounts",
+                icon = FinTrackIcons.ArrowRight,
+                onClick = page.actions.sendSampleNotification,
+                showChevron = false,
+            )
+        }
+
+        ActionRow(
+            title = "Review",
+            detail = if (page.reviewCount > 0) "${countOf(page.reviewCount, "thing")} waiting" else "Nothing waiting on you",
+            icon = FinTrackIcons.Review,
+            onClick = { page.actions.open(Route.Review) },
+        )
+        if (isDemo) {
+            ActionRow(
+                title = "Exit demo",
+                detail = "Back to the welcome screen",
+                icon = FinTrackIcons.Logout,
+                onClick = page.actions.exitDemo,
+                showChevron = false,
+            )
+        } else {
+            ActionRow(
+                title = "Sign out",
+                detail = "Deletes the copy of your data on this phone",
+                icon = FinTrackIcons.Logout,
+                titleColor = FinTrackTheme.colors.negative,
+                onClick = page.actions.signOut,
+                showChevron = false,
+            )
+        }
+    }
+    Spacer(Modifier.height(Metrics.cardGap))
+}

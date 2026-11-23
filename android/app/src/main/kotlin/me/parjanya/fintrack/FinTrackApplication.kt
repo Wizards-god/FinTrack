@@ -1,0 +1,40 @@
+// The app's process. It owns the few long-lived objects everything else shares: the preferences, the
+// database repository, Google sign-in and the notifier. Each is created the first time something asks
+// for it. The daily sync runs in this process too, even when no screen is open.
+
+package me.parjanya.fintrack
+
+import android.app.Application
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
+import me.parjanya.fintrack.data.AppPreferences
+import me.parjanya.fintrack.data.DatabaseRepository
+import me.parjanya.fintrack.data.Notes
+import me.parjanya.fintrack.data.drive.GoogleAuth
+import me.parjanya.fintrack.notify.Notifier
+import me.parjanya.fintrack.widget.refreshAllWidgets
+
+class FinTrackApplication : Application() {
+    val preferences: AppPreferences by lazy { AppPreferences(this) }
+    val repository: DatabaseRepository by lazy { DatabaseRepository(this) }
+    val googleAuth: GoogleAuth by lazy { GoogleAuth(this) }
+    val notifier: Notifier by lazy { Notifier(this) }
+    val notes: Notes by lazy { Notes(this) }
+
+    /** Work that belongs to the whole process rather than to one screen. */
+    private val processScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    override fun onCreate() {
+        super.onCreate()
+        notifier.createChannels()
+
+        // Whenever different data is loaded (a sync, the demo, signing out), the home-screen widgets
+        // redraw to match. drop(1) skips the empty value the repository starts with.
+        processScope.launch {
+            repository.current.drop(1).collect { refreshAllWidgets(this@FinTrackApplication) }
+        }
+    }
+}

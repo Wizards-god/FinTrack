@@ -1,0 +1,219 @@
+// The handful of Google Drive calls FinTrack makes, all of them reads: find the FinTrack/Database
+// folder, list its files, download one. The same calls as the website's (public/js/google/drive.js).
+//
+// Every function here blocks while it talks to Google, so call them from a background thread.
+
+package me.parjanya.fintrack.data.drive
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+
+private const val DRIVE_API = "https://www.googleapis.com/drive/v3"
+private const val DRIVE_UPLOAD_API = "https://www.googleapis.com/upload/drive/v3"
+
+/** The key in a file's appProperties that marks it as one FinTrack made: { fintrack: "note" }. The website uses it too. */
+private const val APP_PROPERTY = "fintrack"
+private const val FOLDER_MIME_TYPE = "application/vnd.google-apps.folder"
+
+/** Where the database lives in Drive: a folder named Database inside a folder named FinTrack. */
+private const val ROOT_FOLDER_NAME = "FinTrack"
+private const val DATABASE_FOLDER_NAME = "Database"
+
+/** How long to wait for Google before giving up, in milliseconds. */
+private const val CONNECT_TIMEOUT_MS = 15_000
+private const val READ_TIMEOUT_MS = 30_000
+
+/** Drive refused the access token (it expired or was withdrawn). Ask for a fresh one and try again. */
+class SignInNeeded : IOException("Google sign-in has expired.")
+
+/** Drive refused to save: FinTrack hasn't been given permission to save notes yet. */
+class SavingNotAllowed : IOException("Allow FinTrack to save to your Drive first.")
+
+/** Drive answered with an error, or the database isn't where it should be. */
+class DriveProblem(message: String) : IOException(message)
+
+/** One file in Drive, as much of it as FinTrack asks for. */
+@Serializable
+data class DriveFile(
+    val id: String,
+    val name: String = "",
+    val modifiedTime: String = "",
+)
+
+@Serializable
+private data class DriveFileList(
+    val nextPageToken: String? = null,
+    val files: List<DriveFile> = emptyList(),
+)
+
+@Serializable
+private data class DriveParents(val parents: List<String> = emptyList())
+
+/** What Drive is told about a new file. */
+@Serializable
+private data class DriveNewFile(
+    val name: String,
+    val parents: List<String>,
+    val mimeType: String,
+    val appProperties: Map<String, String>,
+)
+
+@Serializable
+private data class DriveErrorBody(val error: DriveErrorDetail? = null)
+
+@Serializable
+private data class DriveErrorDetail(val message: String = "")
+
+private val driveJson = Json { ignoreUnknownKeys = true }
+
+class DriveClient(private val accessToken: String) {
+    /** Finds FinTrack/Database by name and answers its folder id. */
+    fun findDatabaseFolder(): String {
+        val isFolder = "mimeType = '$FOLDER_MIME_TYPE' and trashed = false"
+        val rootFolders = searchFiles("name = ${quoted(ROOT_FOLDER_NAME)} and $isFolder")
+        for (rootFolder in rootFolders) {
+            val databaseFolders = searchFiles("name = ${quoted(DATABASE_FOLDER_NAME)} and '${rootFolder.id}' in parents and $isFolder")
+            if (databaseFolders.isNotEmpty()) return databaseFolders.first().id
+        }
+        throw DriveProblem("Couldn't find a \"$ROOT_FOLDER_NAME/$DATABASE_FOLDER_NAME\" folder in your Drive.")
+    }
+
+    /**
+     * Lists the database files by name. If a name shows up twice (a nightly run that died halfway
+     * through replacing a file), the newest copy wins.
+     */
+    fun listDatabaseFiles(folderId: String): Map<String, DriveFile> {
+        val files = searchFiles("'$folderId' in parents and trashed = false and mimeType != '$FOLDER_MIME_TYPE'")
+        val newestByName = LinkedHashMap<String, DriveFile>()
+        for (file in files) {
+            val alreadySeen = newestByName[file.name]
+            if (alreadySeen == null || file.modifiedTime > alreadySeen.modifiedTime) newestByName[file.name] = file
+        }
+        return newestByName
+    }
+
+    /** A file's content as text. */
+    fun downloadText(fileId: String): String {
+        return get("/files/${encode(fileId)}", mapOf("alt" to "media"))
+    }
+
+    /* ---------------------------------------------------------------------- */
+    /* Saving (needs the drive.file permission, see GoogleAuth)               */
+    /* ---------------------------------------------------------------------- */
+
+    /**
+     * The FinTrack folder: where the nightly sync looks for new files. It's the parent of the Database
+     * folder, so it's found from that.
+     */
+    fun findInboxFolder(databaseFolderId: String): String {
+        val answer = get("/files/${encode(databaseFolderId)}", mapOf("fields" to "parents"))
+        return driveJson.decodeFromString<DriveParents>(answer).parents.firstOrNull()
+            ?: throw DriveProblem("Couldn't find the \"$ROOT_FOLDER_NAME\" folder that holds your database.")
+    }
+
+    /**
+     * Creates a text file in [parentId]. [kind] is kept with the file (in its appProperties) so FinTrack
+     * recognises its own files again without opening them. Answers the new file's id.
+     */
+    fun createTextFile(name: String, parentId: String, text: String, kind: String): String {
+        val details = DriveNewFile(name = name, parents = listOf(parentId), mimeType = "text/plain", appProperties = mapOf(APP_PROPERTY to kind))
+        val detailsJson = driveJson.encodeToString(DriveNewFile.serializer(), details)
+
+        // A "multipart" upload is one request holding two parts: the file's details, then its content.
+        val boundary = "fintrack-${System.currentTimeMillis()}"
+        val lineBreak = "\r\n"
+        val body = "--$boundary${lineBreak}Content-Type: application/json; charset=UTF-8$lineBreak$lineBreak$detailsJson$lineBreak" +
+            "--$boundary${lineBreak}Content-Type: text/plain; charset=UTF-8$lineBreak$lineBreak$text$lineBreak" +
+            "--$boundary--"
+
+        val answer = send("POST", "$DRIVE_UPLOAD_API/files?uploadType=multipart&fields=id", body, "multipart/related; boundary=$boundary")
+        return driveJson.decodeFromString<DriveFile>(answer).id
+    }
+
+    /** Moves a file FinTrack created to Drive's trash (that's how a note is undone). */
+    fun trashFile(fileId: String) {
+        send("PATCH", "$DRIVE_API/files/${encode(fileId)}?fields=id", """{"trashed":true}""", "application/json; charset=UTF-8")
+    }
+
+    /** The files of one [kind] that FinTrack created in a folder and that aren't in the trash. */
+    fun listAppFiles(parentId: String, kind: String): List<DriveFile> {
+        return searchFiles("'$parentId' in parents and trashed = false and appProperties has { key='$APP_PROPERTY' and value=${quoted(kind)} }")
+    }
+
+    /** Runs a Drive search. Results come back in pages; keep asking until there are no more. */
+    private fun searchFiles(query: String): List<DriveFile> {
+        val files = mutableListOf<DriveFile>()
+        var pageToken: String? = null
+        do {
+            val parameters = buildMap {
+                put("q", query)
+                put("fields", "nextPageToken,files(id,name,modifiedTime)")
+                put("pageSize", "1000")
+                put("orderBy", "modifiedTime desc")
+                pageToken?.let { token -> put("pageToken", token) }
+            }
+            val page = driveJson.decodeFromString<DriveFileList>(get("/files", parameters))
+            files.addAll(page.files)
+            pageToken = page.nextPageToken
+        } while (pageToken != null)
+        return files
+    }
+
+    /** Sends one GET request to Drive with the access token and answers the response as text. */
+    private fun get(path: String, parameters: Map<String, String>): String {
+        val query = parameters.entries.joinToString("&") { (name, value) -> "${encode(name)}=${encode(value)}" }
+        return send("GET", "$DRIVE_API$path?$query", body = null, contentType = null)
+    }
+
+    /** Sends one request to Google with the access token, and answers the response as text. */
+    private fun send(method: String, address: String, body: String?, contentType: String?): String {
+        val connection = URL(address).openConnection() as HttpURLConnection
+        try {
+            connection.connectTimeout = CONNECT_TIMEOUT_MS
+            connection.readTimeout = READ_TIMEOUT_MS
+            connection.setRequestProperty("Authorization", "Bearer $accessToken")
+            // HttpURLConnection doesn't know PATCH, so it goes as a POST that Google reads as a PATCH.
+            if (method == "PATCH") {
+                connection.requestMethod = "POST"
+                connection.setRequestProperty("X-HTTP-Method-Override", "PATCH")
+            } else {
+                connection.requestMethod = method
+            }
+            if (body != null) {
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", contentType)
+                connection.outputStream.use { stream -> stream.write(body.toByteArray(Charsets.UTF_8)) }
+            }
+
+            val status = connection.responseCode
+            if (status == HttpURLConnection.HTTP_UNAUTHORIZED) throw SignInNeeded()
+            // A refused save means FinTrack hasn't been given permission to save yet.
+            if (status == HttpURLConnection.HTTP_FORBIDDEN && body != null) throw SavingNotAllowed()
+            if (status !in 200..299) throw DriveProblem(errorMessage(connection, status))
+
+            return connection.inputStream.bufferedReader(Charsets.UTF_8).use { reader -> reader.readText() }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    /** Reads Google's error answer, if it sent one; otherwise the status code will have to do. */
+    private fun errorMessage(connection: HttpURLConnection, status: Int): String {
+        val fallback = "Drive returned $status"
+        return try {
+            val body = connection.errorStream?.bufferedReader(Charsets.UTF_8)?.use { reader -> reader.readText() }.orEmpty()
+            driveJson.decodeFromString<DriveErrorBody>(body).error?.message?.ifEmpty { null } ?: fallback
+        } catch (_: Exception) {
+            fallback
+        }
+    }
+
+    /** Drive's search language puts names in single quotes, so quotes and backslashes need escaping. */
+    private fun quoted(text: String): String = "'" + text.replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+    private fun encode(text: String): String = URLEncoder.encode(text, "UTF-8")
+}

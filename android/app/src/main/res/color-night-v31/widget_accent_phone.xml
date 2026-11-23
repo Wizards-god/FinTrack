@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Filled bars for "Phone theme": the palette's accent. (Android 12+: the phone's palette.) -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:color="@android:color/system_accent1_200" />
+</selector>

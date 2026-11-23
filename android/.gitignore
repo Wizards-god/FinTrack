@@ -1,0 +1,17 @@
+# Build output and Gradle's own working folders
+build/
+.gradle/
+.kotlin/
+
+# Points at the Android SDK on this computer
+local.properties
+
+# Android Studio
+.idea/
+*.iml
+captures/
+
+# Signing keys never belong in the repo
+*.jks
+*.keystore
+keystore.properties

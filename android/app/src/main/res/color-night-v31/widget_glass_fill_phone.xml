@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The glass tint for "Phone theme": the palette's own neutral, see-through. (Android 12+: the phone's palette.) -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:color="@android:color/system_neutral1_900"
+        android:alpha="0.78" />
+</selector>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App shortcut icon: Insights. The page's line icon in gold on a charcoal circle. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="@color/brand_charcoal"
+        android:pathData="M2 24a22 22 0 1 0 44 0a22 22 0 1 0 -44 0z" />
+    <group
+        android:translateX="12"
+        android:translateY="12">
+        <path
+            android:pathData="M8.5 14.2a6 6 0 1 1 7 0c-.6.5-1 1.2-1 2v.3h-5v-.3c0-.8-.4-1.5-1-2zM9.5 19.5h5M10.5 22h3"
+            android:strokeColor="@color/brand_gold"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="1.75" />
+    </group>
+</vector>

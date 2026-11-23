@@ -1,0 +1,260 @@
+// The detail sheet: everything about one transaction. It slides up from the bottom, and the back
+// gesture or a swipe down closes it. The same content as the website's (public/js/ui/transaction-sheet.js).
+
+package me.parjanya.fintrack.ui.screens.transaction
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import me.parjanya.fintrack.core.data.DataSource
+import me.parjanya.fintrack.core.data.Database
+import me.parjanya.fintrack.core.data.Transaction
+import me.parjanya.fintrack.core.data.TransactionStatus
+import me.parjanya.fintrack.core.finance.KIND_DESCRIPTIONS
+import me.parjanya.fintrack.core.format.formatClockTime
+import me.parjanya.fintrack.core.format.formatLongDate
+import me.parjanya.fintrack.core.format.formatMoney
+import me.parjanya.fintrack.core.format.formatShortDate
+import me.parjanya.fintrack.core.format.formatSignedMoney
+import me.parjanya.fintrack.ui.components.ActionRow
+import me.parjanya.fintrack.ui.components.AmountText
+import me.parjanya.fintrack.ui.components.FlagPill
+import me.parjanya.fintrack.ui.components.LabelValueRow
+import me.parjanya.fintrack.ui.components.NoteBox
+import me.parjanya.fintrack.ui.components.hiddenWhenPrivate
+import me.parjanya.fintrack.ui.icons.FinTrackIcons
+import me.parjanya.fintrack.ui.theme.FinTrackTheme
+import me.parjanya.fintrack.ui.theme.Metrics
+import me.parjanya.fintrack.ui.theme.Shapes
+
+/** Where a transaction came from, in plain words. */
+private fun sourceName(source: String): String = when {
+    source == "cashflow" -> "Bank feed"
+    source == "manual" -> "Added by hand"
+    source == "override" -> "Your override note"
+    source.endsWith("_screenshot") -> "Card app screenshot"
+    else -> source.ifEmpty { "—" }
+}
+
+/** Who sorted a transaction into its category, in plain words. */
+private fun sortedByName(sortedBy: String): String = when (sortedBy) {
+    "rule" -> "A standing rule"
+    "claude" -> "Claude"
+    "override" -> "Your override note"
+    "receipt" -> "Matched receipt"
+    "user" -> "You"
+    else -> sortedBy.ifEmpty { "—" }
+}
+
+/** The heading over a flag's explanation. */
+private fun flagTitle(flagType: String): String = when (flagType) {
+    "needs_receipt" -> "Needs a receipt"
+    "unclear" -> "Unclear"
+    "check" -> "Check my guess"
+    "unmatched" -> "Unmatched"
+    else -> "Review"
+}
+
+/**
+ * @param onOpenTransaction shows another transaction in the sheet: the other half of a transfer or refund
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TransactionSheet(
+    database: Database,
+    transaction: Transaction,
+    onOpenTransaction: (Transaction) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = FinTrackTheme.colors
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false),
+        shape = Shapes.sheet,
+        containerColor = colors.surface,
+        contentColor = colors.text,
+        scrimColor = colors.scrim,
+        tonalElevation = 0.dp,
+        dragHandle = { SheetHandle() },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = Metrics.textMargin)
+                .padding(bottom = 24.dp),
+        ) {
+            SheetHeader(transaction)
+            FlagSection(transaction)
+            NoteSection(transaction)
+            SplitSection(transaction)
+            ReceiptSection(database, transaction)
+            DetailsSection(database, transaction, onOpenTransaction)
+        }
+    }
+}
+
+/** The short bar at the top of a sheet that says "drag me". */
+@Composable
+private fun SheetHandle() {
+    Box(
+        modifier = Modifier
+            .padding(top = 10.dp, bottom = 14.dp)
+            .size(width = 40.dp, height = 4.dp)
+            .clip(Shapes.pill)
+            .background(FinTrackTheme.colors.axisLine),
+    )
+}
+
+/** The kind, the amount, the merchant, the day, and what the kind means for the totals. */
+@Composable
+private fun SheetHeader(transaction: Transaction) {
+    val colors = FinTrackTheme.colors
+    val type = FinTrackTheme.type
+
+    val kind = KIND_DESCRIPTIONS[transaction.kind]
+    val isMoneyIn = transaction.amount > 0
+    val time = if (transaction.time != null) " · ${formatClockTime(transaction.time)}" else ""
+    val reversed = if (transaction.status == TransactionStatus.REVERSED) " · reversed" else ""
+    val pending = if (transaction.status == TransactionStatus.PENDING) " · pending" else ""
+
+    Text(
+        text = kind?.label ?: transaction.kind.wireName,
+        style = type.caption.copy(fontWeight = FontWeight.SemiBold),
+        color = colors.muted,
+        modifier = Modifier
+            .clip(Shapes.pill)
+            .background(colors.surfaceRaised)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+    )
+
+    AmountText(
+        text = formatSignedMoney(transaction.amount),
+        style = type.heroNumber.copy(fontSize = type.heroNumber.fontSize * 0.8f),
+        color = if (isMoneyIn && !transaction.isExcluded) colors.positive else colors.text,
+        modifier = Modifier.padding(top = 12.dp),
+    )
+    Text(text = transaction.merchant, style = type.cardTitle, color = colors.text, modifier = Modifier.padding(top = 2.dp).semantics { heading() })
+    Text(text = formatLongDate(transaction.date) + time + reversed + pending, style = type.secondary, color = colors.muted, modifier = Modifier.padding(top = 2.dp))
+
+    if (kind != null) {
+        Text(text = kind.explanation, style = type.secondary, color = colors.faint, modifier = Modifier.padding(top = 10.dp))
+    }
+}
+
+@Composable
+private fun FlagSection(transaction: Transaction) {
+    val flag = transaction.flag ?: return
+    val colors = FinTrackTheme.colors
+
+    NoteBox(modifier = Modifier.padding(top = 16.dp), color = colors.warning.copy(alpha = 0.10f)) {
+        FlagPill(flagTitle(flag.type))
+        Text(text = flag.message, style = FinTrackTheme.type.secondary, color = colors.text, modifier = Modifier.padding(top = 6.dp).hiddenWhenPrivate())
+    }
+}
+
+@Composable
+private fun NoteSection(transaction: Transaction) {
+    if (transaction.note.isEmpty()) return
+    SectionTitle("Note")
+    Text(text = transaction.note, style = FinTrackTheme.type.body, color = FinTrackTheme.colors.text, modifier = Modifier.hiddenWhenPrivate())
+}
+
+/** The parts of a transaction that was counted as two kinds. */
+@Composable
+private fun SplitSection(transaction: Transaction) {
+    val split = transaction.split ?: return
+    SectionTitle("Split")
+    for (part in split) {
+        val kindLabel = KIND_DESCRIPTIONS[part.kind]?.label ?: part.kind.wireName
+        LabelValueRow(label = part.category, detail = kindLabel, value = formatMoney(part.amount), isAmount = true)
+    }
+}
+
+@Composable
+private fun ReceiptSection(database: Database, transaction: Transaction) {
+    val receipt = transaction.receipt ?: return
+    val colors = FinTrackTheme.colors
+    val type = FinTrackTheme.type
+
+    SectionTitle("Receipt")
+    if (receipt.summary.isNotEmpty()) {
+        Text(text = receipt.summary, style = type.body, color = colors.text, modifier = Modifier.hiddenWhenPrivate())
+    }
+    Row(modifier = Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(FinTrackIcons.Receipt, contentDescription = null, tint = colors.faint, modifier = Modifier.size(16.dp))
+        // The demo has no real files to open, so it just names the receipt.
+        val demoMark = if (database.source == DataSource.DEMO) " (demo)" else ""
+        Text(text = receipt.fileName.ifEmpty { "receipt" } + demoMark, style = type.secondary, color = colors.faint)
+    }
+}
+
+/** Account, category, where it came from, and the transaction it's linked to. */
+@Composable
+private fun DetailsSection(database: Database, transaction: Transaction, onOpenTransaction: (Transaction) -> Unit) {
+    val account = database.accounts[transaction.accountId]
+    val pairedTransaction = if (transaction.pairedId.isNotEmpty()) database.transactionsById[transaction.pairedId] else null
+    val counterpartyLabel = if (transaction.amount < 0) "To" else "From"
+
+    SectionTitle("Details")
+    val accountDetail = if (account != null && account.mask.isNotEmpty()) "··${account.mask}" else null
+    LabelValueRow(label = "Account", value = database.accountName(transaction.accountId), detail = accountDetail)
+    if (!transaction.isExcluded && transaction.category.isNotEmpty()) {
+        LabelValueRow(label = "Category", value = transaction.category, detail = transaction.group)
+    }
+    if (transaction.counterpartyId.isNotEmpty()) {
+        LabelValueRow(label = counterpartyLabel, value = database.accountName(transaction.counterpartyId))
+    }
+    LabelValueRow(label = "Source", value = sourceName(transaction.source))
+    LabelValueRow(label = "Sorted by", value = sortedByName(transaction.sortedBy))
+    if (transaction.bankText.isNotEmpty()) {
+        LabelValueRow(label = "Bank description", value = transaction.bankText)
+    }
+
+    if (pairedTransaction != null) {
+        Spacer(Modifier.height(6.dp))
+        ActionRow(
+            title = "Linked: ${pairedTransaction.merchant}",
+            detail = "${formatShortDate(pairedTransaction.date)} · ${database.accountName(pairedTransaction.accountId)}",
+            onClick = { onOpenTransaction(pairedTransaction) },
+            modifier = Modifier.padding(horizontal = 0.dp),
+        )
+    }
+}
+
+/** The small heading over each part of the sheet. */
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text = text,
+        style = FinTrackTheme.type.sectionHeader,
+        color = FinTrackTheme.colors.accent,
+        modifier = Modifier.padding(top = 20.dp, bottom = 6.dp).semantics { heading() },
+    )
+}

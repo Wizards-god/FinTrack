@@ -1,0 +1,164 @@
+// FinTrack's notifications.
+//
+// Each one is posted as two versions. The full version, with amounts, is marked private, and comes
+// with a "public version" that never names an amount or a merchant: "October is running 15% ahead of
+// September". (This is Android's VISIBILITY_PRIVATE, the thing the website could never do.)
+//
+// One catch, found by testing: Android only swaps in the public version on the lock screen when the
+// PHONE is set to hide sensitive notification content. With the phone's default ("show all content"),
+// Android puts the private version on the lock screen as it is, and an app can't override that.
+// So FinTrack checks the phone's setting first (see lockScreenHidesContent), and only includes
+// amounts when the lock screen will hide them. Otherwise both versions are the discreet one, and
+// Accounts says how to switch the phone's setting.
+//
+// While Hide amounts is on, even the unlocked version stays free of figures.
+
+package me.parjanya.fintrack.notify
+
+import android.Manifest
+import android.app.Notification
+import android.app.KeyguardManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import me.parjanya.fintrack.MainActivity
+import me.parjanya.fintrack.R
+import me.parjanya.fintrack.core.notify.MorningMessage
+import me.parjanya.fintrack.core.notify.morningMessage
+import me.parjanya.fintrack.data.LoadedData
+import java.time.LocalDate
+
+/** The channel the daily summary arrives on. You can silence or restyle it in the phone's settings. */
+private const val SUMMARY_CHANNEL_ID = "daily-summary"
+
+/** The channel for "open FinTrack to sign in again". */
+private const val ACCOUNT_CHANNEL_ID = "account"
+
+/** One id per kind of notification, so a new summary replaces yesterday's instead of piling up. */
+private const val SUMMARY_NOTIFICATION_ID = 1
+private const val SIGN_IN_NOTIFICATION_ID = 2
+
+/** The phone's "show sensitive content on the lock screen" setting (Settings.Secure, not in the public API). */
+private const val ALLOW_PRIVATE_NOTIFICATIONS_SETTING = "lock_screen_allow_private_notifications"
+
+/** FinTrack gold, for the small icon. */
+private const val ACCENT_COLOR = 0xFFC6A15E.toInt()
+
+class Notifier(private val context: Context) {
+    /**
+     * Tells Android about FinTrack's kinds of notification. Safe to call every time the app starts.
+     * Each channel is marked private too, so the phone's "hide sensitive content" setting applies.
+     */
+    fun createChannels() {
+        val summary = NotificationChannel(SUMMARY_CHANNEL_ID, "Daily summary", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = "A short summary each morning, after the daily sync"
+            lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+        }
+        val account = NotificationChannel(ACCOUNT_CHANNEL_ID, "Sign-in", NotificationManager.IMPORTANCE_LOW).apply {
+            description = "When FinTrack needs you to sign in to Google again"
+            lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+        }
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(summary)
+        manager.createNotificationChannel(account)
+    }
+
+    /** True when Android will actually show a notification: the permission is given and they aren't blocked. */
+    fun canNotify(): Boolean {
+        val hasPermission = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        return hasPermission && NotificationManagerCompat.from(context).areNotificationsEnabled()
+    }
+
+    /**
+     * Whether the lock screen will hide what a private notification says: true only when the phone has
+     * a secure lock (PIN, pattern, password or biometrics) AND is set to hide sensitive content on the
+     * lock screen. Null when Android won't say.
+     *
+     * The setting is "lock_screen_allow_private_notifications": 1 shows everything, 0 hides content.
+     * On a Galaxy it's Settings > Notifications > Lock screen notifications > Hide content.
+     */
+    fun lockScreenHidesContent(): Boolean? {
+        val keyguard = context.getSystemService(KeyguardManager::class.java)
+        if (!keyguard.isDeviceSecure) return false // anyone can open the phone, so nothing is hidden from them
+
+        return try {
+            val allowsPrivateContent = Settings.Secure.getInt(context.contentResolver, ALLOW_PRIVATE_NOTIFICATIONS_SETTING, 1)
+            allowsPrivateContent == 0
+        } catch (_: SecurityException) {
+            null // this Android version doesn't let apps read it
+        }
+    }
+
+    /**
+     * Posts the morning summary for [today].
+     *
+     * @param amountsHidden Hide amounts is on, so the unlocked version stays free of figures as well
+     */
+    fun postMorningSummary(data: LoadedData, today: LocalDate, amountsHidden: Boolean) {
+        if (!canNotify()) return
+
+        // Amounts only when they're safe: the lock screen will hide them, and Hide amounts is off.
+        val amountsAreSafe = lockScreenHidesContent() == true && !amountsHidden
+        val discreet = morningMessage(data.database, data.settings.budgets, today, showAmounts = false)
+        val detailed = if (amountsAreSafe) morningMessage(data.database, data.settings.budgets, today, showAmounts = true) else discreet
+
+        val lockScreenVersion = summaryBuilder(discreet).build()
+        val notification = summaryBuilder(detailed)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(lockScreenVersion)
+            .build()
+
+        post(SUMMARY_NOTIFICATION_ID, notification)
+    }
+
+    /** The daily sync couldn't run because Google wants you to sign in again. */
+    fun postSignInNeeded() {
+        if (!canNotify()) return
+        val notification = NotificationCompat.Builder(context, ACCOUNT_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(ACCENT_COLOR)
+            .setContentTitle("Open FinTrack to sign in again")
+            .setContentText("Today's sync is waiting for Google sign-in.")
+            .setContentIntent(openApp("accounts"))
+            .setAutoCancel(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC) // nothing private in it
+            .build()
+        post(SIGN_IN_NOTIFICATION_ID, notification)
+    }
+
+    private fun summaryBuilder(message: MorningMessage): NotificationCompat.Builder {
+        return NotificationCompat.Builder(context, SUMMARY_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(ACCENT_COLOR)
+            .setContentTitle(message.title)
+            .setContentText(message.body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message.body)) // room for the whole message when expanded
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setContentIntent(openApp("overview"))
+            .setAutoCancel(true)
+    }
+
+    /** Tapping a notification opens FinTrack on a page: fintrack://open/<page>. */
+    private fun openApp(page: String): PendingIntent {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("fintrack://open/$page"), context, MainActivity::class.java)
+        return PendingIntent.getActivity(context, page.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+
+    private fun post(id: Int, notification: Notification) {
+        try {
+            NotificationManagerCompat.from(context).notify(id, notification)
+        } catch (_: SecurityException) {
+            // The permission was taken away between the check and the post. Nothing to show, then.
+        }
+    }
+}

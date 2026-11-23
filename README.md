@@ -154,6 +154,15 @@ A wire that's partly tuition gets split. Say $27,000 arrives and $26,491 goes to
 - The card balance comes from my newest card screenshot.
 - Money already moved to a brokerage isn't in any of these accounts, so it never counts.
 
+## Android app
+
+`android/` is a native Android app for the same data, built for a Galaxy on One UI 9: Overview,
+Spendable (with the 30-day forecast), Activity with the full search language, Insights, Flow, Accounts
+and Review, a home-screen widget, app shortcuts, a sync by itself at about 5 am, and a morning summary
+notification that keeps amounts off the lock screen. It doesn't load the website's code: the money logic
+is translated to Kotlin, and tests check it against the website's own answers. How to build, install
+and connect it, and what it can't do yet: [android/README.md](android/README.md).
+
 ## Run it on this computer
 
 | Where | How |
@@ -225,6 +234,7 @@ sync/
   morning_notification.py  the 6 am summary the nightly job sends to the ntfy app
   NIGHTLY_SYNC.md          the nightly job's instructions (git-ignored: it names my accounts, family and Drive folders)
 vercel.json                hosting settings: serve public/, security headers
+android/                   the native Android app (its own README explains it)
 ```
 
 There's no build step and there are no dependencies. The only third parties the app loads are Google Fonts (Poppins, and Tiro Devanagari Sanskrit for the verses) and Google Identity Services (sign-in). Its Content Security Policy blocks everything else.

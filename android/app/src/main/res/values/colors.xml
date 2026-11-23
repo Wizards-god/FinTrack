@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Only the colors Android needs before the app's own code runs: the window behind the first
+         frame, the splash screen and the launcher icon. Everything else is in ui/theme/Colors.kt. -->
+    <color name="window_background">#F5F4F1</color>
+    <color name="brand_charcoal">#1C1C1B</color>
+    <color name="brand_gold">#C6A15E</color>
+</resources>

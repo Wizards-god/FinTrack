@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The app draws everything itself with Compose. This theme only sets up the window: no title
+         bar, the app's background color from the very first frame, and see-through system bars so
+         the content runs edge to edge. -->
+    <style name="Theme.FinTrack" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+
+    <!-- What shows while the app starts: the FinTrack mark on the app's background, then Theme.FinTrack. -->
+    <style name="Theme.FinTrack.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/window_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash</item>
+        <item name="postSplashScreenTheme">@style/Theme.FinTrack</item>
+    </style>
+</resources>
