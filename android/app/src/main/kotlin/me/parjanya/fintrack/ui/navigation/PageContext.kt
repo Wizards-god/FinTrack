@@ -1,0 +1,97 @@
+// What every page is handed: the data to show, and the few things any page can do (open a
+// transaction, jump to another page, switch Hide amounts).
+
+package me.parjanya.fintrack.ui.navigation
+
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import me.parjanya.fintrack.SyncStatus
+import me.parjanya.fintrack.data.AppFont
+import me.parjanya.fintrack.data.PendingNote
+import me.parjanya.fintrack.data.WidgetColours
+import me.parjanya.fintrack.core.data.AppSettings
+import me.parjanya.fintrack.core.data.Database
+import me.parjanya.fintrack.core.data.Transaction
+import me.parjanya.fintrack.ui.components.BarIconButton
+import me.parjanya.fintrack.ui.components.PeriodSelection
+import me.parjanya.fintrack.ui.icons.FinTrackIcons
+import me.parjanya.fintrack.ui.theme.ThemeMode
+import java.time.LocalDate
+
+@Stable
+class PageContext(
+    val database: Database,
+    val settings: AppSettings,
+    /** The day the numbers are worked out for (in the demo, the day its history ends). */
+    val today: LocalDate,
+    /** Today on this phone's calendar. */
+    val realToday: LocalDate,
+    val periodSelection: PeriodSelection,
+    /** How many things are waiting in Review. */
+    val reviewCount: Int,
+    val amountsHidden: Boolean,
+    val themeMode: ThemeMode,
+    val useWallpaperColors: Boolean,
+    /** The typeface the app is set in. */
+    val font: AppFont,
+    /** Where the home-screen widgets take their colours from. */
+    val widgetColours: WidgetColours,
+    /** The morning summary is switched on. */
+    val notificationsEnabled: Boolean,
+    /** What the connection to Google Drive is doing right now. */
+    val syncStatus: SyncStatus,
+    /** Notes for the nightly sync that haven't been applied yet. */
+    val notes: List<PendingNote>,
+    val actions: PageActions,
+)
+
+/** The things a page can ask the app to do. */
+@Stable
+class PageActions(
+    val selectPeriod: (PeriodSelection) -> Unit,
+    /** Opens the detail sheet for a transaction. */
+    val openTransaction: (Transaction) -> Unit,
+    /** Moves to another page. */
+    val open: (Route) -> Unit,
+    /** Goes back to the page before this one. */
+    val goBack: () -> Unit,
+    val setAmountsHidden: (Boolean) -> Unit,
+    val setThemeMode: (ThemeMode) -> Unit,
+    val setUseWallpaperColors: (Boolean) -> Unit,
+    val setFont: (AppFont) -> Unit,
+    val setWidgetColours: (WidgetColours) -> Unit,
+    /** Switches the morning summary on or off (asking Android for permission the first time). */
+    val setNotificationsEnabled: (Boolean) -> Unit,
+    /** Posts the morning summary right now, to see what it looks like. */
+    val sendSampleNotification: () -> Unit,
+    /** Downloads the newest database from Google Drive (signing in first if needed). */
+    val syncNow: () -> Unit,
+    val signOut: () -> Unit,
+    /** Keeps a note for the nightly sync, and sends it to Drive when it can. */
+    val addNote: (String) -> Unit,
+    /** Takes a note back. */
+    val undoNote: (PendingNote) -> Unit,
+    val exitDemo: () -> Unit,
+)
+
+/**
+ * The two buttons every tab has at the right of its top bar: Hide amounts, and the Review flag with
+ * its count of things waiting.
+ */
+@Composable
+fun RowScope.StandardBarActions(page: PageContext) {
+    // It works like a mute button: its name never changes, and the icon shows the current state.
+    BarIconButton(
+        icon = if (page.amountsHidden) FinTrackIcons.EyeOff else FinTrackIcons.Eye,
+        label = if (page.amountsHidden) "Hide amounts, on" else "Hide amounts, off",
+        isActive = page.amountsHidden,
+        onClick = { page.actions.setAmountsHidden(!page.amountsHidden) },
+    )
+    BarIconButton(
+        icon = FinTrackIcons.Review,
+        label = "Review",
+        badgeCount = page.reviewCount,
+        onClick = { page.actions.open(Route.Review) },
+    )
+}

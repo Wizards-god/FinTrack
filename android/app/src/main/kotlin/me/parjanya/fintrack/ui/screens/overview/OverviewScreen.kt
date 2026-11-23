@@ -1,0 +1,425 @@
+// Overview: what you spent this month, how it compares with last month, where it went, and what
+// needs a look. The same page as the website's (public/js/views/overview.js).
+
+package me.parjanya.fintrack.ui.screens.overview
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import me.parjanya.fintrack.core.data.Database
+import me.parjanya.fintrack.core.data.Kind
+import me.parjanya.fintrack.core.data.Transaction
+import me.parjanya.fintrack.core.finance.Pace
+import me.parjanya.fintrack.core.finance.Period
+import me.parjanya.fintrack.core.finance.Totals
+import me.parjanya.fintrack.core.finance.groupPaletteSlot
+import me.parjanya.fintrack.core.finance.isInPeriod
+import me.parjanya.fintrack.core.finance.paceAgainstLastMonth
+import me.parjanya.fintrack.core.finance.runningSpendingByDay
+import me.parjanya.fintrack.core.finance.spendableMoney
+import me.parjanya.fintrack.core.finance.summarizeTransactions
+import me.parjanya.fintrack.core.format.countOf
+import me.parjanya.fintrack.core.format.formatBalance
+import me.parjanya.fintrack.core.format.formatMoney
+import me.parjanya.fintrack.core.format.formatMonthAndYear
+import me.parjanya.fintrack.core.format.formatMonthName
+import me.parjanya.fintrack.core.format.formatShortMonthName
+import me.parjanya.fintrack.core.format.formatSignedMoney
+import me.parjanya.fintrack.core.format.splitMoney
+import me.parjanya.fintrack.core.finance.MonthProjection
+import me.parjanya.fintrack.core.finance.projectMonthEnd
+import me.parjanya.fintrack.core.format.formatShortDate
+import me.parjanya.fintrack.core.format.formatWholeDollars
+import me.parjanya.fintrack.ui.charts.BarRow
+import me.parjanya.fintrack.ui.charts.ChartBandPoint
+import me.parjanya.fintrack.ui.charts.CategoryBars
+import me.parjanya.fintrack.ui.charts.ChartLine
+import me.parjanya.fintrack.ui.charts.ChartPoint
+import me.parjanya.fintrack.ui.charts.LineChart
+import me.parjanya.fintrack.ui.components.AmountText
+import me.parjanya.fintrack.ui.components.Card
+import me.parjanya.fintrack.ui.components.CardLink
+import me.parjanya.fintrack.ui.components.EmptyState
+import me.parjanya.fintrack.ui.components.FinTrackScreen
+import me.parjanya.fintrack.ui.components.NoteBox
+import me.parjanya.fintrack.ui.components.PeriodPicker
+import me.parjanya.fintrack.ui.components.TransactionRow
+import me.parjanya.fintrack.ui.components.hiddenWhenPrivate
+import me.parjanya.fintrack.ui.icons.FinTrackIcons
+import me.parjanya.fintrack.ui.navigation.PageContext
+import me.parjanya.fintrack.ui.navigation.Route
+import me.parjanya.fintrack.ui.navigation.StandardBarActions
+import me.parjanya.fintrack.ui.theme.FinTrackTheme
+import me.parjanya.fintrack.ui.theme.Metrics
+import java.time.LocalDate
+import java.time.YearMonth
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/** How many transactions the Recent card shows. */
+private const val RECENT_COUNT = 7
+
+/** How many flagged transactions "Needs a look" previews before sending you to Review. */
+private const val FLAGGED_PREVIEW_COUNT = 3
+
+/** Amounts smaller than this are floating-point dust, not money. */
+private const val DUST = 0.004
+
+@Composable
+fun OverviewScreen(page: PageContext) {
+    val database = page.database
+    val period = page.periodSelection.period
+    val today = page.today
+
+    // The sums for the period on screen. Worked out again only when the data or the period changes.
+    val transactions = remember(database, period) { database.transactions.filter { transaction -> isInPeriod(transaction, period) } }
+    val totals = remember(database, transactions) { summarizeTransactions(database, transactions) }
+
+    // Where the month is heading. Only the month that contains "today" has one.
+    val projection = remember(database, period, today) {
+        (period as? Period.Month)?.let { monthPeriod -> projectMonthEnd(database, monthPeriod.month, today) }
+    }
+
+    val greeting = if (database.ownerName.isNotEmpty()) "Hi ${database.ownerName}, here's" else "Here's"
+    val what = when (period) {
+        is Period.Month -> formatMonthAndYear(period.month)
+        is Period.AllTime -> "everything so far"
+    }
+
+    FinTrackScreen(
+        title = "Overview",
+        subtitle = "$greeting $what.",
+        actions = { StandardBarActions(page) },
+    ) {
+        item(key = "period") {
+            PeriodPicker(page.periodSelection, database, page.realToday, page.actions.selectPeriod)
+        }
+        item(key = "spent") { SpentHero(database, period, totals, today, projection) }
+        item(key = "stats") { StatTiles(page, totals) }
+        item(key = "where-it-went") { WhereItWentCard(page, period, totals) }
+        if (period is Period.Month) {
+            item(key = "pace") { SpendingPaceCard(database, period.month, today, projection) }
+            item(key = "budgets") {
+                BudgetsCard(
+                    database = database,
+                    budgets = page.settings.budgets,
+                    month = period.month,
+                    today = today,
+                    onOpenCategory = { category -> page.actions.open(Route.Activity(category = category)) },
+                )
+            }
+        }
+        item(key = "recent") { RecentCard(page, transactions) }
+        item(key = "needs-a-look") { NeedsALookCard(page, transactions, totals) }
+    }
+}
+
+/* -------------------------------------------------------------------------- */
+/* The big number                                                             */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Spent this month, how that compares with last month at the same point, how many purchases, and
+ * the average per day.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SpentHero(database: Database, period: Period, totals: Totals, today: LocalDate, projection: MonthProjection?) {
+    val colors = FinTrackTheme.colors
+    val type = FinTrackTheme.type
+
+    val month = (period as? Period.Month)?.month
+    val pace = remember(database, month, today) { month?.let { paceAgainstLastMonth(database, it, today) } }
+    val daysSoFar = month?.let { if (YearMonth.from(today) == it) today.dayOfMonth else it.lengthOfMonth() }
+    val amount = splitMoney(totals.spent)
+
+    Card(contentPadding = androidx.compose.foundation.layout.PaddingValues(24.dp)) {
+        Text(
+            text = if (month != null) "Spent in ${formatMonthName(month)}" else "Spent all time",
+            style = type.secondary.copy(fontWeight = FontWeight.Medium),
+            color = colors.muted,
+        )
+
+        // "$757" large with ".73" smaller beside it, sharing a baseline.
+        Row(modifier = Modifier.padding(top = 4.dp).hiddenWhenPrivate()) {
+            Text(text = amount.whole, style = type.heroNumber, color = colors.text, modifier = Modifier.alignByBaseline())
+            Text(text = amount.cents, style = type.heroCents, color = colors.muted, modifier = Modifier.alignByBaseline())
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (pace != null) PaceComparison(pace)
+            Text(text = countOf(totals.purchaseCount, "purchase"), style = type.secondary, color = colors.muted)
+            if (daysSoFar != null) {
+                Row {
+                    AmountText(text = formatMoney(totals.spent / maxOf(daysSoFar, 1)), style = type.secondary.copy(fontFeatureSettings = "tnum"), color = colors.muted)
+                    Text(text = "/day", style = type.secondary, color = colors.muted)
+                }
+            }
+            // "On pace for about $1,166 by Oct 31": not for a month that's over, on its last day, or with nothing to go on.
+            if (projection != null && projection.daysLeft > 0 && projection.projected >= 0.5) {
+                Text(
+                    text = "On pace for about ${formatWholeDollars(projection.projected)} by ${formatShortDate(projection.month.atEndOfMonth())}",
+                    style = type.secondary,
+                    color = colors.muted,
+                    modifier = Modifier.hiddenWhenPrivate(),
+                )
+            }
+        }
+    }
+}
+
+/** "↓ $42.10 (18%) vs September by day 16": green when you've spent less than last month had by now. */
+@Composable
+private fun PaceComparison(pace: Pace) {
+    val colors = FinTrackTheme.colors
+    val type = FinTrackTheme.type
+
+    val difference = pace.spentSoFar - pace.lastMonthByThen
+    val spentLess = difference <= 0
+    val percent = if (pace.lastMonthByThen > 0) (abs(difference) / pace.lastMonthByThen * 100).roundToInt() else null
+    val size = formatMoney(abs(difference)) + if (percent != null) " ($percent%)" else ""
+    val color = if (spentLess) colors.positive else colors.text
+
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Icon(
+            imageVector = if (spentLess) FinTrackIcons.ArrowDown else FinTrackIcons.ArrowUp,
+            contentDescription = if (spentLess) "Less" else "More",
+            tint = color,
+            modifier = Modifier.size(14.dp),
+        )
+        AmountText(text = size, style = type.secondary.copy(fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum"), color = color)
+        Text(text = "vs ${formatMonthName(pace.previousMonth)} by day ${pace.day}", style = type.secondary, color = colors.muted)
+    }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Four small figures                                                         */
+/* -------------------------------------------------------------------------- */
+
+/** Money in, Net, Spendable and Invested, two to a row. */
+@Composable
+private fun StatTiles(page: PageContext, totals: Totals) {
+    val colors = FinTrackTheme.colors
+    val money = remember(page.database) { spendableMoney(page.database) }
+
+    val otherMoneyIn = totals.moneyIn - totals.familySupport
+    val familyPart = if (totals.familySupport > 0) "Family Support ${formatMoney(totals.familySupport)}" else "No Family Support"
+    val otherPart = if (otherMoneyIn > DUST) " · other ${formatMoney(otherMoneyIn)}" else ""
+
+    val tuitionLeftOut = if (totals.tuitionOut != 0.0) totals.tuitionOut else totals.tuitionIn
+    val investedNote = if (tuitionLeftOut != 0.0) "Tuition ${formatMoney(tuitionLeftOut)} left out" else "Not counted as spending"
+
+    Column(verticalArrangement = Arrangement.spacedBy(Metrics.cardGap)) {
+        // IntrinsicSize.Max: both tiles in a row are as tall as the taller one.
+        Row(modifier = Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(Metrics.cardGap)) {
+            StatTile(label = "Money in", value = formatMoney(totals.moneyIn), note = familyPart + otherPart, modifier = Modifier.weight(1f).fillMaxHeight())
+            StatTile(
+                label = "Net",
+                value = formatSignedMoney(totals.net),
+                note = "Money in minus spending",
+                valueColor = if (totals.net > 0) colors.positive else colors.text,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+            )
+        }
+        Row(modifier = Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(Metrics.cardGap)) {
+            StatTile(
+                label = "Spendable",
+                value = formatBalance(money.spendable),
+                note = if (money.creditCards.isNotEmpty()) "After ${formatMoney(money.owed)} owed on the card" else "Cash across your accounts",
+                valueColor = if (money.spendable > 0) colors.positive else colors.text,
+                onClick = { page.actions.open(Route.Spendable) },
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+            )
+            StatTile(label = "Invested", value = formatMoney(totals.invested), note = investedNote, modifier = Modifier.weight(1f).fillMaxHeight())
+        }
+    }
+}
+
+/** A small figure card: label, number, note. */
+@Composable
+private fun StatTile(
+    label: String,
+    value: String,
+    note: String,
+    modifier: Modifier = Modifier,
+    valueColor: Color = FinTrackTheme.colors.text,
+    onClick: (() -> Unit)? = null,
+) {
+    val colors = FinTrackTheme.colors
+    val type = FinTrackTheme.type
+
+    Card(modifier = modifier, onClick = onClick, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp, vertical = 16.dp)) {
+        Text(text = label, style = type.secondary.copy(fontWeight = FontWeight.Medium), color = colors.muted)
+        AmountText(text = value, style = type.statNumber, color = valueColor, modifier = Modifier.padding(top = 2.dp))
+        // The note names amounts too ("Family Support $800.00"), so it hides with them.
+        Text(text = note, style = type.caption, color = colors.faint, modifier = Modifier.padding(top = 2.dp).hiddenWhenPrivate())
+    }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Where it went                                                              */
+/* -------------------------------------------------------------------------- */
+
+/** One bar per category, biggest first; each opens that category in Activity. */
+@Composable
+private fun WhereItWentCard(page: PageContext, period: Period, totals: Totals) {
+    val colors = FinTrackTheme.colors
+    val rows = totals.spentByCategory.entries
+        .filter { (_, amount) -> amount > DUST }
+        .sortedByDescending { (_, amount) -> amount }
+        .map { (category, amount) ->
+            BarRow(
+                label = category,
+                value = amount,
+                color = colors.paletteColor(groupPaletteSlot(page.database.groupOf(category))),
+                onClick = { page.actions.open(Route.Activity(category = category)) },
+            )
+        }
+
+    Card(
+        title = "Where it went",
+        subtitle = if (period is Period.Month) "Spending by category" else "Spending by category, all time",
+        action = { CardLink("All activity", onClick = { page.actions.open(Route.Activity()) }) },
+        // The rows bring their own side padding, so they can light up edge to edge when pressed.
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 12.dp, top = Metrics.cardPadding, bottom = 12.dp),
+    ) {
+        CategoryBars(rows = rows, total = totals.spent)
+    }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Spending pace                                                              */
+/* -------------------------------------------------------------------------- */
+
+/** Running totals through the month, this month against last month. */
+@Composable
+private fun SpendingPaceCard(database: Database, month: YearMonth, today: LocalDate, projection: MonthProjection?) {
+    val colors = FinTrackTheme.colors
+    val previousMonth = month.minusMonths(1)
+
+    val thisMonth = remember(database, month, today) { runningSpendingByDay(database, month, today) }
+    val lastMonth = remember(database, month, today) {
+        if (previousMonth in database.months) runningSpendingByDay(database, previousMonth, today) else emptyList()
+    }
+
+    val subtitle = if (projection != null) "Running total through the month, and where it's heading" else "Running total through the month"
+    Card(title = "Spending pace", subtitle = subtitle) {
+        if (thisMonth.isEmpty()) {
+            EmptyState(title = "Nothing yet", message = "This month hasn't started.")
+            return@Card
+        }
+
+        // Last month in neutral gray underneath, this month in blue on top.
+        val lines = buildList {
+            if (lastMonth.isNotEmpty()) {
+                add(ChartLine(formatMonthName(previousMonth), colors.paletteColor(0), lastMonth.map { ChartPoint(it.day, it.value) }, isMuted = true))
+            }
+            add(ChartLine(formatMonthName(month), colors.paletteColor(1), thisMonth.map { ChartPoint(it.day, it.value) }))
+            if (projection != null) {
+                add(ChartLine("Projected", colors.paletteColor(1), projection.path.map { ChartPoint(it.day, it.value) }, isDashed = true))
+            }
+        }
+
+        LineChart(
+            lines = lines,
+            band = projection?.path?.map { point -> ChartBandPoint(point.day, point.low, point.high) },
+            dayCount = month.lengthOfMonth(),
+            dayLabel = { day -> "${formatShortMonthName(month)} $day" },
+        )
+    }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Recent, and what needs a look                                              */
+/* -------------------------------------------------------------------------- */
+
+@Composable
+private fun RecentCard(page: PageContext, transactions: List<Transaction>) {
+    val recent = transactions.filter { transaction -> !transaction.isExcluded }.take(RECENT_COUNT)
+
+    Card(
+        title = "Recent",
+        subtitle = "Spending and money in · transfers are on the Activity tab",
+        action = { CardLink("See all", onClick = { page.actions.open(Route.Activity()) }) },
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 12.dp, top = Metrics.cardPadding, bottom = 10.dp),
+    ) {
+        if (recent.isEmpty()) {
+            EmptyState(title = "Quiet period", message = "No transactions here.")
+        }
+        for (transaction in recent) {
+            TransactionRow(page.database, transaction, onClick = { page.actions.openTransaction(transaction) }, showDate = true)
+        }
+    }
+}
+
+/**
+ * Flagged items (from any month), money in by source, and the tuition note when there's a tuition wire.
+ */
+@Composable
+private fun NeedsALookCard(page: PageContext, transactions: List<Transaction>, totals: Totals) {
+    val colors = FinTrackTheme.colors
+    val type = FinTrackTheme.type
+    val database = page.database
+
+    val flagged = remember(database) { database.transactions.filter { transaction -> transaction.flag != null } }
+    val subtitle = if (flagged.isNotEmpty()) "${countOf(flagged.size, "item")} Claude couldn't settle alone" else "Nothing waiting on you"
+
+    Card(
+        title = "Needs a look",
+        subtitle = subtitle,
+        action = if (flagged.isNotEmpty()) {
+            { CardLink("Review", onClick = { page.actions.open(Route.Review) }) }
+        } else {
+            null
+        },
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 12.dp, top = Metrics.cardPadding, bottom = 14.dp),
+    ) {
+        for (transaction in flagged.take(FLAGGED_PREVIEW_COUNT)) {
+            TransactionRow(database, transaction, onClick = { page.actions.openTransaction(transaction) }, showDate = true, showFlagReason = true)
+        }
+
+        val moneyInSources = totals.moneyInByCategory.entries.sortedByDescending { (_, amount) -> amount }
+        if (moneyInSources.isNotEmpty()) {
+            Column(modifier = Modifier.padding(horizontal = 8.dp).padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(text = "Money in, by source", style = type.secondary.copy(fontWeight = FontWeight.SemiBold), color = colors.muted)
+                for ((category, amount) in moneyInSources) {
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        Text(text = category, style = type.body, color = colors.text, modifier = Modifier.weight(1f))
+                        AmountText(text = formatMoney(amount))
+                    }
+                }
+            }
+        }
+
+        // A wire that was split into tuition and Family Support carries a note explaining the split.
+        val tuitionWire = transactions.firstOrNull { transaction ->
+            transaction.amount > 0 && transaction.split?.any { part -> part.kind == Kind.TUITION } == true
+        }
+        if (tuitionWire != null && tuitionWire.note.isNotEmpty()) {
+            NoteBox(modifier = Modifier.padding(horizontal = 8.dp).padding(top = 14.dp)) {
+                Text(text = "Tuition pass-through", style = type.secondary.copy(fontWeight = FontWeight.SemiBold), color = colors.text)
+                Text(text = tuitionWire.note, style = type.secondary, color = colors.muted, modifier = Modifier.hiddenWhenPrivate())
+            }
+        }
+    }
+}

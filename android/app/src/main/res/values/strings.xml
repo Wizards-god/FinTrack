@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FinTrack</string>
+
+    <!-- App shortcuts: press and hold the app icon. The short labels fit under a home-screen pin. -->
+    <string name="shortcut_spendable_short">Spendable</string>
+    <string name="shortcut_spendable_long">What I can spend</string>
+    <string name="shortcut_activity_short">Activity</string>
+    <string name="shortcut_activity_long">Recent activity</string>
+    <string name="shortcut_review_short">Review</string>
+    <string name="shortcut_review_long">Things to review</string>
+    <string name="shortcut_insights_short">Insights</string>
+    <string name="shortcut_insights_long">Insights for this week</string>
+
+    <!-- The home-screen widgets, as the widget picker describes them. -->
+    <string name="widget_spendable_description">What you can spend right now, and this month so far</string>
+    <string name="widget_spent_description">This month\'s spending, against last month and your budget</string>
+    <string name="widget_budgets_description">Your budgets for the month, the ones most at risk first</string>
+    <string name="widget_coming_up_description">Bills and money in expected over the next 30 days</string>
+</resources>

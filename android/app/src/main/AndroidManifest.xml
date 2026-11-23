@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Reading the database from Google Drive. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- The morning summary. Android asks you before the first one (Accounts > Morning summary). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!--
+        allowBackup is off on purpose: the copy of the database kept on the phone is financial data,
+        and it should not travel into a cloud backup or onto another phone by itself. Signing in
+        again downloads it fresh.
+    -->
+    <application
+        android:name=".FinTrackApplication"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:enableOnBackInvokedCallback="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.FinTrack.Starting">
+
+        <!--
+            singleTask: a shortcut, a notification or "Hi Bixby, open FinTrack" always comes back to
+            the one FinTrack window instead of stacking a second copy on top.
+        -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize">
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!--
+                Links straight to a page: fintrack://open/spendable, fintrack://open/review …
+                The app shortcuts use them, and so can a Samsung Routine or a home-screen widget.
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:host="open"
+                    android:scheme="fintrack" />
+            </intent-filter>
+
+            <!-- The shortcuts shown when you press and hold the app icon. -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity>
+
+        <!-- The home-screen widgets (widget/*.kt). -->
+        <receiver
+            android:name=".widget.SpendableWidgetReceiver"
+            android:exported="true"
+            android:label="Spendable">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_spendable_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.SpentWidgetReceiver"
+            android:exported="true"
+            android:label="Spent this month">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_spent_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.BudgetsWidgetReceiver"
+            android:exported="true"
+            android:label="Budgets">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_budgets_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.ComingUpWidgetReceiver"
+            android:exported="true"
+            android:label="Coming up">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_coming_up_info" />
+        </receiver>
+    </application>
+
+</manifest>

@@ -1,0 +1,114 @@
+// The daily sync: every morning at about 5 am, FinTrack downloads the database the nightly job wrote
+// to Drive (it finishes around 1 am) and posts the morning summary, without the app being opened.
+//
+// Android decides the exact minute. To save battery it may run the sync somewhat later than 5:00,
+// for example when the phone is next awake, and it waits for an internet connection.
+
+package me.parjanya.fintrack.sync
+
+import android.content.Context
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import kotlinx.coroutines.flow.first
+import me.parjanya.fintrack.FinTrackApplication
+import me.parjanya.fintrack.data.RememberedSource
+import me.parjanya.fintrack.data.drive.AccessTokenResult
+import me.parjanya.fintrack.data.drive.DriveClient
+import me.parjanya.fintrack.data.drive.SignInNeeded
+import java.io.IOException
+import java.time.Duration
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZonedDateTime
+import java.util.concurrent.TimeUnit
+
+/** When the daily sync runs, on this phone's clock. */
+private val SYNC_TIME: LocalTime = LocalTime.of(5, 0)
+
+private const val WORK_NAME = "daily-sync"
+
+/** If a sync fails (no signal, Drive hiccup), try again after this long, then twice as long, and so on. */
+private const val RETRY_AFTER_MINUTES = 15L
+
+/** After this many failed tries, give up until tomorrow. */
+private const val MOST_TRIES = 4
+
+object DailySync {
+    /** Turns the daily sync on. Safe to call again: an existing schedule is kept. */
+    fun schedule(context: Context) {
+        val request = PeriodicWorkRequestBuilder<DailySyncWorker>(24, TimeUnit.HOURS)
+            .setInitialDelay(timeUntilNextSync(ZonedDateTime.now()))
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, RETRY_AFTER_MINUTES, TimeUnit.MINUTES)
+            .build()
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, request)
+    }
+
+    /** Turns the daily sync off (signing out). */
+    fun cancel(context: Context) {
+        WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
+    }
+
+    /** How long from [now] until the next 5:00 am. */
+    internal fun timeUntilNextSync(now: ZonedDateTime): Duration {
+        var nextSync = now.with(SYNC_TIME)
+        if (!nextSync.isAfter(now)) nextSync = nextSync.plusDays(1)
+        return Duration.between(now, nextSync)
+    }
+}
+
+class DailySyncWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
+    override suspend fun doWork(): Result {
+        val app = applicationContext as FinTrackApplication
+        val preferences = app.preferences.values.first()
+
+        // Only real data syncs. In the demo, or signed out, there is nothing to do.
+        if (preferences.rememberedSource != RememberedSource.DRIVE) return Result.success()
+
+        return when (val access = app.googleAuth.accessToken(canSave = preferences.savingAllowed)) {
+            is AccessTokenResult.Granted -> syncWith(app, access.token, isSecondTry = false)
+            // Google wants the consent screen again, which needs you. Say so and wait for tomorrow.
+            is AccessTokenResult.NeedsConsent -> {
+                if (preferences.notificationsEnabled) app.notifier.postSignInNeeded()
+                Result.success()
+            }
+            is AccessTokenResult.Failed -> retryOrGiveUp()
+        }
+    }
+
+    private suspend fun syncWith(app: FinTrackApplication, token: String, isSecondTry: Boolean): Result {
+        return try {
+            val data = app.repository.syncFromDrive(token)
+
+            // Notes written in the app that haven't gone yet go now, so tonight's run sees them.
+            // A note that can't go stays on the phone for next time; it never fails the sync.
+            if (app.notes.all.value.isNotEmpty()) {
+                runCatching { app.notes.sendAndCheck(DriveClient(token), data.database.folderId) }
+            }
+
+            val preferences = app.preferences.values.first()
+            val today = LocalDate.now()
+            val alreadySentToday = preferences.lastSummaryDate == today.toString()
+            if (preferences.notificationsEnabled && !alreadySentToday) {
+                app.notifier.postMorningSummary(data, today, amountsHidden = preferences.amountsHidden)
+                app.preferences.setLastSummaryDate(today.toString())
+            }
+            Result.success()
+        } catch (_: SignInNeeded) {
+            // The token had gone stale. Drop it and try once more with a fresh one.
+            app.googleAuth.forgetToken(token)
+            val freshAccess = if (isSecondTry) null else app.googleAuth.accessToken(canSave = app.preferences.values.first().savingAllowed)
+            if (freshAccess is AccessTokenResult.Granted) syncWith(app, freshAccess.token, isSecondTry = true) else retryOrGiveUp()
+        } catch (_: IOException) {
+            retryOrGiveUp()
+        }
+    }
+
+    private fun retryOrGiveUp(): Result = if (runAttemptCount < MOST_TRIES) Result.retry() else Result.failure()
+}

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The hairline highlight around the glass's edge. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:color="#FFFFFF"
+        android:alpha="0.17" />
+</selector>

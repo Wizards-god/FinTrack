@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App shortcut icon: Review. The page's line icon in gold on a charcoal circle. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="@color/brand_charcoal"
+        android:pathData="M2 24a22 22 0 1 0 44 0a22 22 0 1 0 -44 0z" />
+    <group
+        android:translateX="12"
+        android:translateY="12">
+        <path
+            android:pathData="M5 21V4M5 4h11l-2 4 2 4H5"
+            android:strokeColor="@color/brand_gold"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="1.75" />
+    </group>
+</vector>
