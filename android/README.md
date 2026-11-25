@@ -151,7 +151,7 @@ the newest 500, as on the website):
   things to look at". Tapping opens Insights.
 - *A budget is over, or heading over*: one for each category (3 at most, then a summary), once a month
   per category and status. Tapping opens Overview.
-- *Money may get tight*, from the 30-day forecast, once per stretch of trouble. Tapping opens Spendable.
+- *Money may get tight*, from the 30-day forecast, once per level of warning per month. Tapping opens Spendable.
 
 They follow the lock-screen rule above: with the phone hiding content (and Hide amounts off) they name
 the item and the amount once unlocked; otherwise there is one safe notification per kind ("2 new

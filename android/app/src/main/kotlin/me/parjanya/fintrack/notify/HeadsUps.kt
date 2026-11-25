@@ -15,6 +15,7 @@
 
 package me.parjanya.fintrack.notify
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -57,10 +58,22 @@ object HeadsUps {
             val sender = Sender(app, data, today, mayShowDetails)
 
             // One kind failing is never worth interrupting the others (or the sync) over.
-            runCatching { sender.sendUnusualActivity(preferences.notifiedUnusualActivity.toSet()) }
-            runCatching { sender.sendBudgets(preferences.notifiedBudgets.toSet()) }
-            runCatching { sender.sendForecast(preferences.notifiedForecast.toSet()) }
+            // Being cancelled is not a failure, though: that one is passed on so the work really stops.
+            attempt { sender.sendUnusualActivity(preferences.notifiedUnusualActivity.toSet()) }
+            attempt { sender.sendBudgets(preferences.notifiedBudgets.toSet()) }
+            attempt { sender.sendForecast(preferences.notifiedForecast.toSet()) }
         }
+    }
+}
+
+/** Runs one kind of sending, ignoring any failure except being cancelled (which must stop the work). */
+private suspend fun attempt(sendOneKind: suspend () -> Unit) {
+    try {
+        sendOneKind()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        // Left unsent; the next sync tries again, since nothing was remembered as sent.
     }
 }
 

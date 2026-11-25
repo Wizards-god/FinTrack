@@ -53,6 +53,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import kotlinx.coroutines.delay
 import me.parjanya.fintrack.AppState
 import me.parjanya.fintrack.AppViewModel
 import me.parjanya.fintrack.SyncStatus
@@ -91,6 +92,9 @@ import me.parjanya.fintrack.ui.theme.Motion
 private val BOTTOM_FADE_ABOVE_TAB_BAR = 28.dp
 
 /** How far down the fade the background becomes solid (0 is the top of the fade, 1 the bottom). */
+/** How often the banners check whether the clock has made them out of date. */
+private const val ONE_MINUTE_MS = 60_000L
+
 private const val BOTTOM_FADE_SOLID_FROM = 0.62f
 
 /**
@@ -163,8 +167,16 @@ fun AppFrame(
     // The notices every page shows under its title: offline, the sync's alerts, a late sync, a saved copy.
     val isOnline = rememberIsOnline()
     val hasSyncedThisSession by viewModel.hasSyncedThisSession.collectAsStateWithLifecycle()
-    val banners = remember(ready.database, isOnline, hasSyncedThisSession) {
-        pageBanners(ready.database, Instant.now(), isOnline, hasSyncedThisSession, refresh = viewModel::syncFromDrive)
+    // "Synced 35 h ago" turns into the late-sync banner as time passes, so the clock is checked once a minute.
+    var now by remember { mutableStateOf(Instant.now()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(ONE_MINUTE_MS)
+            now = Instant.now()
+        }
+    }
+    val banners = remember(ready.database, now, isOnline, hasSyncedThisSession) {
+        pageBanners(ready.database, now, isOnline, hasSyncedThisSession, refresh = viewModel::syncFromDrive)
     }
     val page = PageContext(
         database = ready.database,
