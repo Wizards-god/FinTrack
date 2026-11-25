@@ -5,6 +5,11 @@ Usage: python3 tools/make_demo.py [output folder]
 
 Nothing here is real: the names, accounts and amounts are invented. The random generator is
 seeded, so running this again produces exactly the same files.
+
+The demo was first made to run to Oct 16, then extended to Nov 24. The extension is added after
+everything else (add_extension below), so every transaction from the first stretch keeps its id
+(demo-0001…), and changes made in the demo, the docs' examples and the tests still point at the
+same transactions.
 """
 import json
 import os
@@ -16,10 +21,15 @@ PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUTPUT_FOLDER = sys.argv[1] if len(sys.argv) > 1 else os.path.join(PROJECT_ROOT, "public", "demo")
 
 CHECKING, SAVINGS, CARD = "demo-checking", "demo-savings", "demo-card"
-MONTHS = ["2026-07", "2026-08", "2026-09", "2026-10"]
+MONTHS = ["2026-07", "2026-08", "2026-09", "2026-10", "2026-11"]
+# The first stretch of the demo, and how far the extension takes it.
 FIRST_DAY, LAST_DAY = date(2026, 7, 20), date(2026, 10, 16)
+EXTENDED_FROM, EXTENDED_TO = date(2026, 10, 17), date(2026, 11, 24)
 CARD_LIMIT = 3000
-UPDATED = "2026-10-16T02:55:00-05:00"
+# The demo's last update: the morning of Nov 24, after that morning's coffee.
+UPDATED = "2026-11-24T08:55:00-06:00"
+AS_OF_DAY = "2026-11-24"
+CARD_AS_OF = "2026-11-24T08:30"
 
 # Everyday places: (merchant, category, cheapest, priciest).
 EVERYDAY_PLACES = [
@@ -64,10 +74,10 @@ def pair(first, second):
     first["pair"], second["pair"] = second["id"], first["id"]
 
 
-def add_everyday_spending():
+def add_everyday_spending(first_day, last_day):
     """Zero to two small purchases a day, on checking or (twice as often) the card. Card rows get a time."""
-    day = FIRST_DAY
-    while day <= LAST_DAY:
+    day = first_day
+    while day <= last_day:
         for _ in range(random.choice([0, 1, 1, 2])):
             merchant, category, cheapest, priciest = random.choice(EVERYDAY_PLACES)
             account = random.choice([CHECKING, CARD, CARD])
@@ -80,7 +90,8 @@ def add_everyday_spending():
 
 
 def add_monthly_pattern():
-    """Money from home, two subscriptions, a card payment and a move to savings, every month."""
+    """Money from home, two subscriptions, a card payment and a move to savings, every month of the
+    first stretch. (The rest of October's and all of November's are in add_extension.)"""
     for month in MONTHS:
         year, month_number = map(int, month.split("-"))
         first = date(year, month_number, 1)
@@ -165,6 +176,71 @@ def add_insight_examples():
     add(CARD, date(2026, 8, 25), -9.99, "Meal Box", "spend", "Bills & Subscriptions", time="09:00")
 
 
+def add_extension():
+    """Oct 17 to Nov 24: everyday spending, the monthly pattern, and fresh examples for every page.
+
+    Added after everything above, so none of the first stretch's ids change. Everything except the
+    everyday spending is fixed (no random numbers).
+    """
+    add_everyday_spending(EXTENDED_FROM, EXTENDED_TO - timedelta(days=1))
+
+    # The rest of October's pattern: the move to savings and the card payment fell after Oct 16.
+    to_savings = add(CHECKING, date(2026, 10, 15), -100, "To Demo Savings", "transfer", "Transfer", cp=SAVINGS)
+    into_savings = add(SAVINGS, date(2026, 10, 15), 100, "From Demo Checking", "transfer", "Transfer", cp=CHECKING)
+    pair(to_savings, into_savings)
+    payment_out = add(CHECKING, date(2026, 10, 21), -450, "Card payment", "card_payment", "Card Payment", cp=CARD)
+    payment_in = add(CARD, date(2026, 10, 21), 450, "Payment received", "card_payment", "Card Payment", cp=CHECKING, time="18:02")
+    pair(payment_out, payment_in)
+
+    # November's pattern. StreamBox stays at its new price.
+    add(CHECKING, date(2026, 11, 3), 1200, "Mom (monthly transfer)", "family", "Family Support")
+    add(CARD, date(2026, 11, 5), -14.99, "StreamBox", "spend", "Bills & Subscriptions", time="06:00")
+    add(CHECKING, date(2026, 11, 6), -25, "Phone plan", "spend", "Bills & Subscriptions")
+    to_savings = add(CHECKING, date(2026, 11, 15), -100, "To Demo Savings", "transfer", "Transfer", cp=SAVINGS)
+    into_savings = add(SAVINGS, date(2026, 11, 15), 100, "From Demo Checking", "transfer", "Transfer", cp=CHECKING)
+    pair(to_savings, into_savings)
+    payment_out = add(CHECKING, date(2026, 11, 21), -500, "Card payment", "card_payment", "Card Payment", cp=CARD)
+    payment_in = add(CARD, date(2026, 11, 21), 500, "Payment received", "card_payment", "Card Payment", cp=CHECKING, time="18:05")
+    pair(payment_out, payment_in)
+    add(CHECKING, date(2026, 11, 1), 0.38, "Bank interest", "income", "Interest")
+    add(SAVINGS, date(2026, 11, 1), 1.24, "Bank interest", "income", "Interest")
+
+    # The subscriptions and the weekly laundry carry on.
+    add(CARD, date(2026, 11, 8), -2.99, "Cloud Storage", "spend", "Bills & Subscriptions", time="07:15")
+    add(CARD, date(2026, 11, 12), -11.99, "FitTrack Plus", "spend", "Bills & Subscriptions", time="08:30")
+    day = date(2026, 10, 18)
+    while day <= date(2026, 11, 22):
+        add(CHECKING, day, -6.00, "Laundry Card", "spend", "Housing")
+        day += timedelta(days=7)
+
+    # A new monthly subscription from late October, so Subscription watch has a new one to show.
+    for day in [date(2026, 10, 22), date(2026, 11, 22)]:
+        add(CARD, day, -10.99, "TuneBox Music", "spend", "Bills & Subscriptions", time="09:10")
+
+    # November's things worth a look: the same burrito twice, and far more than the pharmacy usually
+    # costs. Then two grocery runs before Thanksgiving, which push the Groceries budget toward its limit.
+    add(CARD, date(2026, 11, 19), -11.85, "Campus Burrito", "spend", "Dining Out", time="12:31")
+    add(CARD, date(2026, 11, 19), -11.85, "Campus Burrito", "spend", "Dining Out", time="12:33")
+    add(CARD, date(2026, 11, 18), -78.40, "Pharmacy Plus", "spend", "Health & Fitness", time="16:05", note="Flu shot copay and cold medicine")
+    add(CARD, date(2026, 11, 21), -72.40, "County Grocer", "spend", "Groceries", time="17:20", note="Friendsgiving groceries")
+    add(CHECKING, date(2026, 11, 23), -58.20, "County Grocer", "spend", "Groceries", note="Thanksgiving shop")
+
+    # A bus home for Thanksgiving, a purchase tagged from its receipt, one that needs a receipt, an
+    # unexplained Venmo, and a return.
+    add(CARD, date(2026, 11, 10), -64.00, "Bus Line", "spend", "Travel", time="21:15", note="Bus home for Thanksgiving, Nov 25")
+    add(CARD, date(2026, 11, 17), -27.99, "Amazon", "spend", "Shopping", time="13:02", by="receipt",
+        note="Desk lamp", receipt={"file": "demo", "name": "amazon-lamp.png", "summary": "LED desk lamp · $27.99"})
+    add(CARD, date(2026, 11, 20), -54.12, "Walmart", "spend", "Shopping", time="18:40",
+        flag={"type": "needs_receipt", "msg": "Walmart sells all kinds of things. Upload the receipt and I'll tag what you bought."})
+    add(CHECKING, date(2026, 11, 16), 25, "Alex (Venmo)", "income", "Paybacks",
+        flag={"type": "unclear", "msg": "Venmo from a friend. Was this paying you back for something?"})
+    add(CARD, date(2026, 11, 4), 24.00, "Campus Bookstore", "refund", "Education", time="10:12", note="Returned the lab manual")
+
+    # This morning, before the update.
+    add(CARD, EXTENDED_TO, -5.25, "Brew Lab Coffee", "spend", "Coffee & Snacks", time="08:14")
+    add(CHECKING, EXTENDED_TO, -2, "Bus Day Pass", "spend", "Transport")
+
+
 def all_categories():
     categories = [{"name": name, "kind": "spend", "group": group} for group, names in SPENDING_GROUPS for name in names]
     categories += [{"name": "Family Support", "kind": "family", "group": "Money In"}]
@@ -185,20 +261,22 @@ def build_meta():
         "schema": 1, "updated": UPDATED, "tz": "America/Chicago", "currency": "USD",
         "accounts": [
             # Starting balances that predate the demo history: $400 in checking and $250 in savings.
-            {"id": CHECKING, "name": "Demo Checking", "inst": "Demo Bank", "type": "checking", "mask": "0001", "bal": round(balance(CHECKING) + 400, 2), "as_of": "2026-10-16"},
-            {"id": SAVINGS, "name": "Demo Savings", "inst": "Demo Bank", "type": "savings", "mask": "0002", "bal": round(balance(SAVINGS) + 250, 2), "as_of": "2026-10-16"},
-            {"id": CARD, "name": "Demo Card", "inst": "Demo Card Co", "type": "credit", "limit": CARD_LIMIT, "bal": -owed, "avail": available_credit, "as_of": "2026-10-16T08:00"},
+            {"id": CHECKING, "name": "Demo Checking", "inst": "Demo Bank", "type": "checking", "mask": "0001", "bal": round(balance(CHECKING) + 400, 2), "as_of": AS_OF_DAY},
+            {"id": SAVINGS, "name": "Demo Savings", "inst": "Demo Bank", "type": "savings", "mask": "0002", "bal": round(balance(SAVINGS) + 250, 2), "as_of": AS_OF_DAY},
+            {"id": CARD, "name": "Demo Card", "inst": "Demo Card Co", "type": "credit", "limit": CARD_LIMIT, "bal": -owed, "avail": available_credit, "as_of": CARD_AS_OF},
         ],
         "external": {"brokerage": "Brokerage"},
         "card": {"acct": CARD, "limit": CARD_LIMIT, "itemized_since": "2026-07-20", "opening_owed": 0,
-                 "snapshots": [{"at": "2026-10-16T08:00", "avail": available_credit, "owed": owed, "file": "demo"}]},
+                 "snapshots": [{"at": CARD_AS_OF, "avail": available_credit, "owed": owed, "file": "demo"}]},
         "months": MONTHS,
         "categories": all_categories(),
         "rules": [{"id": "r-demo", "when": "Main Street Noodles, Campus Burrito", "then": "spend · Dining Out, never needs a receipt", "src": "default"}],
-        "receipts_pending": [{"file": "demo", "name": "walmart.jpg", "merchant": "Walmart", "date": "2026-10-15", "amt": 23.18,
-                              "summary": "Detergent, paper towels, snacks", "since": "2026-10-15"}],
+        # A receipt whose purchase hasn't shown up at the bank yet.
+        "receipts_pending": [{"file": "demo", "name": "walgreens.jpg", "merchant": "Walgreens", "date": "2026-11-23", "amt": 12.48,
+                              "summary": "Cough drops, tissues", "since": "2026-11-23"}],
         "processed": [],
-        "log": [{"at": UPDATED, "by": "nightly", "summary": "Demo: added 4 transactions, matched 1 receipt (protein powder), 2 items flagged."}],
+        "log": [{"at": "2026-11-24T02:55:00-06:00", "by": "nightly", "summary": "Demo: added 5 transactions, matched 1 receipt (desk lamp), 2 items flagged."},
+                {"at": UPDATED, "by": "manual", "summary": "Demo: added this morning's coffee and bus pass."}],
     }
 
 
@@ -212,10 +290,11 @@ def month_file_text(month):
 
 def main():
     random.seed(7)
-    add_everyday_spending()
+    add_everyday_spending(FIRST_DAY, LAST_DAY)
     add_monthly_pattern()
     add_special_cases()
     add_insight_examples()
+    add_extension()
     meta = build_meta()  # balances are worked out from the transactions, so build this before sorting
 
     transactions.sort(key=lambda transaction: (transaction["date"], transaction.get("time", "")), reverse=True)
