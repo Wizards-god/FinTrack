@@ -111,11 +111,14 @@ class Notes(context: Context) {
      */
     suspend fun undo(note: PendingNote, drive: DriveClient?): Boolean = withContext(Dispatchers.IO) {
         lock.withLock {
-            if (note.isSent) {
+            // The note as it is now: it may have been sent since the Undo button was drawn (a sync was
+            // uploading it), and then its file has to come back out of Drive too.
+            val current = mutableAll.value.firstOrNull { saved -> saved.localId == note.localId } ?: return@withLock true
+            if (current.isSent) {
                 if (drive == null) return@withLock false
-                drive.trashFile(note.fileId)
+                drive.trashFile(current.fileId)
             }
-            save(mutableAll.value.filter { current -> current.localId != note.localId })
+            save(mutableAll.value.filter { saved -> saved.localId != note.localId })
             true
         }
     }

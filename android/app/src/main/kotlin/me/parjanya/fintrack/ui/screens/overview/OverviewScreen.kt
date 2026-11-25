@@ -4,6 +4,7 @@
 package me.parjanya.fintrack.ui.screens.overview
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -15,19 +16,31 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import me.parjanya.fintrack.core.data.setBudgetsChange
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import me.parjanya.fintrack.core.data.Database
 import me.parjanya.fintrack.core.data.Kind
 import me.parjanya.fintrack.core.data.Transaction
+import me.parjanya.fintrack.core.finance.Anomaly
 import me.parjanya.fintrack.core.finance.Pace
+import me.parjanya.fintrack.core.finance.SubscriptionAlert
+import me.parjanya.fintrack.core.finance.SubscriptionAlertType
+import me.parjanya.fintrack.core.finance.subscriptionWatch
 import me.parjanya.fintrack.core.finance.Period
 import me.parjanya.fintrack.core.finance.Totals
 import me.parjanya.fintrack.core.finance.groupPaletteSlot
@@ -63,12 +76,18 @@ import me.parjanya.fintrack.ui.components.NoteBox
 import me.parjanya.fintrack.ui.components.PeriodPicker
 import me.parjanya.fintrack.ui.components.TransactionRow
 import me.parjanya.fintrack.ui.components.hiddenWhenPrivate
+import me.parjanya.fintrack.ui.components.pressable
 import me.parjanya.fintrack.ui.icons.FinTrackIcons
 import me.parjanya.fintrack.ui.navigation.PageContext
 import me.parjanya.fintrack.ui.navigation.Route
 import me.parjanya.fintrack.ui.navigation.StandardBarActions
+import me.parjanya.fintrack.ui.screens.ask.AskBox
+import me.parjanya.fintrack.ui.screens.streaks.StreakStrip
+import me.parjanya.fintrack.ui.screens.insights.rememberUnusualActivity
+import me.parjanya.fintrack.ui.screens.insights.unusualSummaryText
 import me.parjanya.fintrack.ui.theme.FinTrackTheme
 import me.parjanya.fintrack.ui.theme.Metrics
+import me.parjanya.fintrack.ui.theme.Shapes
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlin.math.abs
@@ -79,6 +98,9 @@ private const val RECENT_COUNT = 7
 
 /** How many flagged transactions "Needs a look" previews before sending you to Review. */
 private const val FLAGGED_PREVIEW_COUNT = 3
+
+/** How strongly the warning color washes the unusual-activity badge (the same wash as a transaction badge). */
+private const val UNUSUAL_BADGE_TINT_ALPHA = 0.16f
 
 /** Amounts smaller than this are floating-point dust, not money. */
 private const val DUST = 0.004
@@ -104,6 +126,9 @@ fun OverviewScreen(page: PageContext) {
         is Period.AllTime -> "everything so far"
     }
 
+    // The budgets sheet, open or not.
+    var isEditingBudgets by rememberSaveable { mutableStateOf(false) }
+
     FinTrackScreen(
         title = "Overview",
         subtitle = "$greeting $what.",
@@ -114,6 +139,9 @@ fun OverviewScreen(page: PageContext) {
         }
         item(key = "spent") { SpentHero(database, period, totals, today, projection) }
         item(key = "stats") { StatTiles(page, totals) }
+        // As on the website: a question box, then the no-spend streak, under the figures.
+        item(key = "ask") { AskBox(page) }
+        item(key = "streak") { StreakStrip(page) }
         item(key = "where-it-went") { WhereItWentCard(page, period, totals) }
         if (period is Period.Month) {
             item(key = "pace") { SpendingPaceCard(database, period.month, today, projection) }
@@ -124,11 +152,25 @@ fun OverviewScreen(page: PageContext) {
                     month = period.month,
                     today = today,
                     onOpenCategory = { category -> page.actions.open(Route.Activity(category = category)) },
+                    onEdit = { isEditingBudgets = true },
                 )
             }
         }
         item(key = "recent") { RecentCard(page, transactions) }
         item(key = "needs-a-look") { NeedsALookCard(page, transactions, totals) }
+    }
+
+    if (isEditingBudgets) {
+        BudgetSheet(
+            database = database,
+            budgets = page.settings.budgets,
+            today = today,
+            onSave = { budgets ->
+                page.actions.changeSettings(setBudgetsChange(budgets))
+                isEditingBudgets = false
+            },
+            onDismiss = { isEditingBudgets = false },
+        )
     }
 }
 
@@ -373,7 +415,96 @@ private fun RecentCard(page: PageContext, transactions: List<Transaction>) {
 }
 
 /**
- * Flagged items (from any month), money in by source, and the tuition note when there's a tuition wire.
+ * One row standing for all the unusual activity, styled like a transaction row and opening Review,
+ * where each item is listed: "5 unusual things" over "1 possible duplicate, 1 large purchase...".
+ */
+@Composable
+private fun UnusualActivityRow(unusual: List<Anomaly>, onClick: () -> Unit) {
+    AlertSummaryRow(
+        count = unusual.size,
+        title = countOf(unusual.size, "unusual thing"),
+        summary = unusualSummaryText(unusual),
+        clickLabel = "Review",
+        onClick = onClick,
+    )
+}
+
+/**
+ * One row standing for all the subscription alerts, opening Subscription watch: "2 subscription alerts"
+ * over "1 price rise and 1 trial ended".
+ */
+@Composable
+private fun SubscriptionAlertRow(alerts: List<SubscriptionAlert>, onClick: () -> Unit) {
+    AlertSummaryRow(
+        count = alerts.size,
+        title = countOf(alerts.size, "subscription alert"),
+        summary = subscriptionAlertSummaryText(alerts),
+        clickLabel = "Subscription watch",
+        onClick = onClick,
+    )
+}
+
+/**
+ * How each kind of subscription alert is named in the one-line summary: one, then several.
+ * The order here is the order the summary lists them in (the same as the website's).
+ */
+private val ALERT_TYPE_NAMES = listOf(
+    SubscriptionAlertType.PRICE_UP to ("price rise" to "price rises"),
+    SubscriptionAlertType.TRIAL_ENDED to ("trial ended" to "trials ended"),
+    SubscriptionAlertType.NEW to ("new subscription" to "new subscriptions"),
+    SubscriptionAlertType.STILL_CHARGING to ("charge after cancelling" to "charges after cancelling"),
+)
+
+/** "1 price rise and 1 trial ended", "2 new subscriptions", "1 price rise, 1 trial ended and 1 new subscription". */
+private fun subscriptionAlertSummaryText(alerts: List<SubscriptionAlert>): String {
+    val parts = mutableListOf<String>()
+    for ((type, names) in ALERT_TYPE_NAMES) {
+        val count = alerts.count { alert -> alert.type == type }
+        if (count > 0) parts.add("$count ${if (count == 1) names.first else names.second}")
+    }
+    if (parts.size < 2) return parts.joinToString("")
+    return "${parts.dropLast(1).joinToString(", ")} and ${parts.last()}"
+}
+
+/**
+ * A row styled like a transaction row: a round warning badge holding a number, a title over a
+ * one-line summary, and an arrow. Used for the unusual-activity and subscription-alert rows.
+ */
+@Composable
+private fun AlertSummaryRow(count: Int, title: String, summary: String, clickLabel: String, onClick: () -> Unit) {
+    val colors = FinTrackTheme.colors
+    val type = FinTrackTheme.type
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(Shapes.inner)
+            .pressable(onClickLabel = clickLabel, onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // The round badge, washed in the warning color, with how many there are.
+        Box(
+            modifier = Modifier
+                .size(Metrics.rowIcon)
+                .clip(CircleShape)
+                .background(colors.warning.copy(alpha = UNUSUAL_BADGE_TINT_ALPHA)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(text = count.toString(), style = type.secondary.copy(fontWeight = FontWeight.SemiBold), color = colors.warning)
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, style = type.rowTitle, color = colors.text)
+            Text(text = summary, style = type.secondary, color = colors.muted)
+        }
+        Icon(imageVector = FinTrackIcons.Next, contentDescription = null, tint = colors.faint, modifier = Modifier.size(18.dp))
+    }
+}
+
+/**
+ * Unusual activity (one row for all of it), subscription alerts (one row), flagged items (from any month),
+ * money in by source, and the tuition note when there's a tuition wire.
  */
 @Composable
 private fun NeedsALookCard(page: PageContext, transactions: List<Transaction>, totals: Totals) {
@@ -382,18 +513,42 @@ private fun NeedsALookCard(page: PageContext, transactions: List<Transaction>, t
     val database = page.database
 
     val flagged = remember(database) { database.transactions.filter { transaction -> transaction.flag != null } }
-    val subtitle = if (flagged.isNotEmpty()) "${countOf(flagged.size, "item")} Claude couldn't settle alone" else "Nothing waiting on you"
+    val unusual = rememberUnusualActivity(page).needsALook
+
+    // The alerts Subscription watch is showing, worked out the same way it does.
+    val subscriptionAlerts = remember(database, page.today, page.settings) {
+        subscriptionWatch(
+            database = database,
+            today = page.today,
+            marks = page.settings.subscriptionMarks,
+            dismissed = page.settings.dismissed,
+        ).alerts
+    }
+
+    // "2 items Claude couldn't settle alone · 5 unusual things to check · 1 subscription alert"
+    val waiting = mutableListOf<String>()
+    if (flagged.isNotEmpty()) waiting.add("${countOf(flagged.size, "item")} Claude couldn't settle alone")
+    if (unusual.isNotEmpty()) waiting.add("${countOf(unusual.size, "unusual thing")} to check")
+    // The Review link is only for things that are in Review, so this is decided before the alerts are added.
+    val hasReviewItems = waiting.isNotEmpty()
+    if (subscriptionAlerts.isNotEmpty()) waiting.add(countOf(subscriptionAlerts.size, "subscription alert"))
+    val subtitle = if (waiting.isNotEmpty()) waiting.joinToString(" · ") else "Nothing waiting on you"
 
     Card(
         title = "Needs a look",
         subtitle = subtitle,
-        action = if (flagged.isNotEmpty()) {
+        // The Review link is only for things that are in Review.
+        action = if (hasReviewItems) {
             { CardLink("Review", onClick = { page.actions.open(Route.Review) }) }
         } else {
             null
         },
         contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 12.dp, top = Metrics.cardPadding, bottom = 14.dp),
     ) {
+        // One row stands for all the unusual activity; Review lists each item.
+        if (unusual.isNotEmpty()) UnusualActivityRow(unusual, onClick = { page.actions.open(Route.Review) })
+        if (subscriptionAlerts.isNotEmpty()) SubscriptionAlertRow(subscriptionAlerts, onClick = { page.actions.open(Route.Subscriptions) })
+
         for (transaction in flagged.take(FLAGGED_PREVIEW_COUNT)) {
             TransactionRow(database, transaction, onClick = { page.actions.openTransaction(transaction) }, showDate = true, showFlagReason = true)
         }

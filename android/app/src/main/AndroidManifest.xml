@@ -56,6 +56,20 @@
                 android:resource="@xml/shortcuts" />
         </activity>
 
+        <!--
+            Hands a PDF report to the app you choose in the share sheet (export/ReportFiles.kt). It
+            can only give out the "reports" folder of the app's cache, and only the file in each share.
+        -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/report_file_paths" />
+        </provider>
+
         <!-- The home-screen widgets (widget/*.kt). -->
         <receiver
             android:name=".widget.SpendableWidgetReceiver"

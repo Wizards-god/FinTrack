@@ -156,12 +156,13 @@ A wire that's partly tuition gets split. Say $27,000 arrives and $26,491 goes to
 
 ## Android app
 
-`android/` is a native Android app for the same data, built for a Galaxy on One UI 9: Overview,
-Spendable (with the 30-day forecast), Activity with the full search language, Insights, Flow, Accounts
-and Review, a home-screen widget, app shortcuts, a sync by itself at about 5 am, and a morning summary
-notification that keeps amounts off the lock screen. It doesn't load the website's code: the money logic
-is translated to Kotlin, and tests check it against the website's own answers. How to build, install
-and connect it, and what it can't do yet: [android/README.md](android/README.md).
+`android/` is a native Android app for the same data, built for a Galaxy on One UI 9. It has every page
+and feature the website has (editing included: its changes go through the same change files and
+app-settings.json, so the two never disagree), plus four home-screen widgets, app shortcuts, a
+fingerprint lock, a sync by itself at about 5 am, and a morning summary notification that keeps amounts
+off the lock screen. It doesn't load the website's code: the money logic is translated to Kotlin, and
+tests check it against the website's own answers. How to build, install and connect it:
+[android/README.md](android/README.md).
 
 ## Run it on this computer
 

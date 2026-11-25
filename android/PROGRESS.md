@@ -6,52 +6,66 @@ it at the end of each step, not only at the end of a session. What the app is an
 
 ## How to resume
 
-1. The work is on branch `claude/fintrack-android-native-80d82f`, in the worktree
+1. The work is on branch `android` (renamed from `claude/fintrack-android-native-80d82f` on Nov 24; the
+   owner wants every Android commit and push on `android`), in the worktree
    `P:\Coding\GitHub\FinTrack\.claude\worktrees\fintrack-android-native-80d82f`. Open that folder.
 2. Read this file, then `git status` and `git log --oneline -5` to see what changed since.
 3. Build and test from `android/` with `JAVA_HOME` set to Android Studio's JDK:
    `JAVA_HOME="C:/Program Files/Android/Android Studio/jbr" ./gradlew :core:test :app:assembleRelease`
+   (needs Node for the parity answers and the verse list, and Python for the morning summary answers).
 4. The phone (S26 Ultra, `R3GL709DSDF`) installs with
    `adb -s R3GL709DSDF install -r app/build/outputs/apk/release/app-release.apk`.
    It runs FHD+ at density 450 (about 384dp wide). The emulator AVD `fintrack_s26u` mimics QHD+ at 560.
-5. Pick up from **In progress** below.
+   The phone's FinTrack runs the demo (no Drive yet), so editing can be tried there safely.
+5. Pick up from **Open** below.
 
 ## Done
 
-- `:core`: records, totals, spending, spendable, card, formatting, search language, recurring, 30-day
-  forecast, patterns, month-end projection, budgets, merchants, Compare, Flow, moves, "What could that
-  have been?" (ported, not yet tested), morning summary. 52 tests against the website's own answers.
-- Screens: Overview (budgets, projection), Spendable (Next 30 days), Activity (search language),
-  Insights, Flow, Accounts, Review, transaction sheet, welcome.
-- One UI styling, theme with wallpaper colours option, Hide amounts (also blanks Recents).
-- Google Drive read-only sign-in and sync (written, NOT tested: needs an Android OAuth client in Google
-  Cloud, see README), saved copy on the phone, daily 5 am sync (WorkManager), morning summary
-  notification that only shows amounts when the phone hides lock-screen content (tested on the emulator).
-- Spendable widget, app shortcuts, `fintrack://open/<page>` links.
-- Release build tested on the emulator (every page opens).
+- `:core`: every money module of the website, ported and checked against the website's own answers:
+  100 tests in 24 suites (see README, *Tests*), including Ask (about 9,300 questions), unusual activity,
+  this week, dismissals, streaks, subscriptions, year in review, *What could that have been?*, changes
+  and settings made in the app, the verse shuffle.
+- Every page the website has: Overview (Ask box, streak strip, budgets with Edit), Spendable, Activity
+  (saved searches, *Ask this instead*, opens with a website-style query), Insights (all the website's
+  cards, in its order), Flow, Accounts, Review (waiting changes, unusual activity, marked as fine), and the
+  inner pages Ask, Compare, merchant, When you spend, Year in review, No-spend streaks, Subscription watch.
+  Links between pages carry the website's own filters (`routeForWebsiteLink` in Routes.kt).
+- Editing: transaction category / note / Looks right / standing rule as change files (the website's
+  format), settings (budgets, marked as fine, subscription marks, saved searches, comparisons) merged into
+  app-settings.json, queued on the phone and sent at once or at the next sync, Undo before or after
+  sending. Demo edits stay on the phone.
+- Lock FinTrack (fingerprint / face / PIN, 60 s grace, blank Recents), Export a PDF (Share or Download),
+  the verse at the foot of every page (exported from public/js/data/verses.js at build time).
+- One UI styling, fonts, four glass widgets, shortcuts, `fintrack://open/<page>` links, 5 am sync,
+  morning summary with lock-screen privacy.
+- Tested on the phone, demo data (Nov 24): edit a category and Undo, Looks right, the Review waiting card,
+  budgets sheet (validation), saved search save / open / delete, the verse, the fingerprint prompt
+  appearing (and cancelling leaves it off), Ask and its Activity link, Insights end to end, Patterns,
+  Streaks, Subscription watch, Compare, Year in review, a merchant page, PDF download (rendered and checked).
 
-## In progress (request of Nov 17, 2026)
+## Open
 
-- [x] Less space above page titles: the title now sits on the bar's line, under the status bar
-      (Screen.kt). Inner pages (Review) show the title in the bar with One UI 9's round back button.
-- [x] Font choice in Accounts (Same as phone, Poppins, Inter, DM Sans, Nunito), fetched by Play
-      services (ui/theme/Fonts.kt, res/values/font_certs.xml). Poppins confirmed loading on the phone.
-      Tab labels shrink to fit a wider font.
-- [x] Widgets: four kinds (Spendable, Spent this month, Budgets, Coming up), and a Widget colours choice
-      (Phone theme = One UI palette via GlanceTheme, or FinTrack). widget/*.kt, res/xml/widget_*_info.xml.
-- [x] Notes to Drive: Review > Notes for tonight's sync. Kept on the phone (data/Notes.kt), sent as
-      "Note from phone - <date>.txt" to the FinTrack folder (runbook step 3d applies it), retried after
-      every sync including 5 am, Undo trashes it. Needs drive.file (asked once, on the first note).
-- [x] Tested on the phone (Nov 17): titles, round back button, Poppins (loads via Play services; tab
-      labels shrink to fit), notes in the demo (write, save, Undo; Save sits beside the title so the
-      keyboard can't hide it), Spendable widget in both colour modes on the One UI home screen.
-- [x] Glass widgets (request of Nov 23): res/drawable/widget_glass_*.xml and res/color*/widget_*.xml,
-      tuned on the phone (One UI 9.5) against Samsung's Screen time widget. Lists size themselves from
-      the widget's portrait height x One UI's hsResizeRatio (portraitHeightDp in WidgetStyle.kt), and each
-      list line is one container because a Glance column shows at most 10 children.
-      Seen on the phone: Spendable (one row), Spent this month, Budgets. Coming up is NOT yet seen on a
-      home screen.
-- [ ] Drive itself (sync and notes) is still untested: needs the Android OAuth client (README).
+- [ ] Drive with real data: the owner has signed in and the fingerprint lock works (Nov 24, the
+      owner's report). A sync, a note and an edit end to end against their Drive are still unchecked.
+
+## Code review (Nov 24)
+
+Two rounds of adversarial review (Sonnet agents, read-only) over everything added this round. Every
+finding from both rounds is fixed, including:
+- Editing: the sync's change-file listing, sends and undos share one lock; a change is re-checked
+  before upload and keeps its local id after; settings are never uploaded over a file that couldn't be
+  read; a sync can't bring back older settings or data after a send or a sign-out; drive.file counts as
+  allowed only once Google grants it; Undo retries once with a fresh token; the 5 am sync falls back to
+  read-only; Drive's 403 reason is read; a note's Undo decides on the note as it is now.
+- Lock: survives rotation, turns itself off if the phone loses its screen lock, FLAG_SECURE for
+  Recents below Android 13.
+- Navigation: a link to Activity opens on top of the page it's on (Back returns there); tapping the tab
+  you're on does nothing; each Ask question is its own Back step; Year and Ask have Hide amounts.
+- Parity: Overview's subscription alerts, the 90-day weekday card, recurring pills and dimmed lapsed
+  rows, the streak calendar's tap, the website's toasts and wording, and Hide amounts blurring only the
+  amounts (SentenceWithAmounts in Amount.kt).
+
+Not checked: whether Review's receipt summaries should blur under Hide amounts.
 
 ## Decided
 
@@ -59,10 +73,9 @@ it at the end of each step, not only at the end of a session. What the app is an
   way for apps to answer questions. Not to be built. (Owner agreed, Nov 17.)
 - Lock-screen privacy: the owner will turn on the phone's "hide notification content" setting; the app
   already adapts to it.
-- The app doesn't load the website's code; it's a Kotlin port checked by tests against it.
-
-## Not started
-
-- Editing (category, note, Looks right, budgets) from the app.
-- Pages: Ask, Compare, merchant, Year in review, streaks, Subscription watch, unusual activity, Export PDF, verses.
-- Fingerprint lock.
+- The app doesn't load the website's code; it's a Kotlin port checked by tests against it. The verse
+  list is the one exception: it's read from the website's file when the app is built.
+- Commits and pushes for the app go on branch `android`.
+- Dark mode is a deep charcoal (#121211) with a softer gold (#BFA16C), not true black: gold on black
+  was too stark. The tab bar's highlight is a soft glow, and swiping back shrinks the page toward the
+  middle and fades it only at the end (backSwipeExit in AppFrame.kt). (Owner's request, Nov 24.)

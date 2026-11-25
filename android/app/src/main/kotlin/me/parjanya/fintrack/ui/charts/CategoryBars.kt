@@ -52,9 +52,12 @@ private const val SMALLEST_BAR_FRACTION = 0.012f
 /**
  * The longest bar fills the track; the percentages are of [total] (or of the rows' sum).
  * The bars draw themselves in when the chart first appears.
+ *
+ * [showShare] turns the percentage beside each amount on or off. It is on by default; turn it off for
+ * bars that are not slices of a whole (an average for each day of the week, say).
  */
 @Composable
-fun CategoryBars(rows: List<BarRow>, modifier: Modifier = Modifier, total: Double? = null) {
+fun CategoryBars(rows: List<BarRow>, modifier: Modifier = Modifier, total: Double? = null, showShare: Boolean = true) {
     if (rows.isEmpty()) {
         EmptyState(title = "No spending here yet", message = "Nothing in this period.", modifier = modifier)
         return
@@ -71,13 +74,13 @@ fun CategoryBars(rows: List<BarRow>, modifier: Modifier = Modifier, total: Doubl
         for (row in rows) {
             val percentOfTotal = if (grandTotal > 0) (row.value / grandTotal * 100).roundToInt() else 0
             val lengthFraction = (row.value / largestValue).toFloat().coerceIn(SMALLEST_BAR_FRACTION, 1f)
-            CategoryBarRow(row, percentOfTotal, lengthFraction, grown = { grown.value })
+            CategoryBarRow(row, percentOfTotal, lengthFraction, showShare, grown = { grown.value })
         }
     }
 }
 
 @Composable
-private fun CategoryBarRow(row: BarRow, percentOfTotal: Int, lengthFraction: Float, grown: () -> Float) {
+private fun CategoryBarRow(row: BarRow, percentOfTotal: Int, lengthFraction: Float, showShare: Boolean, grown: () -> Float) {
     val colors = FinTrackTheme.colors
     val type = FinTrackTheme.type
     val tappable = if (row.onClick != null) Modifier.pressable(onClickLabel = "Show in Activity", onClick = row.onClick) else Modifier
@@ -101,13 +104,15 @@ private fun CategoryBarRow(row: BarRow, percentOfTotal: Int, lengthFraction: Flo
                 modifier = Modifier.weight(1f),
             )
             AmountText(text = formatMoney(row.value))
-            Text(
-                text = "$percentOfTotal%",
-                style = type.secondary,
-                color = colors.faint,
-                textAlign = TextAlign.End,
-                modifier = Modifier.widthIn(min = 34.dp),
-            )
+            if (showShare) {
+                Text(
+                    text = "$percentOfTotal%",
+                    style = type.secondary,
+                    color = colors.faint,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.widthIn(min = 34.dp),
+                )
+            }
         }
 
         // The track, with the bar drawn straight onto it. Reading grown() while drawing means the

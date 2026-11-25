@@ -37,6 +37,8 @@ data class Database(
     val syncLog: List<SyncLogEntry>,
     /** Problems the nightly sync wants you to know about. */
     val alerts: List<String>,
+    /** Changes you made in the app that the nightly sync hasn't applied yet, for the Review page (see Changes.kt). */
+    val pendingChangeList: List<PendingChangeListEntry> = emptyList(),
 ) {
     /** An account's name, or the name of an outside place like a brokerage, or at worst its raw id. */
     fun accountName(accountId: String): String {
@@ -165,6 +167,8 @@ data class Transaction(
     val sortKey: String,
     /** Everything searchable about it, lower-cased. */
     val searchText: String,
+    /** Your changes to it that the nightly sync hasn't applied yet, already shown above (see Changes.kt). */
+    val pendingChanges: List<PendingOnTransaction> = emptyList(),
 )
 
 /** One slice of a transaction as the totals see it. */

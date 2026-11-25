@@ -54,6 +54,14 @@ private val inter by lazy { googleFontFamily("Inter") }
 private val dmSans by lazy { googleFontFamily("DM Sans") }
 private val nunito by lazy { googleFontFamily("Nunito") }
 
+/**
+ * The verses' Devanagari, as on the website: Tiro Devanagari Sanskrit, with the phone's own Devanagari
+ * font until it has arrived (One UI has one built in).
+ */
+val sanskritFontFamily: FontFamily by lazy {
+    FontFamily(Font(googleFont = GoogleFont("Tiro Devanagari Sanskrit"), fontProvider = googleFontsProvider, weight = FontWeight.Normal))
+}
+
 /** The font family for a choice. */
 fun fontFamilyFor(font: AppFont): FontFamily = when (font) {
     AppFont.PHONE -> FontFamily.Default

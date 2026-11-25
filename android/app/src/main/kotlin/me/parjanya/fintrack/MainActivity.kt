@@ -7,7 +7,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import android.view.WindowManager
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -24,6 +24,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import android.widget.Toast
+import androidx.fragment.app.FragmentActivity
+import me.parjanya.fintrack.security.LockScreen
+import me.parjanya.fintrack.security.canLockApp
+import me.parjanya.fintrack.security.showUnlockPrompt
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.parjanya.fintrack.ui.navigation.AppFrame
@@ -32,8 +37,15 @@ import me.parjanya.fintrack.ui.navigation.routeForLink
 import me.parjanya.fintrack.ui.screens.welcome.WelcomeScreen
 import me.parjanya.fintrack.ui.theme.FinTrackTheme
 
-class MainActivity : ComponentActivity() {
+// A FragmentActivity (a ComponentActivity with fragments) because Android's fingerprint prompt needs one.
+class MainActivity : FragmentActivity() {
     private val viewModel: AppViewModel by viewModels()
+
+    /* "Lock FinTrack" (security/AppLock.kt). Its state lives in the view model, so it survives rotation. */
+    private val appLock get() = viewModel.appLock
+
+    /** The prompt is on screen, so a second one isn't opened over it. */
+    private var isPromptShowing = false
 
     /** A page a shortcut, widget or notification asked for (fintrack://open/…), until it has been opened. */
     private var pendingLink by mutableStateOf<Route?>(null)
@@ -81,11 +93,46 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            // While Hide amounts is on, the Recents screen shows a blank card instead of a snapshot of
-            // your balances (Android 13 and newer).
+            // While Hide amounts or the lock is on, the Recents screen shows a blank card instead of a
+            // snapshot of your balances (Android 13 and newer).
             val amountsHidden = loadedPreferences.amountsHidden
-            LaunchedEffect(amountsHidden) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) setRecentsScreenshotEnabled(!amountsHidden)
+            val appLockEnabled = loadedPreferences.appLockEnabled
+            LaunchedEffect(amountsHidden, appLockEnabled) {
+                val keepPrivate = amountsHidden || appLockEnabled
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    setRecentsScreenshotEnabled(!keepPrivate)
+                } else if (keepPrivate) {
+                    // Older Android has no way to blank only the Recents card, so the window is marked
+                    // secure: Recents shows it blank (and screenshots of the app are blocked meanwhile).
+                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
+            }
+
+            // The lock only applies while it's switched on; switching it off unlocks straight away.
+            LaunchedEffect(appLockEnabled) {
+                if (!appLockEnabled) appLock.onUnlocked() else if (appLock.isLocked) askToUnlock()
+            }
+
+            // Switching the lock on asks for your fingerprint first, so it can't be turned on by
+            // someone who couldn't then open the app (or on a phone with no screen lock at all).
+            val setAppLockEnabled: (Boolean) -> Unit = { enabled ->
+                if (!enabled) {
+                    viewModel.setAppLockEnabled(false)
+                } else if (!canLockApp(this)) {
+                    Toast.makeText(this, "Set up a fingerprint or screen lock in Settings first.", Toast.LENGTH_LONG).show()
+                } else {
+                    showUnlockPrompt(
+                        activity = this,
+                        title = "Turn on Lock FinTrack",
+                        onSuccess = {
+                            appLock.onUnlocked()
+                            viewModel.setAppLockEnabled(true)
+                        },
+                        onFailure = { message -> message?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show() } },
+                    )
+                }
             }
 
             FinTrackTheme(
@@ -107,6 +154,11 @@ class MainActivity : ComponentActivity() {
                     onDispose {}
                 }
 
+                if (appLockEnabled && appLock.isLocked) {
+                    LockScreen(message = appLock.message, onUnlock = ::askToUnlock)
+                    return@FinTrackTheme
+                }
+
                 when (val current = state) {
                     is AppState.Starting -> Box(Modifier.fillMaxSize().background(FinTrackTheme.colors.background))
                     is AppState.Welcome -> WelcomeScreen(
@@ -125,6 +177,7 @@ class MainActivity : ComponentActivity() {
                         pendingLink = pendingLink,
                         onLinkOpened = { pendingLink = null },
                         onSetNotificationsEnabled = setNotificationsEnabled,
+                        onSetAppLockEnabled = setAppLockEnabled,
                     )
                 }
             }
@@ -138,8 +191,46 @@ class MainActivity : ComponentActivity() {
         routeForLink(intent.data)?.let { route -> pendingLink = route }
     }
 
+    override fun onStart() {
+        super.onStart()
+        appLock.onAppShown()
+    }
+
     override fun onResume() {
         super.onResume()
         viewModel.onAppResumed()
+        if (appLock.isLocked && viewModel.preferences.value?.appLockEnabled == true) askToUnlock()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // The prompt itself takes the app out of sight on some phones; that isn't leaving.
+        if (!isPromptShowing) appLock.onAppHidden()
+    }
+
+    /** Shows Android's unlock prompt, unless it's already up. */
+    private fun askToUnlock() {
+        if (isPromptShowing) return
+        // The phone's screen lock or fingerprints were removed since the lock was switched on: nothing
+        // could ever unlock it, so it's switched off rather than locking you out of your own app.
+        if (!canLockApp(this)) {
+            viewModel.setAppLockEnabled(false)
+            appLock.onUnlocked()
+            Toast.makeText(this, "Lock FinTrack is off: this phone has no fingerprint or screen lock any more.", Toast.LENGTH_LONG).show()
+            return
+        }
+        isPromptShowing = true
+        showUnlockPrompt(
+            activity = this,
+            title = "Unlock FinTrack",
+            onSuccess = {
+                isPromptShowing = false
+                appLock.onUnlocked()
+            },
+            onFailure = { message ->
+                isPromptShowing = false
+                appLock.message = message
+            },
+        )
     }
 }

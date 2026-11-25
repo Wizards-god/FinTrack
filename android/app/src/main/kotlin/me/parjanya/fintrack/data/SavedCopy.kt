@@ -51,6 +51,21 @@ class SavedCopy(context: Context) {
         }
     }
 
+    /**
+     * Replaces one file of the saved copy (app-settings.json after the app uploaded new settings), so
+     * the copy opened offline matches Drive. Does nothing when there is no saved copy.
+     */
+    fun replaceFile(name: String, text: String) {
+        if (!folder.isDirectory) return
+        val incoming = File(folder, "$name.incoming")
+        incoming.writeText(text, Charsets.UTF_8)
+        val target = File(folder, name)
+        if (!incoming.renameTo(target)) {
+            target.delete()
+            incoming.renameTo(target)
+        }
+    }
+
     /** The saved copy as a raw database, or null when there is none or it can't be read. */
     fun read(): RawDatabase? {
         if (!folder.isDirectory) return null

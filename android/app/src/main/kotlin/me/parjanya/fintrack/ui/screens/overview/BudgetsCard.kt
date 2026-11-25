@@ -1,7 +1,7 @@
 // The Budgets card on Overview: each budget as a bar that fills as you spend, with a thin marker for
 // where an even pace would be today, so a bar past its marker means you're spending faster than the month.
-// The same card as the website's (public/js/ui/budgets.js). Budgets are set on the website for now;
-// they travel to the phone in app-settings.json.
+// The same card as the website's (public/js/ui/budgets.js). Edit opens BudgetSheet; budgets travel
+// between the phone and the website in app-settings.json.
 
 package me.parjanya.fintrack.ui.screens.overview
 
@@ -40,7 +40,10 @@ import me.parjanya.fintrack.core.finance.budgetProgress
 import me.parjanya.fintrack.core.format.formatMoney
 import me.parjanya.fintrack.core.format.formatMonthName
 import me.parjanya.fintrack.ui.components.AmountText
+import me.parjanya.fintrack.ui.components.ButtonStyle
 import me.parjanya.fintrack.ui.components.Card
+import me.parjanya.fintrack.ui.components.CardLink
+import me.parjanya.fintrack.ui.components.FinTrackButton
 import me.parjanya.fintrack.ui.components.hiddenWhenPrivate
 import me.parjanya.fintrack.ui.components.pressable
 import me.parjanya.fintrack.ui.theme.FinTrackTheme
@@ -73,6 +76,7 @@ private fun subtitleFor(progress: BudgetProgress): String = when {
 
 /**
  * @param onOpenCategory opens a category's transactions in Activity
+ * @param onEdit opens the sheet budgets are set in
  */
 @Composable
 fun BudgetsCard(
@@ -81,16 +85,19 @@ fun BudgetsCard(
     month: YearMonth,
     today: LocalDate,
     onOpenCategory: (String) -> Unit,
+    onEdit: () -> Unit,
 ) {
     val colors = FinTrackTheme.colors
     val type = FinTrackTheme.type
 
     if (budgets.isEmpty) {
         Card(title = "Budgets", subtitle = "Set a limit for the month and see how you're doing") {
+            FinTrackButton(text = "Set budgets", style = ButtonStyle.PRIMARY, onClick = onEdit, modifier = Modifier.fillMaxWidth())
             Text(
-                text = "Set budgets on the FinTrack website (Overview → Set budgets). They show up here after the next sync.",
-                style = type.secondary,
+                text = "FinTrack can suggest limits from your last few full months of spending.",
+                style = type.caption,
                 color = colors.faint,
+                modifier = Modifier.padding(top = 8.dp),
             )
         }
         return
@@ -102,6 +109,7 @@ fun BudgetsCard(
     Card(
         title = "Budgets",
         subtitle = subtitleFor(progress),
+        action = { CardLink(text = "Edit", onClick = onEdit) },
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = Metrics.cardPadding, bottom = 14.dp),
     ) {
         for (row in rows) {

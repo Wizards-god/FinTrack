@@ -2,5 +2,5 @@
 <!-- Filled bars for "Phone theme": the palette's accent. -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item
-        android:color="#CDA964" />
+        android:color="#BFA16C" />
 </selector>
