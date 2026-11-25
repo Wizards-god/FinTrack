@@ -1,4 +1,4 @@
-{"schema":1,"month":"2026-07","updated":"2026-10-16T02:55:00-05:00","n":16,"txns":[
+{"schema":1,"month":"2026-07","updated":"2026-11-24T08:55:00-06:00","n":16,"txns":[
 {"id":"demo-0008","acct":"demo-checking","date":"2026-07-29","amt":-2.0,"merchant":"Bus Day Pass","kind":"spend","cat":"Transport","src":"manual","by":"claude"},
 {"id":"demo-0007","acct":"demo-card","date":"2026-07-28","amt":-8.89,"merchant":"Pharmacy Plus","kind":"spend","cat":"Health & Fitness","src":"manual","by":"claude","time":"18:36"},
 {"id":"demo-0006","acct":"demo-card","date":"2026-07-27","amt":-22.04,"merchant":"County Grocer","kind":"spend","cat":"Groceries","src":"manual","by":"claude","time":"10:36"},

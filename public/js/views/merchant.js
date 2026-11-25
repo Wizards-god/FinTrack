@@ -8,12 +8,14 @@ import {
 import { groupBy, sumBy } from '../core/math.js';
 import { groupColor } from '../finance/kinds.js';
 import { merchantDetail } from '../finance/merchants.js';
+import { findRecurring } from '../finance/recurring.js';
 import { referenceDate, spendingIn } from '../finance/spending.js';
 import { drawStackedColumns } from '../ui/charts/stacked-columns.js';
 import { merchantComparisonHtml } from '../ui/comparisons.js';
 import { transactionRow } from '../ui/transaction-row.js';
 
 const MONTHS_IN_CHART = 12; // the chart shows up to a year; the list underneath has everything
+const LESS_THAN_HALF_A_CENT = 0.004; // a month that came to less than this counts as nothing
 const AVERAGE_DAYS_IN_MONTH = 30.44; // 365.25 days ÷ 12 months
 
 // How the "How often" tile words the visits per month (see visitsPerMonthText).
@@ -39,9 +41,12 @@ export function merchantPage({ database, params }) {
 
     ${merchantComparisonHtml(detail)}
 
+    ${recurringCard(database, detail, today)}
+
     <section class="card span-12">
       <div class="card-head"><div><h2 class="card-title">Month by month</h2><p class="card-sub">Spending here each month, refunds taken off</p></div></div>
       <div id="merchant-months"></div>
+      ${busiestMonthCaption(detail)}
       <div class="legend"><span><i style="background:${groupColor(detail.group)}"></i>${escapeHtml(detail.category)}</span></div>
     </section>
 
@@ -168,6 +173,56 @@ function formatShare(share) {
   const percent = share * 100;
   if (percent > 0 && percent < 0.5) return '<1%';
   return `${Math.round(percent)}%`;
+}
+
+/**
+ * "Comes back on a schedule": what the app knows about this place charging you regularly (how often, the
+ * price, what it costs a month, when it's next). Nothing at all when this place isn't a recurring charge.
+ */
+function recurringCard(database, detail, today) {
+  const item = findRecurring(database, { today }).find((charge) => charge.key === detail.key);
+  if (!item) return '';
+
+  // The price, with what changed when it did.
+  const price = item.priceChange
+    ? `was <span class="num">${formatMoney(item.priceChange.from)}</span>, now <span class="num">${formatMoney(item.priceChange.to)}</span>`
+    : `usually <span class="num">${formatMoney(item.typicalAmount)}</span>`;
+
+  // Never print a date that has passed as "next": a late charge is "due", a lapsed one shows when it last came.
+  let whenLabel = 'Next charge';
+  let whenValue = formatShortDate(item.nextDate);
+  if (item.isLapsed) {
+    whenLabel = 'Last charged';
+    whenValue = formatShortDate(item.lastDate);
+  } else if (item.isOverdue) {
+    whenLabel = 'Due';
+    whenValue = `${formatShortDate(item.nextDate)}, not charged yet`;
+  }
+
+  const cadence = item.cadence.charAt(0).toUpperCase() + item.cadence.slice(1);
+  return `<section class="card span-12">
+      <div class="card-head"><div><h2 class="card-title">Comes back on a schedule</h2><p class="card-sub">${item.isLapsed ? 'Probably cancelled' : 'Found across all your history'}</p></div></div>
+      <dl class="detail-list">
+        <dt>How often</dt><dd>${escapeHtml(cadence)}</dd>
+        <dt>Price</dt><dd>${price}</dd>
+        <dt>Costs about</dt><dd><span class="num">${formatMoney(item.monthlyCost)}</span> a month</dd>
+        <dt>${whenLabel}</dt><dd>${escapeHtml(whenValue)}</dd>
+      </dl>
+    </section>`;
+}
+
+/**
+ * The tallest month in words, under the chart: "Most in October 2026: $212.40 over 6 visits". It says
+ * nothing when no month came to more than half a cent (a place with only refunds).
+ */
+function busiestMonthCaption(detail) {
+  let busiest = null;
+  for (const entry of detail.byMonth.slice(-MONTHS_IN_CHART)) {
+    if (!busiest || entry.total > busiest.total) busiest = entry; // the earliest wins a tie
+  }
+  if (!busiest || busiest.total <= LESS_THAN_HALF_A_CENT) return '';
+
+  return `<p class="small-print" style="margin:12px 0 0">Most in ${escapeHtml(formatMonthAndYear(busiest.month))}: <span class="num">${formatMoney(busiest.total)}</span> over ${escapeHtml(countOf(busiest.count, 'visit'))}</p>`;
 }
 
 /** One column per month in the merchant's group color. Hovering a column shows the amount and the number of visits. */
