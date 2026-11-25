@@ -72,6 +72,13 @@ Review is the flag button in the top bar. Every page ends with a verse, as on th
 - **Links into the app**: `fintrack://open/<page>` (overview, spendable, activity, insights, flow,
   accounts, review, subscriptions, year), and `fintrack://open/ask?q=how much on coffee this month` to
   ask straight away. Shortcuts, the widget and notifications use them; so can a Samsung Routine.
+  Pages that take parameters open from `fintrack://<page>?...` with the website's own parameters:
+  `fintrack://activity?cat=Groceries`, `fintrack://activity?q=uber`, `fintrack://merchant?name=Uber`,
+  `fintrack://compare?a=2026-09&b=2026-10`, `fintrack://year?y=2025`, `fintrack://streaks?cat=Dining Out`.
+- **Notices at the top of every page**, as on the website: *You're offline* (with how old the saved
+  copy is), *Heads up.* for each problem the nightly sync reported, *The nightly sync last ran ...*
+  when that was over 36 hours ago, and *Showing your saved copy from ...* with a Refresh button until a
+  sync works after the app opens. Amounts in a notice blur under Hide amounts. None in the demo.
 
 ## Editing from the app
 
@@ -139,6 +146,21 @@ notification there, and no app can override that. So the app checks the phone's 
 - Hide amounts on: always without amounts.
 
 Tested on the Android 17 emulator both ways. *Send a sample now* in Accounts shows what it looks like.
+
+**Heads-ups.** The same switch also sends the website's other notifications after each sync (the 5 am
+one and one in the app), never for the demo, each only once (the ids already sent are kept on the phone,
+the newest 500, as on the website):
+
+- *New unusual activity* from the last 7 days: one notification each for the first 3, then "N more
+  things to look at". Tapping opens Insights.
+- *A budget is over, or heading over*: one for each category (3 at most, then a summary), once a month
+  per category and status. Tapping opens Overview.
+- *Money may get tight*, from the 30-day forecast, once per level of warning per month. Tapping opens Spendable.
+
+They follow the lock-screen rule above: with the phone hiding content (and Hide amounts off) they name
+the item and the amount once unlocked; otherwise there is one safe notification per kind ("2 new
+things to look at", "A budget needs a look"), and the lock screen only ever shows the safe version.
+Each kind has its own channel (Unusual activity, Budgets, Money getting tight) in the phone's settings.
 
 ## Notes for tonight's sync
 
@@ -289,6 +311,7 @@ android/
     data/                    loading: the demo, the copy saved on the phone, Google sign-in and Drive
     sync/DailySync.kt        the 5 am sync
     notify/Notifier.kt       notifications, and the lock-screen check
+    notify/HeadsUps.kt       which heads-ups are due after a sync (unusual activity, budgets, forecast)
     data/Notes.kt            notes for the nightly sync: kept on the phone, sent to the FinTrack folder
     data/EditQueues.kt       edits made in the app that haven't reached Drive yet
     export/                  the PDF spending report, and the sheet that makes and shares it
