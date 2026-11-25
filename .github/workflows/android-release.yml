@@ -87,16 +87,12 @@ jobs:
           cp android/app/build/outputs/apk/release/app-release.apk "release/FinTrack-${{ github.run_number }}.apk"
 
       - name: Publish the release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: android-build-${{ github.run_number }}
           target_commitish: ${{ github.sha }}
           name: FinTrack for Android, build ${{ github.run_number }}
-          body: |
-            Built from ${{ github.sha }} on the android branch.
-
-            ${{ github.event.head_commit.message }}
-
-            To install: open this page on the phone, download the APK below and open it. It installs over the app already on the phone.
+          # Just where it came from: what's in the app is in android/README.md.
+          body: Built from ${{ github.sha }}.
           files: release/FinTrack-${{ github.run_number }}.apk
           make_latest: true
