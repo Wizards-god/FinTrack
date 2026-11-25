@@ -29,9 +29,11 @@ import kotlin.math.abs
 class FormatAnswersTest {
     private val web = WebAnswers.load("format.json")
 
-    // The export script froze the website's clock on this day, so "Today" and "Yesterday" line up.
-    private val today = LocalDate.parse("2026-10-16")
+    // The export script froze the website's clock on this day (the demo's last update), so "Today"
+    // and "Yesterday" line up. It's read from the answers, so it moves with the demo.
+    private val today = LocalDate.parse(web.text("frozenToday"))
     private val oct1 = LocalDate.parse("2026-10-01")
+    private val oct16 = LocalDate.parse("2026-10-16")
 
     @Test
     fun `money is written the same way`() {
@@ -65,7 +67,7 @@ class FormatAnswersTest {
             assertEquals(expected.text("formatDateWithYear"), formatDateWithYear(day))
             assertEquals(expected.text("formatLongDate"), formatLongDate(day))
             assertEquals(expected.text("formatDateRangeFromOct1"), formatDateRange(oct1, maxOf(day, oct1)))
-            assertEquals(expected.text("formatDateRangeToOct16"), formatDateRange(minOf(day, today), today))
+            assertEquals(expected.text("formatDateRangeToOct16"), formatDateRange(minOf(day, oct16), oct16))
         }
     }
 

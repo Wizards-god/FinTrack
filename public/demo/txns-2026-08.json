@@ -1,4 +1,4 @@
-{"schema":1,"month":"2026-08","updated":"2026-10-16T02:55:00-05:00","n":41,"txns":[
+{"schema":1,"month":"2026-08","updated":"2026-11-24T08:55:00-06:00","n":41,"txns":[
 {"id":"demo-0037","acct":"demo-card","date":"2026-08-30","amt":-8.35,"merchant":"Pharmacy Plus","kind":"spend","cat":"Health & Fitness","src":"manual","by":"claude","time":"17:58"},
 {"id":"demo-0122","acct":"demo-checking","date":"2026-08-30","amt":-6.0,"merchant":"Laundry Card","kind":"spend","cat":"Housing","src":"manual","by":"claude"},
 {"id":"demo-0036","acct":"demo-card","date":"2026-08-28","amt":-2.0,"merchant":"Bus Day Pass","kind":"spend","cat":"Transport","src":"manual","by":"claude","time":"20:10"},

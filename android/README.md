@@ -223,6 +223,26 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 Or open the `android` folder in Android Studio and press Run.
 
+## Releases from GitHub
+
+Every push to the `android` branch runs `.github/workflows/android-release.yml`: it runs the tests,
+builds the release APK, and publishes it as a GitHub release named *FinTrack for Android, build N*
+(tag `android-build-N`). To install, open the release on the phone, download `FinTrack-N.apk` and
+open it. Each build's version is its run number (0.1.N), so it always installs over the last one.
+The repository is private, so the releases are too.
+
+The APK has to be signed with the same key as the PC builds: Google sign-in only works with the key
+registered in Google Cloud, and Android only updates an app with an APK signed by the same key. So
+the workflow needs that key once, as the secret `ANDROID_DEBUG_KEYSTORE`. From PowerShell, with the
+GitHub CLI signed in:
+
+```
+gh secret set ANDROID_DEBUG_KEYSTORE --repo Wizards-god/FinTrack --body ([Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:USERPROFILE\.android\debug.keystore")))
+```
+
+Without it the workflow stops with a message saying so. A build installed from Android Studio or
+`adb` is version 1, so the first GitHub build installs over it.
+
 ## Tests
 
 ```

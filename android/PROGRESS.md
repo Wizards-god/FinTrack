@@ -48,6 +48,18 @@ it at the end of each step, not only at the end of a session. What the app is an
 - [ ] Drive with real data: the owner has signed in and the fingerprint lock works (Nov 24, the
       owner's report). A sync, a note and an edit end to end against their Drive are still unchecked.
 
+- [ ] Releases: `.github/workflows/android-release.yml` builds and publishes the APK on every push to
+      `android`, but needs the secret `ANDROID_DEBUG_KEYSTORE` first (README, "Releases from GitHub").
+
+Gaps found by a parity audit (Nov 24), not built yet. The app lacks: picking an account or category
+in Activity from scratch, the search tips list, opening a receipt from Drive, account cards linking to
+their transactions (and the Spendable link), the card's sparkline and "Paid from" list, "Signed in as"
+and "Open database" in Accounts, the all-time Overview's monthly chart (and tapping a month to open
+it), "$ in" in Activity's summary, Export PDF from other pages, banners for the nightly sync's alerts,
+a late sync and the saved copy, deep links for pages with parameters, and budget / forecast /
+unusual-activity notifications. The website lacks: writing a note for tonight's sync, the merchant
+page's "Comes back on a schedule" card and "Most in <month>" caption, and a "Same as device" theme.
+
 ## Code review (Nov 24)
 
 Two rounds of adversarial review (Sonnet agents, read-only) over everything added this round. Every
@@ -79,3 +91,5 @@ Not checked: whether Review's receipt summaries should blur under Hide amounts.
 - Dark mode is a deep charcoal (#121211) with a softer gold (#BFA16C), not true black: gold on black
   was too stark. The tab bar's highlight is a soft glow, and swiping back shrinks the page toward the
   middle and fades it only at the end (backSwipeExit in AppFrame.kt). (Owner's request, Nov 24.)
+- The demo runs Jul 20 to Nov 24 (tools/make_demo.py). The extension is added after the first stretch,
+  so every earlier transaction keeps its id. (Owner's request, Nov 24.)

@@ -1,6 +1,6 @@
 // Answers for how money, dates and times are written. Checked by FormatAnswersTest.kt.
 
-import { importWebModule, save } from '../lib.mjs';
+import { FROZEN_TODAY, importWebModule, save } from '../lib.mjs';
 
 export default async function exportFormat() {
   const format = await importWebModule('core/format.js');
@@ -12,6 +12,8 @@ export default async function exportFormat() {
   const merchants = ["Mama Z's", 'Amazon', 'campus burrito express', '7-Eleven', '', '!!!'];
 
   save('format.json', {
+    // The day the website's clock was frozen on, so the test's "Today" and "Yesterday" line up with it.
+    frozenToday: FROZEN_TODAY,
     money: amounts.map((amount) => ({
       amount,
       formatMoney: format.formatMoney(amount),

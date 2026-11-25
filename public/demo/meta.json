@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "updated": "2026-10-16T02:55:00-05:00",
+ "updated": "2026-11-24T08:55:00-06:00",
  "tz": "America/Chicago",
  "currency": "USD",
  "accounts": [
@@ -10,8 +10,8 @@
    "inst": "Demo Bank",
    "type": "checking",
    "mask": "0001",
-   "bal": 3264.37,
-   "as_of": "2026-10-16"
+   "bal": 2989.32,
+   "as_of": "2026-11-24"
   },
   {
    "id": "demo-savings",
@@ -19,8 +19,8 @@
    "inst": "Demo Bank",
    "type": "savings",
    "mask": "0002",
-   "bal": 1002.28,
-   "as_of": "2026-10-16"
+   "bal": 1203.52,
+   "as_of": "2026-11-24"
   },
   {
    "id": "demo-card",
@@ -28,9 +28,9 @@
    "inst": "Demo Card Co",
    "type": "credit",
    "limit": 3000,
-   "bal": -799.9,
-   "avail": 2200.1,
-   "as_of": "2026-10-16T08:00"
+   "bal": -657.8,
+   "avail": 2342.2,
+   "as_of": "2026-11-24T08:30"
   }
  ],
  "external": {
@@ -43,9 +43,9 @@
   "opening_owed": 0,
   "snapshots": [
    {
-    "at": "2026-10-16T08:00",
-    "avail": 2200.1,
-    "owed": 799.9,
+    "at": "2026-11-24T08:30",
+    "avail": 2342.2,
+    "owed": 657.8,
     "file": "demo"
    }
   ]
@@ -54,7 +54,8 @@
   "2026-07",
   "2026-08",
   "2026-09",
-  "2026-10"
+  "2026-10",
+  "2026-11"
  ],
  "categories": [
   {
@@ -204,20 +205,25 @@
  "receipts_pending": [
   {
    "file": "demo",
-   "name": "walmart.jpg",
-   "merchant": "Walmart",
-   "date": "2026-10-15",
-   "amt": 23.18,
-   "summary": "Detergent, paper towels, snacks",
-   "since": "2026-10-15"
+   "name": "walgreens.jpg",
+   "merchant": "Walgreens",
+   "date": "2026-11-23",
+   "amt": 12.48,
+   "summary": "Cough drops, tissues",
+   "since": "2026-11-23"
   }
  ],
  "processed": [],
  "log": [
   {
-   "at": "2026-10-16T02:55:00-05:00",
+   "at": "2026-11-24T02:55:00-06:00",
    "by": "nightly",
-   "summary": "Demo: added 4 transactions, matched 1 receipt (protein powder), 2 items flagged."
+   "summary": "Demo: added 5 transactions, matched 1 receipt (desk lamp), 2 items flagged."
+  },
+  {
+   "at": "2026-11-24T08:55:00-06:00",
+   "by": "manual",
+   "summary": "Demo: added this morning's coffee and bus pass."
   }
  ]
 }

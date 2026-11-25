@@ -31,7 +31,7 @@ export function readDemoJson(fileName) {
 // happens to run, so the clock is frozen at noon on the day the demo's history ends.
 const demoMeta = readDemoJson('meta.json');
 
-/** The day the clock is frozen on: the demo's last day, "2026-10-16". */
+/** The day the clock is frozen on: the demo's last update, "2026-11-24". */
 export const FROZEN_TODAY = demoMeta.updated.slice(0, 10);
 
 const RealDate = Date;

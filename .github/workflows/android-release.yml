@@ -1,0 +1,96 @@
+# Builds the Android app on every push to the "android" branch and publishes the APK as a GitHub
+# release, ready to download and install on the phone.
+#
+# The APK is signed with the same key as the builds made on the PC, kept as the repository secret
+# ANDROID_DEBUG_KEYSTORE (the base64 of ~/.android/debug.keystore). That matters twice over:
+# Google sign-in only works for an APK signed with the key registered in Google Cloud, and a phone
+# only installs an update over the app already on it when both are signed with the same key.
+# See android/README.md, "Releases from GitHub", for how to add the secret.
+
+name: Android release
+
+on:
+  push:
+    branches: [android]
+  workflow_dispatch: # also runnable by hand from the Actions tab
+
+permissions:
+  contents: write # to create the release
+
+# A newer push replaces a build still running for an older one.
+concurrency:
+  group: android-release
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Put the signing key in place
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::The ANDROID_DEBUG_KEYSTORE secret isn't set, so the APK can't be signed with your key. See android/README.md, 'Releases from GitHub'."
+            exit 1
+          fi
+          # The release build is signed with the debug key (app/build.gradle.kts), which Gradle reads from here.
+          mkdir -p "$HOME/.android"
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # The build reads the website's verse list with Node; the tests also run the website's code
+      # with Node, and its morning-summary script with Python.
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up the Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run the tests
+        working-directory: android
+        run: bash ./gradlew :core:test
+
+      - name: Build the APK
+        working-directory: android
+        run: bash ./gradlew :app:assembleRelease -Pfintrack.buildNumber=${{ github.run_number }}
+
+      - name: Name the APK
+        run: |
+          mkdir -p release
+          cp android/app/build/outputs/apk/release/app-release.apk "release/FinTrack-${{ github.run_number }}.apk"
+
+      - name: Publish the release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-build-${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          name: FinTrack for Android, build ${{ github.run_number }}
+          body: |
+            Built from ${{ github.sha }} on the android branch.
+
+            ${{ github.event.head_commit.message }}
+
+            To install: open this page on the phone, download the APK below and open it. It installs over the app already on the phone.
+          files: release/FinTrack-${{ github.run_number }}.apk
+          make_latest: true
