@@ -2,9 +2,10 @@
 # release, ready to download and install on the phone.
 #
 # The APK is signed with the same key as the builds made on the PC, kept as the repository secret
-# ANDROID_DEBUG_KEYSTORE (the base64 of ~/.android/debug.keystore). That matters twice over:
-# Google sign-in only works for an APK signed with the key registered in Google Cloud, and a phone
-# only installs an update over the app already on it when both are signed with the same key.
+# ANDROID_DEBUG_KEYSTORE (the base64 of ~/.android/debug.keystore), checked against its known SHA-1.
+# That matters twice over: Google sign-in only works for an APK signed with the key registered in
+# Google Cloud, and a phone only installs an update over the app already on it when both are signed
+# with the same key.
 # See android/README.md, "Releases from GitHub", for how to add the secret.
 
 name: Android release
@@ -31,6 +32,11 @@ jobs:
       - name: Check out the code
         uses: actions/checkout@v5
 
+      # This branch holds only the app. The tests check it against the website's own code, which is on
+      # main, so main is fetched too (core/build.gradle.kts unpacks it from origin/main).
+      - name: Fetch the website from main
+        run: git fetch --depth=1 origin +refs/heads/main:refs/remotes/origin/main
+
       - name: Put the signing key in place
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE }}
@@ -39,9 +45,9 @@ jobs:
             echo "::error::The ANDROID_DEBUG_KEYSTORE secret isn't set, so the APK can't be signed with your key. See android/README.md, 'Releases from GitHub'."
             exit 1
           fi
-          # The release build is signed with the debug key (app/build.gradle.kts), which Gradle reads from here.
-          mkdir -p "$HOME/.android"
-          echo "$KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
+          # Handed to Gradle by its path (-Pfintrack.keystore, see app/build.gradle.kts). Left to itself,
+          # Gradle on a build server would make up a debug key of its own, which Google won't sign in.
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/owner-debug.keystore"
 
       - name: Set up Java
         uses: actions/setup-java@v5
@@ -49,8 +55,19 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      # The build reads the website's verse list with Node; the tests also run the website's code
-      # with Node, and its morning-summary script with Python.
+      # Stops before building if the secret holds any key but the one registered in Google Cloud
+      # (its SHA-1 is in android/README.md, "Connecting Google Drive"). A fingerprint isn't secret.
+      - name: Check it's the right signing key
+        run: |
+          expected="16:1A:6B:79:DA:BD:58:23:F4:A1:19:CC:94:95:D0:EB:D5:F3:92:91"
+          actual=$(keytool -list -v -keystore "$RUNNER_TEMP/owner-debug.keystore" -alias androiddebugkey -storepass android | grep "SHA1:" | awk '{print $2}')
+          if [ "$actual" != "$expected" ]; then
+            echo "::error::The ANDROID_DEBUG_KEYSTORE secret holds a key with SHA-1 $actual, not the one Google Cloud knows ($expected). Set the secret again from this PC's ~/.android/debug.keystore."
+            exit 1
+          fi
+          echo "Signing key SHA-1: $actual"
+
+      # The tests run the website's code with Node, and its morning-summary script with Python.
       - name: Set up Node.js
         uses: actions/setup-node@v5
         with:
@@ -79,7 +96,7 @@ jobs:
 
       - name: Build the APK
         working-directory: android
-        run: bash ./gradlew :app:assembleRelease -Pfintrack.buildNumber=${{ github.run_number }}
+        run: bash ./gradlew :app:assembleRelease -Pfintrack.buildNumber=${{ github.run_number }} -Pfintrack.keystore="$RUNNER_TEMP/owner-debug.keystore"
 
       - name: Name the APK
         run: |

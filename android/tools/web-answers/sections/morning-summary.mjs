@@ -9,7 +9,8 @@ import { fileURLToPath } from 'node:url';
 
 import { save } from '../lib.mjs';
 
-const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
+// The website's copy unpacked by Gradle (see lib.mjs): it holds sync/ and public/demo.
+const REPO = process.env.FINTRACK_WEBSITE || join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'core', 'build', 'website');
 const SCRIPT = join(REPO, 'sync', 'morning_notification.py');
 const DEMO = join(REPO, 'public', 'demo');
 

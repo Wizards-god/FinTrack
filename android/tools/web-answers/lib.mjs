@@ -6,7 +6,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const REPO = join(HERE, '..', '..', '..');
+// The website lives on the main branch, not next to the app: Gradle unpacks a copy of it and names
+// the folder in FINTRACK_WEBSITE (see core/build.gradle.kts, fetchWebsite).
+const REPO = process.env.FINTRACK_WEBSITE || join(HERE, '..', '..', 'core', 'build', 'website');
 const WEB_JS = join(REPO, 'public', 'js');
 const DEMO = join(REPO, 'public', 'demo');
 // The answers are generated, not kept in git: Gradle runs this before the tests (see core/build.gradle.kts)

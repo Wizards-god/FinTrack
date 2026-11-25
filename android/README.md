@@ -242,7 +242,7 @@ Or open the `android` folder in Android Studio and press Run.
 
 ## Releases from GitHub
 
-Every push to the `android` branch runs `.github/workflows/android-release.yml`: it runs the tests,
+Every push to the `android` branch runs `.github/workflows/release.yml`: it runs the tests,
 builds the release APK, and publishes it as a GitHub release named *FinTrack for Android, build N*
 (tag `android-build-N`). To install, open the release on the phone, download `FinTrack-N.apk` and
 open it. Each build's version is its run number (0.1.N), so it always installs over the last one.
@@ -257,8 +257,10 @@ GitHub CLI signed in:
 gh secret set ANDROID_DEBUG_KEYSTORE --repo Wizards-god/FinTrack --body ([Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:USERPROFILE\.android\debug.keystore")))
 ```
 
-Without it the workflow stops with a message saying so. A build installed from Android Studio or
-`adb` is version 1, so the first GitHub build installs over it.
+Without it the workflow stops with a message saying so, and it also stops if the secret holds any key
+but the one above (it compares the key's SHA-1 with `16:1A:6B:…:92:91` before building). The key is
+handed to Gradle by its path (`-Pfintrack.keystore`), because Gradle on GitHub's servers would
+otherwise make up a debug key of its own, and Google then refuses the sign-in ("code 8").
 
 ## Tests
 
@@ -267,23 +269,26 @@ gradlew.bat :core:test
 ```
 
 `:core` holds the records and every money sum, with no Android in it, so its tests run in seconds.
-Each test compares the Kotlin with **the website's own code**: before the tests, Gradle runs
-`tools/export-web-answers.mjs`, which loads the real modules from `public/js`, runs them on the demo
+Each test compares the Kotlin with **the website's own code**. The website isn't on this branch: before
+the tests, Gradle unpacks `public/js`, `public/demo` and `sync/` from the `main` branch into
+`core/build/website` (with `git archive`; `-Pfintrack.websiteRef=...` picks another branch), then runs
+`tools/export-web-answers.mjs`, which loads the real modules from there, runs them on the demo
 data (and on small made-up databases built to reach the edge cases) with the clock frozen, and saves
 their answers in `core/build/web-answers/`. The tests recompute everything in Kotlin and check it
 matches, field by field, to the cent. The answers aren't kept in git: they're made again whenever the
 website's code, the demo data or the scripts change, so the tests always check against the website
 as it is now. That step needs Node.js, and Python for the morning summary.
 
-102 tests across 25 suites: the database, totals, spending, spendable, the card, formatting, the search
+104 tests across 26 suites: the database, totals, spending, spendable, the card, formatting, the search
 language, recurring charges, the 30-day forecast, patterns, the month-end projection, budgets,
 merchants, Compare, Flow, moves between accounts, changes and settings made in the app, unusual
 activity, marked as fine, this week, no-spend streaks, subscriptions, the year in review, *What could
 that have been?*, Ask (about 9,300 questions over nine databases), the verse shuffle, JavaScript-style rounding, the notices at the top of pages, and the morning
 summary (against the Python script).
 
-The app also builds the verse list from the website's own `public/js/data/verses.js` (with Node), so
-there is only ever one copy of the verses.
+The app keeps its own copies of the website's demo data (`app/src/main/assets/demo`) and verse list
+(`app/src/main/assets/verses.json`), so it builds without the website. When either changes on `main`,
+`gradlew updateAppCopies` refreshes them; until then `WebsiteCopiesTest` fails, so they can't drift apart.
 
 ## Layout
 

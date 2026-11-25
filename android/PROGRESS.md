@@ -48,7 +48,7 @@ it at the end of each step, not only at the end of a session. What the app is an
 - [ ] Drive with real data: the owner has signed in and the fingerprint lock works (Nov 24, the
       owner's report). A sync, a note and an edit end to end against their Drive are still unchecked.
 
-- [x] Releases: `.github/workflows/android-release.yml` builds and publishes the APK on every push to
+- [x] Releases: `.github/workflows/release.yml` builds and publishes the APK on every push to
       `android` (the `ANDROID_DEBUG_KEYSTORE` secret is set; README, "Releases from GitHub").
 
 - [ ] Parity (Nov 24): every gap a parity audit found is built, each part reviewed adversarially and
@@ -88,9 +88,10 @@ Not checked: whether Review's receipt summaries should blur under Hide amounts.
   way for apps to answer questions. Not to be built. (Owner agreed, Nov 17.)
 - Lock-screen privacy: the owner will turn on the phone's "hide notification content" setting; the app
   already adapts to it.
-- The app doesn't load the website's code; it's a Kotlin port checked by tests against it. The verse
-  list is the one exception: it's read from the website's file when the app is built.
-- Branches: the app (and anything it shares) goes on `android`, the website on `main`; overlap is fine.
+- The app doesn't load the website's code; it's a Kotlin port checked by tests against it. The app
+  keeps its own copies of the demo and the verse list (refreshed by `gradlew updateAppCopies`, checked
+  by WebsiteCopiesTest), and the tests unpack the website from `main`.
+- Branches: `android` holds only the app (`android/`, the release workflow); the website is on `main`. (Owner, Nov 24.)
 - Dark mode is a deep charcoal (#121211) with a softer gold (#BFA16C), not true black: gold on black
   was too stark. The tab bar's highlight is a soft glow, and swiping back shrinks the page toward the
   middle and fades it only at the end (backSwipeExit in AppFrame.kt). (Owner's request, Nov 24.)
