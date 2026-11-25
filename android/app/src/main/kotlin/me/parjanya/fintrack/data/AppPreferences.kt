@@ -12,6 +12,9 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
 import me.parjanya.fintrack.ui.theme.ThemeMode
 
 private val Context.preferencesStore: DataStore<Preferences> by preferencesDataStore(name = "fintrack-preferences")
@@ -43,6 +46,21 @@ enum class AppFont {
     NUNITO,
 }
 
+/**
+ * The kinds of heads-up FinTrack sends besides the morning summary, each with its own "sent already"
+ * list (the website's ft.notified, ft.notifiedBudgets and ft.notifiedForecast).
+ */
+enum class NotifiedKind {
+    /** New unusual activity: the ids of the items already sent. */
+    UNUSUAL_ACTIVITY,
+
+    /** Budgets over or heading over: ids like "budget:2026-10:Dining Out:over". */
+    BUDGETS,
+
+    /** The money-gets-tight warning: ids like "forecast:below-zero:2026-11". */
+    FORECAST,
+}
+
 /** The choices as they are right now. */
 data class PreferenceValues(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -59,7 +77,14 @@ data class PreferenceValues(
     val font: AppFont = AppFont.PHONE,
     /** "Lock FinTrack": ask for a fingerprint, face or PIN when the app opens (security/AppLock.kt). */
     val appLockEnabled: Boolean = false,
+    /** Ids of the heads-up notifications already sent, oldest first, so each is sent only once. */
+    val notifiedUnusualActivity: List<String> = emptyList(),
+    val notifiedBudgets: List<String> = emptyList(),
+    val notifiedForecast: List<String> = emptyList(),
 )
+
+/** Ids already sent are kept to this many; the oldest are dropped so the list can't grow forever (as on the website). */
+private const val MOST_IDS_REMEMBERED = 500
 
 class AppPreferences(private val context: Context) {
     private object Keys {
@@ -73,6 +98,17 @@ class AppPreferences(private val context: Context) {
         val font = stringPreferencesKey("font")
         val savingAllowed = booleanPreferencesKey("saving_allowed")
         val appLockEnabled = booleanPreferencesKey("app_lock_enabled")
+
+        // Each list of sent ids is stored as one piece of JSON text: a list of strings, in order.
+        val notifiedUnusualActivity = stringPreferencesKey("notified_unusual_activity")
+        val notifiedBudgets = stringPreferencesKey("notified_budgets")
+        val notifiedForecast = stringPreferencesKey("notified_forecast")
+
+        fun forNotified(kind: NotifiedKind) = when (kind) {
+            NotifiedKind.UNUSUAL_ACTIVITY -> notifiedUnusualActivity
+            NotifiedKind.BUDGETS -> notifiedBudgets
+            NotifiedKind.FORECAST -> notifiedForecast
+        }
     }
 
     /** The choices, and every change to them from then on. */
@@ -88,6 +124,9 @@ class AppPreferences(private val context: Context) {
             font = enumOrDefault(stored[Keys.font], AppFont.PHONE),
             savingAllowed = stored[Keys.savingAllowed] ?: false,
             appLockEnabled = stored[Keys.appLockEnabled] ?: false,
+            notifiedUnusualActivity = readIdList(stored[Keys.notifiedUnusualActivity]),
+            notifiedBudgets = readIdList(stored[Keys.notifiedBudgets]),
+            notifiedForecast = readIdList(stored[Keys.notifiedForecast]),
         )
     }
 
@@ -129,6 +168,31 @@ class AppPreferences(private val context: Context) {
 
     suspend fun setLastSummaryDate(date: String) {
         context.preferencesStore.edit { stored -> stored[Keys.lastSummaryDate] = date }
+    }
+
+    /**
+     * Remembers that these notifications were sent, after the ones remembered already. Only the newest
+     * 500 ids are kept.
+     */
+    suspend fun addNotifiedIds(kind: NotifiedKind, ids: List<String>) {
+        if (ids.isEmpty()) return
+        context.preferencesStore.edit { stored ->
+            val key = Keys.forNotified(kind)
+            val remembered = readIdList(stored[key]) + ids
+            stored[key] = Json.encodeToString(idListSerializer, remembered.takeLast(MOST_IDS_REMEMBERED))
+        }
+    }
+}
+
+private val idListSerializer = ListSerializer(String.serializer())
+
+/** A stored list of ids, or an empty list when there's nothing (or something unreadable) stored. */
+private fun readIdList(stored: String?): List<String> {
+    if (stored.isNullOrEmpty()) return emptyList()
+    return try {
+        Json.decodeFromString(idListSerializer, stored)
+    } catch (_: Exception) {
+        emptyList()
     }
 }
 
