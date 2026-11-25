@@ -40,6 +40,7 @@ import me.parjanya.fintrack.core.finance.Anomaly
 import me.parjanya.fintrack.core.finance.Pace
 import me.parjanya.fintrack.core.finance.SubscriptionAlert
 import me.parjanya.fintrack.core.finance.SubscriptionAlertType
+import me.parjanya.fintrack.core.finance.monthlyTotals
 import me.parjanya.fintrack.core.finance.subscriptionWatch
 import me.parjanya.fintrack.core.finance.Period
 import me.parjanya.fintrack.core.finance.Totals
@@ -67,6 +68,7 @@ import me.parjanya.fintrack.ui.charts.CategoryBars
 import me.parjanya.fintrack.ui.charts.ChartLine
 import me.parjanya.fintrack.ui.charts.ChartPoint
 import me.parjanya.fintrack.ui.charts.LineChart
+import me.parjanya.fintrack.ui.charts.MonthlySpendingCard
 import me.parjanya.fintrack.ui.components.AmountText
 import me.parjanya.fintrack.ui.components.Card
 import me.parjanya.fintrack.ui.components.CardLink
@@ -74,6 +76,7 @@ import me.parjanya.fintrack.ui.components.EmptyState
 import me.parjanya.fintrack.ui.components.FinTrackScreen
 import me.parjanya.fintrack.ui.components.NoteBox
 import me.parjanya.fintrack.ui.components.PeriodPicker
+import me.parjanya.fintrack.ui.components.PeriodSelection
 import me.parjanya.fintrack.ui.components.TransactionRow
 import me.parjanya.fintrack.ui.components.hiddenWhenPrivate
 import me.parjanya.fintrack.ui.components.pressable
@@ -95,6 +98,9 @@ import kotlin.math.roundToInt
 
 /** How many transactions the Recent card shows. */
 private const val RECENT_COUNT = 7
+
+/** How many months the All time view's monthly chart covers (the website's is six too). */
+private const val MONTHS_SHOWN = 6
 
 /** How many flagged transactions "Needs a look" previews before sending you to Review. */
 private const val FLAGGED_PREVIEW_COUNT = 3
@@ -153,6 +159,16 @@ fun OverviewScreen(page: PageContext) {
                     today = today,
                     onOpenCategory = { category -> page.actions.open(Route.Activity(category = category)) },
                     onEdit = { isEditingBudgets = true },
+                )
+            }
+        }
+        if (period is Period.AllTime) {
+            // As on the website, All time has no pace to show, so the last months by group stand in its place.
+            item(key = "monthly-spending") {
+                MonthlySpendingCard(
+                    months = remember(database) { monthlyTotals(database, MONTHS_SHOWN) },
+                    subtitle = "By group, last $MONTHS_SHOWN months",
+                    onOpenMonth = { month -> page.actions.selectPeriod(PeriodSelection(month)) },
                 )
             }
         }
