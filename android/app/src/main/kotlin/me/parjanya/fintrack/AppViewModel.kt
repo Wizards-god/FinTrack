@@ -85,11 +85,14 @@ sealed interface SyncStatus {
     data class Failed(val message: String) : SyncStatus
 }
 
-/** Shown when an edit couldn't be sent: it isn't lost, it waits on the phone. */
 /** The biggest receipt file shown in the transaction sheet; a bigger one is only offered as the Drive link. */
 private const val MAX_RECEIPT_BYTES = 12 * 1024 * 1024
 
+/** Shown when an edit couldn't be sent: it isn't lost, it waits on the phone. */
 private const val EDIT_KEPT_MESSAGE = "Your change is saved on this phone and will be sent at the next sync."
+
+/** Shown when "Allow" in Saving changes couldn't reach Google; the website's wording. */
+private const val ALLOW_FAILED_MESSAGE = "Could not ask Google. Try again."
 
 /** Coming back to the app after this long syncs again by itself, as the website does. */
 private val SYNC_AGAIN_AFTER: Duration = Duration.ofMinutes(10)
@@ -213,8 +216,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
      * A token that may save to Drive, or null. The first time, that means Google's consent screen: it's
      * shown, and the sync that follows a yes sends what's waiting. Saving is remembered as allowed
      * only once a token for it has been granted.
+     *
+     * @param failureMessage what the sync status says when Google can't be asked (offline, signed out)
      */
-    private suspend fun tokenThatMaySave(): String? {
+    private suspend fun tokenThatMaySave(failureMessage: String = EDIT_KEPT_MESSAGE): String? {
         return when (val access = app.googleAuth.accessToken(canSave = true)) {
             is AccessTokenResult.Granted -> {
                 app.preferences.setSavingAllowed(true)
@@ -226,7 +231,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 null
             }
             is AccessTokenResult.Failed -> {
-                mutableSyncStatus.value = SyncStatus.Failed(EDIT_KEPT_MESSAGE)
+                mutableSyncStatus.value = SyncStatus.Failed(failureMessage)
                 null
             }
         }
@@ -330,17 +335,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun allowSaving() {
         viewModelScope.launch {
-            if (tokenThatMaySave() != null) syncFromDrive()
+            if (tokenThatMaySave(ALLOW_FAILED_MESSAGE) != null) syncFromDrive()
         }
-    }
-
-    /**
-     * "Turn off" in Accounts' Saving changes: stops FinTrack asking for permission to save. Changes
-     * you make stay on this phone. (The permission itself stays with Google until you take it back at
-     * myaccount.google.com/permissions.)
-     */
-    fun turnOffSaving() {
-        viewModelScope.launch { app.preferences.setSavingAllowed(false) }
     }
 
     /**
