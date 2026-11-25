@@ -7,6 +7,7 @@ package me.parjanya.fintrack.ui.screens.activity
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -68,7 +69,7 @@ fun SearchTipsCard() {
 
     Card(
         onClick = { isOpen = !isOpen },
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = Metrics.cardPadding, vertical = 14.dp),
+        contentPadding = PaddingValues(horizontal = Metrics.cardPadding, vertical = 14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(

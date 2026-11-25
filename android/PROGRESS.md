@@ -51,11 +51,9 @@ it at the end of each step, not only at the end of a session. What the app is an
 - [ ] Releases: `.github/workflows/android-release.yml` builds and publishes the APK on every push to
       `android`, but needs the secret `ANDROID_DEBUG_KEYSTORE` first (README, "Releases from GitHub").
 
-Gaps found by a parity audit (Nov 24), not built yet. The app lacks: picking an account or category
-in Activity from scratch, the search tips list, opening a receipt from Drive, account cards linking to
+Gaps found by a parity audit (Nov 24), not built yet. The app lacks: opening a receipt from Drive, account cards linking to
 their transactions (and the Spendable link), the card's sparkline and "Paid from" list, "Signed in as"
-and "Open database" in Accounts, the all-time Overview's monthly chart (and tapping a month to open
-it), "$ in" in Activity's summary, Export PDF from other pages, banners for the nightly sync's alerts,
+and "Open database" in Accounts, Export PDF from other pages, banners for the nightly sync's alerts,
 a late sync and the saved copy, deep links for pages with parameters, and budget / forecast /
 unusual-activity notifications. The website lacks: writing a note for tonight's sync, the merchant
 page's "Comes back on a schedule" card and "Most in <month>" caption, and a "Same as device" theme.
