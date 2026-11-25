@@ -61,8 +61,14 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Set up the Android SDK
-        uses: android-actions/setup-android@v3
+      # The runner comes with the Android SDK already; this accepts its licences and adds what the
+      # app is built against (compileSdk 37). (android-actions/setup-android asks for a package
+      # Google no longer ships, so it isn't used.)
+      - name: Get the Android SDK ready
+        run: |
+          SDKMANAGER=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+          yes | "$SDKMANAGER" --licenses > /dev/null
+          "$SDKMANAGER" "platforms;android-37.0" "build-tools;36.0.0" > /dev/null
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v5
