@@ -14,11 +14,11 @@ Everything the website has is in the app.
 
 | Page | What's on it |
 |---|---|
-| **Overview** | Spent this month (and where the month is heading), money in, net, spendable, invested, **Ask** box, the no-spend streak, spending by category, the pace chart with its forecast, budgets (set them here: **Edit**), recent activity, what needs a look (unusual activity included) |
+| **Overview** | Spent this month (and where the month is heading), money in, net, spendable, invested, **Ask** box, the no-spend streak, spending by category, the pace chart with its forecast (on All time, monthly spending by group instead), budgets (set them here: **Edit**), recent activity, what needs a look (unusual activity included) |
 | **Spendable** | Spendable now, **Next 30 days** (forecast, bills and income it expects, warnings), how it adds up, how long it lasts, the card |
-| **Activity** | Every transaction by day, with the website's full search language (`cat:food`, `>50`, `on:2026-09-05`, `-starbucks`…), filters, **saved searches** (shared with the website), and *Ask this instead* for a question |
+| **Activity** | Every transaction by day, with the website's full search language (`cat:food`, `>50`, `on:2026-09-05`, `-starbucks`…), filters (pick an account or a category from a list), a *Search tips* cheat-sheet, **saved searches** (shared with the website), and *Ask this instead* for a question |
 | **Insights** | This week, the month-end projection, unusual activity (*Looks fine*), recurring charges, top merchants, by day of the week, no-spend streaks, *What could that have been?* (with *Your comparisons*), Compare, the PDF report, the year in review |
-| **Flow** | Where money came from and went, monthly spending by group, moves between accounts, money in vs spending |
+| **Flow** | Where money came from and went, monthly spending by group (tap a month to open it), moves between accounts, money in vs spending |
 | **Accounts** | Balances, the card, theme, font, widget colours, Hide amounts, **Lock FinTrack**, the morning summary, sync, sign out |
 | **Review** | Notes for tonight's sync, **changes waiting for tonight's sync** (with Undo), missing card screenshots, unusual activity (and what you marked as fine, with Restore), flagged transactions, receipts waiting for a match, how to correct things, the sync log, standing rules |
 
