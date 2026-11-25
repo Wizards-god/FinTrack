@@ -35,6 +35,7 @@ import me.parjanya.fintrack.ui.components.AmountText
 import me.parjanya.fintrack.ui.components.Card
 import me.parjanya.fintrack.ui.components.EmptyState
 import me.parjanya.fintrack.ui.components.FinTrackScreen
+import me.parjanya.fintrack.ui.navigation.ExportBarAction
 import me.parjanya.fintrack.ui.navigation.PageContext
 import me.parjanya.fintrack.ui.navigation.Route
 import me.parjanya.fintrack.ui.theme.FinTrackTheme
@@ -102,7 +103,7 @@ fun PatternsScreen(page: PageContext) {
     FinTrackScreen(
         title = "When you spend",
         subtitle = "Day by day, by day of the week and by time of day · darker means more spent",
-        onBack = page.actions.goBack,
+        onBack = page.actions.goBack, actions = { ExportBarAction(page) },
     ) {
         if (!hasAnySpending) {
             item(key = "empty") {

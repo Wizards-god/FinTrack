@@ -79,6 +79,7 @@ import me.parjanya.fintrack.ui.components.FinTrackScreen
 import me.parjanya.fintrack.ui.components.RowDivider
 import me.parjanya.fintrack.ui.components.pressable
 import me.parjanya.fintrack.ui.icons.FinTrackIcons
+import me.parjanya.fintrack.ui.navigation.ExportBarAction
 import me.parjanya.fintrack.ui.navigation.PageContext
 import me.parjanya.fintrack.ui.navigation.Route
 import me.parjanya.fintrack.ui.theme.FinTrackColors
@@ -149,7 +150,7 @@ fun StreaksScreen(page: PageContext, category: String?) {
 
     // Nothing to count yet.
     if (baseHistory.days.isEmpty()) {
-        FinTrackScreen(title = "No-spend streaks", subtitle = "Nothing to count yet", onBack = page.actions.goBack) {
+        FinTrackScreen(title = "No-spend streaks", subtitle = "Nothing to count yet", onBack = page.actions.goBack, actions = { ExportBarAction(page) }) {
             item(key = "empty") {
                 Card {
                     EmptyState(title = "No history yet", message = "Streaks start once there are some transactions to count days from.")
@@ -164,7 +165,7 @@ fun StreaksScreen(page: PageContext, category: String?) {
     // A category that isn't in the list (an old link, or one with too few purchases) shows an empty state.
     val isUnknownCategory = chosenCategory.isNotEmpty() && categoryRows.none { row -> row.category == chosenCategory }
     if (isUnknownCategory) {
-        FinTrackScreen(title = "No-spend streaks", subtitle = knownThroughText, onBack = page.actions.goBack) {
+        FinTrackScreen(title = "No-spend streaks", subtitle = knownThroughText, onBack = page.actions.goBack, actions = { ExportBarAction(page) }) {
             item(key = "chips") { CategoryChips(categoryRows, chosenCategory) { choice -> chosenCategory = choice } }
             item(key = "empty") {
                 Card {
@@ -183,7 +184,7 @@ fun StreaksScreen(page: PageContext, category: String?) {
         if (chosenCategory.isEmpty()) baseHistory else streakHistory(page.database, today, chosenCategory)
     }
 
-    FinTrackScreen(title = "No-spend streaks", subtitle = knownThroughText, onBack = page.actions.goBack, listState = listState) {
+    FinTrackScreen(title = "No-spend streaks", subtitle = knownThroughText, onBack = page.actions.goBack, actions = { ExportBarAction(page) }, listState = listState) {
         item(key = "chips") { CategoryChips(categoryRows, chosenCategory) { choice -> chosenCategory = choice } }
         item(key = "hero") { HeroCard(history, chosenCategory) }
         item(key = "best") { BestStreakCard(history, today) }

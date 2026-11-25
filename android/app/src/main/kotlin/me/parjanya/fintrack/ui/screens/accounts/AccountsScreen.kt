@@ -448,35 +448,27 @@ private fun AppearanceCard(page: PageContext) {
 /**
  * Saving changes: whether FinTrack may save what you change here (a category, a budget…) to your
  * Drive, with the website's plain explanation. "Allow" explains the permission first, then asks
- * Google; "Turn off" keeps changes on this phone. The demo never saves anywhere.
+ * Google; once allowed there is nothing to press, as on the website. The demo never saves anywhere.
  */
 @Composable
 private fun SavingChangesRow(page: PageContext, isDemo: Boolean) {
     var isExplaining by remember { mutableStateOf(false) }
 
     if (isDemo) {
-        ActionRow(
-            title = "Saving changes",
+        // Nothing to press in the demo, so a plain row (not an ActionRow) with the website's note.
+        LabelValueRow(
+            label = "Saving changes",
             detail = "In the demo, changes stay on this phone.",
-            icon = FinTrackIcons.Edit,
             value = "Demo: stays on this phone",
-            onClick = {},
-            showChevron = false,
         )
         return
     }
 
     if (page.savingAllowed) {
-        ActionRow(
-            title = "Saving changes: On",
+        LabelValueRow(
+            label = "Saving changes",
             detail = "Changes you make are saved to your FinTrack folder in Drive, and the nightly sync applies them.",
-            icon = FinTrackIcons.Edit,
-            value = "Turn off",
-            onClick = {
-                page.actions.turnOffSaving()
-                page.actions.showMessage("Saving is off")
-            },
-            showChevron = false,
+            value = "On",
         )
     } else {
         ActionRow(
@@ -510,8 +502,15 @@ private fun DataAndSyncCard(page: PageContext) {
                 value = formatTimeAgo(database.lastSyncAt, now),
             )
             LabelValueRow(label = "Loaded here", value = formatTimeAgo(database.fetchedAt, now))
-            // The email is remembered from Drive's answer at the last sync; until then, signed in is all we know.
-            LabelValueRow(label = "Signed in", value = if (isDemo) "—" else page.signedInEmail.ifEmpty { "Yes" })
+            // The email is remembered from Drive's answer at a sync. Without it, a failed last sync means
+            // the sign-in needs renewing (the website's wording); otherwise signed in is all we know.
+            val signedIn = when {
+                isDemo -> "—"
+                page.signedInEmail.isNotEmpty() -> page.signedInEmail
+                page.syncStatus is SyncStatus.Failed -> "Session expired; tap Sync"
+                else -> "Yes"
+            }
+            LabelValueRow(label = "Signed in", value = signedIn)
             LabelValueRow(label = "Transactions", value = "${database.transactions.size} across ${countOf(database.months.size, "month")}")
         }
 

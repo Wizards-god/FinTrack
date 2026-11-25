@@ -54,6 +54,7 @@ import me.parjanya.fintrack.ui.components.FinTrackScreen
 import me.parjanya.fintrack.ui.components.RowDivider
 import me.parjanya.fintrack.ui.components.hiddenWhenPrivate
 import me.parjanya.fintrack.ui.components.pressable
+import me.parjanya.fintrack.ui.navigation.ExportBarAction
 import me.parjanya.fintrack.ui.navigation.PageContext
 import me.parjanya.fintrack.ui.navigation.Route
 import me.parjanya.fintrack.ui.theme.FinTrackTheme
@@ -89,7 +90,7 @@ fun SubscriptionsScreen(page: PageContext) {
     val alertCount = watch.alerts.size
     val subtitle = if (alertCount > 0) "${countOf(alertCount, "thing")} to look at" else "Nothing new"
 
-    FinTrackScreen(title = "Subscription watch", subtitle = subtitle, onBack = page.actions.goBack) {
+    FinTrackScreen(title = "Subscription watch", subtitle = subtitle, onBack = page.actions.goBack, actions = { ExportBarAction(page) }) {
         if (!hasAnythingToShow(watch)) {
             item(key = "empty") {
                 Card {

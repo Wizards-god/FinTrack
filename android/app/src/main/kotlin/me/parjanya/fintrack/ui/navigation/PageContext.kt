@@ -98,9 +98,13 @@ class PageActions(
     val openExport: () -> Unit,
     /** Asks Google for permission to save changes to Drive (Accounts' Saving changes). */
     val allowSaving: () -> Unit,
-    /** Stops saving changes to Drive; they stay on this phone. */
-    val turnOffSaving: () -> Unit,
 )
+
+/** The top bar's Export PDF button, for pages that don't use [StandardBarActions] (they have no Hide or Review buttons). */
+@Composable
+fun RowScope.ExportBarAction(page: PageContext) {
+    BarIconButton(icon = FinTrackIcons.Download, label = "Export PDF", onClick = page.actions.openExport)
+}
 
 /**
  * The buttons every tab has at the right of its top bar: Export PDF (the website's sidebar offers it
@@ -110,9 +114,7 @@ class PageActions(
  */
 @Composable
 fun RowScope.StandardBarActions(page: PageContext, showExport: Boolean = true) {
-    if (showExport) {
-        BarIconButton(icon = FinTrackIcons.Download, label = "Export PDF", onClick = page.actions.openExport)
-    }
+    if (showExport) ExportBarAction(page)
     // It works like a mute button: its name never changes, and the icon shows the current state.
     BarIconButton(
         icon = if (page.amountsHidden) FinTrackIcons.EyeOff else FinTrackIcons.Eye,

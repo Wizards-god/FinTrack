@@ -8,6 +8,8 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.Image
@@ -32,6 +34,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import java.io.ByteArrayInputStream
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.parjanya.fintrack.core.data.DataSource
@@ -136,5 +140,32 @@ private fun decodeShrunk(bytes: ByteArray): Bitmap? {
     while (longestSide / (shrinkBy * 2) >= LONGEST_SIDE_PIXELS) shrinkBy *= 2
 
     val decoding = BitmapFactory.Options().apply { inSampleSize = shrinkBy }
-    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decoding)
+    val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decoding) ?: return null
+    return upright(decoded, bytes)
+}
+
+/**
+ * Phone photos are often stored sideways with a note (the EXIF orientation) saying how to turn them.
+ * A web page's <img> follows that note by itself; BitmapFactory doesn't, so turn the picture here.
+ */
+private fun upright(picture: Bitmap, bytes: ByteArray): Bitmap {
+    val orientation = try {
+        ExifInterface(ByteArrayInputStream(bytes))
+            .getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+    } catch (_: IOException) {
+        return picture // no readable note: show it as it is
+    }
+
+    val turn = Matrix()
+    when (orientation) {
+        ExifInterface.ORIENTATION_ROTATE_90 -> turn.postRotate(90f)
+        ExifInterface.ORIENTATION_ROTATE_180 -> turn.postRotate(180f)
+        ExifInterface.ORIENTATION_ROTATE_270 -> turn.postRotate(270f)
+        ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> turn.postScale(-1f, 1f)
+        ExifInterface.ORIENTATION_FLIP_VERTICAL -> turn.postScale(1f, -1f)
+        ExifInterface.ORIENTATION_TRANSPOSE -> { turn.postRotate(90f); turn.postScale(-1f, 1f) }
+        ExifInterface.ORIENTATION_TRANSVERSE -> { turn.postRotate(270f); turn.postScale(-1f, 1f) }
+        else -> return picture
+    }
+    return Bitmap.createBitmap(picture, 0, 0, picture.width, picture.height, turn, true)
 }

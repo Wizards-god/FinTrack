@@ -157,8 +157,8 @@ the same as a `.txt` dropped in the FinTrack folder: "The cash deposit on Aug 17
   files it made itself; it can't see anything new or touch the database. Google asks once, the first time
   you save a note. The FinTrack project in Google Cloud already lists that scope for the website.
 - **Accounts → Saving changes** shows whether saving is allowed. **Allow** explains the permission and asks
-  Google; **Turn off** keeps changes on the phone (the permission itself can be taken back at
-  myaccount.google.com/permissions).
+  Google. Once allowed it reads **On**; the permission can be taken back at
+  myaccount.google.com/permissions.
 - In the demo, notes stay on the phone.
 
 The nightly runbook needs no change: a `.txt` whose name doesn't start with "FinTrack app" is already

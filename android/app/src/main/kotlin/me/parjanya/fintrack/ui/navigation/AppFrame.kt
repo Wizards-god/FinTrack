@@ -154,7 +154,6 @@ fun AppFrame(
             exitDemo = viewModel::exitDemo,
             openExport = { isExporting = true },
             allowSaving = viewModel::allowSaving,
-            turnOffSaving = viewModel::turnOffSaving,
         )
     }
 
