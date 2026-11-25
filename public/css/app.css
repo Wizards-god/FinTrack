@@ -928,6 +928,11 @@ a.stat-link { text-decoration: none; color: inherit; transition: border-color 25
 .edit-buttons { display: flex; gap: 8px; }
 .edit-buttons .btn { flex: 1; height: 40px; font-size: 14px; }
 
+/* Review's "Notes for tonight's sync": the note's text wraps (it can be long), and the sheet's text box is tall. */
+.note-text { font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+textarea.form-input { height: auto; min-height: 140px; padding: 10px 12px; font-family: inherit; line-height: 1.45; resize: vertical; }
+.note-form .note-line b { display: block; margin-bottom: 2px; font-weight: 600; }
+
 /* Review's "Waiting for tonight's sync" card: each change is one row, its Undo button on the right. */
 .pending-item { align-items: center; }
 .pending-line + .pending-line { margin-top: 8px; }
