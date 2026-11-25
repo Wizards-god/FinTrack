@@ -10,6 +10,7 @@ import {
   updateSavedCopy,
 } from './data/database.js';
 import { editActions, pendingChangesFor, sendUnsentChanges, useChangesFor, withPendingChanges } from './data/changes.js';
+import { forgetDemoNotes, forgetDriveNotes, noteActions, sendUnsentNotes } from './data/notes.js';
 import { buildDatabase } from './data/records.js';
 import { sendUnsentSettings, settingsActions, useSettingsFor } from './data/settings.js';
 import {
@@ -28,7 +29,7 @@ import {
 import { defaultPeriod, periodAfterPressing, periodPickerHtml, savedPeriod, savePeriod } from './ui/period-picker.js';
 import { removeAmountTooltips, togglePrivacy } from './ui/privacy.js';
 import { bannersHtml, shellHtml } from './ui/shell.js';
-import { applyTheme, matchBrowserBarToTheme, themeFollowsDevice, toggleTheme } from './ui/theme-switch.js';
+import { applyTheme, goToNextTheme, matchBrowserBarToTheme, themeFollowsDevice } from './ui/theme-switch.js';
 import { closeTransactionSheet, isSheetOpen, openTransactionSheet } from './ui/transaction-sheet.js';
 import { verseActions, verseFooterHtml } from './ui/verse.js';
 import { welcomeHtml } from './ui/welcome.js';
@@ -126,7 +127,8 @@ async function sendWhatsWaiting() {
   if (!state.raw || state.raw.source !== 'drive') return;
   const changesSent = await sendUnsentChanges(state.raw);
   const settingsSent = await sendUnsentSettings(state.raw);
-  if (changesSent || settingsSent) rebuildAndRender();
+  const notesChanged = await sendUnsentNotes(state.raw);
+  if (changesSent || settingsSent || notesChanged) rebuildAndRender();
 }
 
 /**
@@ -441,6 +443,7 @@ function leaveDemo() {
   // Changes and budgets made in the demo only ever lived on this device, and only for the demo.
   localStore.remove(STORAGE_KEYS.demoChanges);
   localStore.remove(STORAGE_KEYS.demoSettings);
+  forgetDemoNotes();
   location.assign(location.pathname);
 }
 
@@ -449,6 +452,7 @@ async function signOutAndForget() {
   // Changes and settings saved on this device but not sent to Drive yet belong to the account you're leaving.
   localStore.remove(STORAGE_KEYS.unsentChanges);
   localStore.remove(STORAGE_KEYS.unsentSettings);
+  forgetDriveNotes(); // notes not sent yet belong to the account you're leaving
   localStore.remove(STORAGE_KEYS.changeFilesToTrash);
   state.raw = null;
   sessionStore.write(STORAGE_KEYS.selectedPeriod, null);
@@ -496,7 +500,7 @@ async function toggleNotifications() {
 const ACTIONS = {
   sync: () => syncWithDrive({ interactive: true }),
   theme: () => {
-    toggleTheme();
+    showToast(`Theme: ${goToNextTheme()}`);
     render(); // the theme button's icon changes
   },
   privacy: () => {
@@ -528,6 +532,7 @@ const ACTIONS = {
   // Editing transactions, the permission to save, budgets and the year in review live in their own modules.
   ...editActions(app),
   ...settingsActions(app),
+  ...noteActions(app),
   ...budgetActions(app),
   ...yearActions(app),
   ...subscriptionActions(app),

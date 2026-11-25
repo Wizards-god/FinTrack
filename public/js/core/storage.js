@@ -29,9 +29,11 @@ export const STORAGE_KEYS = {
   inboxFolderId: 'ft.inboxFolder', // the FinTrack folder, where the app's change files go (the Database folder's parent)
   unsentChanges: 'ft.unsentChanges', // changes made in the app that haven't reached Drive yet (data/changes.js)
   changeFilesToTrash: 'ft.filesToTrash', // change files you undid that still have to be moved to Drive's trash (data/changes.js)
+  notes: 'ft.notes', // notes for the nightly sync that haven't been applied yet (data/notes.js)
   unsentSettings: 'ft.unsentSettings', // settings changes that haven't reached Drive yet (data/settings.js)
   settingsMigrated: 'ft.settingsMigrated', // true once the older saved searches and dismissals were moved into the settings
   demoChanges: 'ft.demoChanges', // the demo's changes: they never leave this device
+  demoNotes: 'ft.demoNotes', // the demo's notes: they never leave this device
   demoSettings: 'ft.demoSettings', // the demo's settings changes: they never leave this device
   versesSeen: 'ft.versesSeen', // which verses have shown lately, so each comes round before any repeats (ui/verse.js)
 
