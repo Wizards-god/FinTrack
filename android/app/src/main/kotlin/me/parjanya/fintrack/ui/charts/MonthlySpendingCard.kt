@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -96,7 +97,10 @@ fun MonthlySpendingCard(months: List<MonthTotals>, subtitle: String, onOpenMonth
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .pressable(onClickLabel = "Open ${formatMonthAndYear(month.month)}", onClick = { onOpenMonth(month.month) }),
+                            // The labels below announce "Open <month>"; this one stays silent so TalkBack
+                            // doesn't list every month twice.
+                            .clearAndSetSemantics {}
+                            .pressable(onClick = { onOpenMonth(month.month) }),
                     )
                 }
             }

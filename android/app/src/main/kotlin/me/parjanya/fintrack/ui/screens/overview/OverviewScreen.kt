@@ -40,6 +40,7 @@ import me.parjanya.fintrack.core.finance.Anomaly
 import me.parjanya.fintrack.core.finance.Pace
 import me.parjanya.fintrack.core.finance.SubscriptionAlert
 import me.parjanya.fintrack.core.finance.SubscriptionAlertType
+import me.parjanya.fintrack.core.finance.monthlyTotals
 import me.parjanya.fintrack.core.finance.subscriptionWatch
 import me.parjanya.fintrack.core.finance.Period
 import me.parjanya.fintrack.core.finance.Totals
@@ -68,8 +69,6 @@ import me.parjanya.fintrack.ui.charts.ChartLine
 import me.parjanya.fintrack.ui.charts.ChartPoint
 import me.parjanya.fintrack.ui.charts.LineChart
 import me.parjanya.fintrack.ui.charts.MonthlySpendingCard
-import me.parjanya.fintrack.ui.components.PeriodSelection
-import me.parjanya.fintrack.core.finance.monthlyTotals
 import me.parjanya.fintrack.ui.components.AmountText
 import me.parjanya.fintrack.ui.components.Card
 import me.parjanya.fintrack.ui.components.CardLink
@@ -77,6 +76,7 @@ import me.parjanya.fintrack.ui.components.EmptyState
 import me.parjanya.fintrack.ui.components.FinTrackScreen
 import me.parjanya.fintrack.ui.components.NoteBox
 import me.parjanya.fintrack.ui.components.PeriodPicker
+import me.parjanya.fintrack.ui.components.PeriodSelection
 import me.parjanya.fintrack.ui.components.TransactionRow
 import me.parjanya.fintrack.ui.components.hiddenWhenPrivate
 import me.parjanya.fintrack.ui.components.pressable
