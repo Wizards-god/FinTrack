@@ -37,6 +37,7 @@ import me.parjanya.fintrack.ui.components.NoteBox
 import me.parjanya.fintrack.ui.components.RowDivider
 import me.parjanya.fintrack.ui.components.TransactionRow
 import me.parjanya.fintrack.ui.components.hiddenWhenPrivate
+import me.parjanya.fintrack.ui.navigation.ExportBarAction
 import me.parjanya.fintrack.ui.navigation.PageContext
 import me.parjanya.fintrack.ui.navigation.Route
 import me.parjanya.fintrack.ui.screens.insights.MarkedFineFold
@@ -92,7 +93,7 @@ fun ReviewScreen(page: PageContext) {
     if (unusual.needsALook.isNotEmpty()) waiting.add("${countOf(unusual.needsALook.size, "unusual thing")} to check")
     val subtitle = if (waiting.isNotEmpty()) waiting.joinToString(" · ") else "Nothing waiting on you"
 
-    FinTrackScreen(title = "Review", subtitle = subtitle, onBack = page.actions.goBack) {
+    FinTrackScreen(title = "Review", subtitle = subtitle, onBack = page.actions.goBack, actions = { ExportBarAction(page) }) {
         if (nothingWaiting) {
             item(key = "all-clear") {
                 Card {

@@ -144,7 +144,7 @@ fun YearScreen(page: PageContext, year: Int?) {
         actions = {
             BarIconButton(icon = FinTrackIcons.Download, label = "Export ${shownYear.value} as a PDF", onClick = { isExporting = true })
             // Hide amounts and Review stay in reach: this page is full of big figures.
-            StandardBarActions(page)
+            StandardBarActions(page, showExport = false)
         },
     ) {
         if (years.size > 1) {

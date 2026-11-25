@@ -48,15 +48,20 @@ it at the end of each step, not only at the end of a session. What the app is an
 - [ ] Drive with real data: the owner has signed in and the fingerprint lock works (Nov 24, the
       owner's report). A sync, a note and an edit end to end against their Drive are still unchecked.
 
-- [ ] Releases: `.github/workflows/android-release.yml` builds and publishes the APK on every push to
-      `android`, but needs the secret `ANDROID_DEBUG_KEYSTORE` first (README, "Releases from GitHub").
+- [x] Releases: `.github/workflows/android-release.yml` builds and publishes the APK on every push to
+      `android` (the `ANDROID_DEBUG_KEYSTORE` secret is set; README, "Releases from GitHub").
 
-Gaps found by a parity audit (Nov 24), not built yet. The app lacks: opening a receipt from Drive, account cards linking to
-their transactions (and the Spendable link), the card's sparkline and "Paid from" list, "Signed in as"
-and "Open database" in Accounts, Export PDF from other pages, banners for the nightly sync's alerts,
-a late sync and the saved copy, deep links for pages with parameters, and budget / forecast /
-unusual-activity notifications. The website lacks: writing a note for tonight's sync, the merchant
-page's "Comes back on a schedule" card and "Most in <month>" caption, and a "Same as device" theme.
+- [ ] Parity (Nov 24): every gap a parity audit found is built on branch `parity`, each part reviewed
+      adversarially and fixed. Not yet on `android`, and not yet tried on the phone.
+      - App: picking an account or category in Activity, search tips, "$ in" in Activity's summary,
+        the all-time Overview's monthly chart and tapping a month to open it, account cards linking
+        to their transactions and the Spendable link, the card's sparkline and "Paid from", "Signed
+        in", "Open database", Export PDF in Accounts and every page's top bar, receipts from Drive
+        (with the picture), the Saving changes Allow setting, banners for the nightly sync's alerts,
+        a late sync and the saved copy, budget / forecast / unusual-activity notifications, and
+        fintrack:// links for pages with parameters.
+      - Website: notes for tonight's sync on Review (same Drive format as the app's), the merchant
+        page's "Comes back on a schedule" card and "Most in <month>" line, and a "Same as device" theme.
 
 ## Code review (Nov 24)
 

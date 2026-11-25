@@ -67,6 +67,7 @@ import me.parjanya.fintrack.ui.screens.streaks.StreaksScreen
 import me.parjanya.fintrack.ui.screens.subscriptions.SubscriptionsScreen
 import me.parjanya.fintrack.ui.screens.year.YearScreen
 import java.time.LocalDate
+import me.parjanya.fintrack.export.ExportSheet
 import me.parjanya.fintrack.data.PreferenceValues
 import me.parjanya.fintrack.ui.components.FloatingTabBar
 import me.parjanya.fintrack.ui.components.LocalAmountsHidden
@@ -124,6 +125,9 @@ fun AppFrame(
     // the newest version of it (an edit redraws it straight away).
     var openTransactionId by remember { mutableStateOf<String?>(null) }
 
+    // The "Export a PDF" sheet, opened from the top bar or Accounts, set to the period on screen.
+    var isExporting by remember { mutableStateOf(false) }
+
     val context = LocalContext.current
     val actions = remember(navController, viewModel, onSetNotificationsEnabled, onSetAppLockEnabled) {
         PageActions(
@@ -148,6 +152,8 @@ fun AppFrame(
             changeSettings = viewModel::changeSettings,
             undoChange = viewModel::undoChange,
             exitDemo = viewModel::exitDemo,
+            openExport = { isExporting = true },
+            allowSaving = viewModel::allowSaving,
         )
     }
 
@@ -171,6 +177,8 @@ fun AppFrame(
         appLockEnabled = preferences.appLockEnabled,
         syncStatus = syncStatus,
         notes = notes,
+        signedInEmail = preferences.signedInEmail,
+        savingAllowed = preferences.savingAllowed,
         actions = actions,
     )
 
@@ -286,8 +294,13 @@ fun AppFrame(
                         openTransactionId = null
                         navController.open(Route.Merchant(merchant))
                     },
+                    loadReceipt = viewModel::downloadReceipt,
                     onDismiss = { openTransactionId = null },
                 )
+            }
+
+            if (isExporting) {
+                ExportSheet(page = page, onDismiss = { isExporting = false })
             }
         }
     }

@@ -11,6 +11,8 @@ import android.app.PendingIntent
 import android.content.Intent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -34,6 +36,7 @@ import me.parjanya.fintrack.data.AppFont
 import me.parjanya.fintrack.data.PendingNote
 import me.parjanya.fintrack.data.SyncCancelled
 import me.parjanya.fintrack.data.PreferenceValues
+import me.parjanya.fintrack.data.drive.DownloadedFile
 import me.parjanya.fintrack.data.drive.DriveClient
 import me.parjanya.fintrack.data.drive.SavingNotAllowed
 import me.parjanya.fintrack.data.WidgetColours
@@ -82,8 +85,14 @@ sealed interface SyncStatus {
     data class Failed(val message: String) : SyncStatus
 }
 
+/** The biggest receipt file shown in the transaction sheet; a bigger one is only offered as the Drive link. */
+private const val MAX_RECEIPT_BYTES = 12 * 1024 * 1024
+
 /** Shown when an edit couldn't be sent: it isn't lost, it waits on the phone. */
 private const val EDIT_KEPT_MESSAGE = "Your change is saved on this phone and will be sent at the next sync."
+
+/** Shown when "Allow" in Saving changes couldn't reach Google; the website's wording. */
+private const val ALLOW_FAILED_MESSAGE = "Could not ask Google. Try again."
 
 /** Coming back to the app after this long syncs again by itself, as the website does. */
 private val SYNC_AGAIN_AFTER: Duration = Duration.ofMinutes(10)
@@ -207,8 +216,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
      * A token that may save to Drive, or null. The first time, that means Google's consent screen: it's
      * shown, and the sync that follows a yes sends what's waiting. Saving is remembered as allowed
      * only once a token for it has been granted.
+     *
+     * @param failureMessage what the sync status says when Google can't be asked (offline, signed out)
      */
-    private suspend fun tokenThatMaySave(): String? {
+    private suspend fun tokenThatMaySave(failureMessage: String = EDIT_KEPT_MESSAGE): String? {
         return when (val access = app.googleAuth.accessToken(canSave = true)) {
             is AccessTokenResult.Granted -> {
                 app.preferences.setSavingAllowed(true)
@@ -220,7 +231,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 null
             }
             is AccessTokenResult.Failed -> {
-                mutableSyncStatus.value = SyncStatus.Failed(EDIT_KEPT_MESSAGE)
+                mutableSyncStatus.value = SyncStatus.Failed(failureMessage)
                 null
             }
         }
@@ -275,6 +286,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             if (!wasShowingDrive) pickedPeriod.value = null // first real data: start on its own newest month
             app.preferences.setRememberedSource(RememberedSource.DRIVE)
             DailySync.schedule(app)
+            rememberWhoIsSignedIn(token)
             // Notes first, then edits, once saving has been allowed (otherwise the token can only read).
             // If either can't go, its message is the one shown.
             if (savingAllowed()) {
@@ -302,6 +314,50 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         } catch (problem: Exception) {
             mutableSyncStatus.value = SyncStatus.Failed(problem.message ?: "The database couldn't be read.")
         }
+    }
+
+    /**
+     * Asks Drive which Google account is signed in and keeps its email for Accounts to show, as the
+     * website's rememberWhoIsSignedIn() does. Only a convenience, so a failure here changes nothing.
+     */
+    private suspend fun rememberWhoIsSignedIn(token: String) {
+        val email = try {
+            withContext(Dispatchers.IO) { DriveClient(token).signedInEmail() }
+        } catch (_: Exception) {
+            return
+        }
+        if (email.isNotEmpty()) app.preferences.setSignedInEmail(email)
+    }
+
+    /**
+     * "Allow" in Accounts' Saving changes: asks Google for permission to save (its consent screen the
+     * first time). Once it's granted, the sync that follows sends anything kept on the phone.
+     */
+    fun allowSaving() {
+        viewModelScope.launch {
+            if (tokenThatMaySave(ALLOW_FAILED_MESSAGE) != null) syncFromDrive()
+        }
+    }
+
+    /**
+     * Downloads a receipt from Drive for the transaction sheet to show, or null when it can't be had
+     * (offline, signed out, too big). It never asks for consent: the picture is a nicety, and the
+     * "Open receipt" link under it still works.
+     */
+    suspend fun downloadReceipt(fileId: String): DownloadedFile? {
+        if (app.repository.current.value?.database?.source != DataSource.DRIVE) return null
+        for (attempt in 1..2) {
+            val access = app.googleAuth.accessToken(canSave = savingAllowed())
+            if (access !is AccessTokenResult.Granted) return null
+            try {
+                return withContext(Dispatchers.IO) { DriveClient(access.token).downloadFile(fileId, MAX_RECEIPT_BYTES) }
+            } catch (_: SignInNeeded) {
+                app.googleAuth.forgetToken(access.token) // stale: the loop tries once more with a fresh one
+            } catch (_: IOException) {
+                return null
+            }
+        }
+        return null
     }
 
     /**
@@ -442,6 +498,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             pickedPeriod.value = null
             mutableSyncStatus.value = SyncStatus.Idle
             app.preferences.setSavingAllowed(false)
+            app.preferences.setSignedInEmail("")
             app.notes.forgetAll()
             app.repository.forgetEverything()
         }
