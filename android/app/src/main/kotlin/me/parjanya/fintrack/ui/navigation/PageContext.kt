@@ -12,6 +12,8 @@ import me.parjanya.fintrack.data.PendingNote
 import me.parjanya.fintrack.data.WidgetColours
 import me.parjanya.fintrack.core.data.AppSettings
 import me.parjanya.fintrack.core.data.Database
+import me.parjanya.fintrack.core.data.Edit
+import me.parjanya.fintrack.core.data.SettingsChange
 import me.parjanya.fintrack.core.data.Transaction
 import me.parjanya.fintrack.ui.components.BarIconButton
 import me.parjanya.fintrack.ui.components.PeriodSelection
@@ -39,6 +41,8 @@ class PageContext(
     val widgetColours: WidgetColours,
     /** The morning summary is switched on. */
     val notificationsEnabled: Boolean,
+    /** "Lock FinTrack" is on. */
+    val appLockEnabled: Boolean,
     /** What the connection to Google Drive is doing right now. */
     val syncStatus: SyncStatus,
     /** Notes for the nightly sync that haven't been applied yet. */
@@ -63,6 +67,8 @@ class PageActions(
     val setWidgetColours: (WidgetColours) -> Unit,
     /** Switches the morning summary on or off (asking Android for permission the first time). */
     val setNotificationsEnabled: (Boolean) -> Unit,
+    /** Switches "Lock FinTrack" on (after checking your fingerprint) or off. */
+    val setAppLockEnabled: (Boolean) -> Unit,
     /** Posts the morning summary right now, to see what it looks like. */
     val sendSampleNotification: () -> Unit,
     /** Downloads the newest database from Google Drive (signing in first if needed). */
@@ -72,6 +78,17 @@ class PageActions(
     val addNote: (String) -> Unit,
     /** Takes a note back. */
     val undoNote: (PendingNote) -> Unit,
+    /** Saves edits to transactions; answers why they can't be saved, or "" when they were. */
+    val saveEdits: (List<Edit>) -> String,
+    /** Saves a change to settings: budgets, marked as fine, a subscription decision, a saved search. */
+    val changeSettings: (SettingsChange) -> Unit,
+    /**
+     * A short message at the bottom of the screen ("Marked as fine", "Keeping StreamBox"), the
+     * website's toasts. Android's own toast, so it looks like every other app's.
+     */
+    val showMessage: (String) -> Unit,
+    /** Takes back a change that the nightly sync hasn't applied yet. */
+    val undoChange: (changeId: String, isUnsent: Boolean) -> Unit,
     val exitDemo: () -> Unit,
 )
 
@@ -86,7 +103,11 @@ fun RowScope.StandardBarActions(page: PageContext) {
         icon = if (page.amountsHidden) FinTrackIcons.EyeOff else FinTrackIcons.Eye,
         label = if (page.amountsHidden) "Hide amounts, on" else "Hide amounts, off",
         isActive = page.amountsHidden,
-        onClick = { page.actions.setAmountsHidden(!page.amountsHidden) },
+        onClick = {
+            val hidden = !page.amountsHidden
+            page.actions.setAmountsHidden(hidden)
+            page.actions.showMessage(if (hidden) "Amounts hidden" else "Amounts showing") // the website's words
+        },
     )
     BarIconButton(
         icon = FinTrackIcons.Review,

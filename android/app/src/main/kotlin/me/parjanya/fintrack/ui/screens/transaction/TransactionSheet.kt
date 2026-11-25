@@ -1,5 +1,6 @@
 // The detail sheet: everything about one transaction. It slides up from the bottom, and the back
 // gesture or a swipe down closes it. The same content as the website's (public/js/ui/transaction-sheet.js).
+// Edit turns the sheet into the edit form (EditForm.kt) and back.
 
 package me.parjanya.fintrack.ui.screens.transaction
 
@@ -23,6 +24,10 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,9 +37,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import me.parjanya.fintrack.core.data.DataSource
 import me.parjanya.fintrack.core.data.Database
+import me.parjanya.fintrack.core.data.Edit
 import me.parjanya.fintrack.core.data.Transaction
 import me.parjanya.fintrack.core.data.TransactionStatus
 import me.parjanya.fintrack.core.finance.KIND_DESCRIPTIONS
+import me.parjanya.fintrack.core.finance.countsAsSpending
 import me.parjanya.fintrack.core.format.formatClockTime
 import me.parjanya.fintrack.core.format.formatLongDate
 import me.parjanya.fintrack.core.format.formatMoney
@@ -42,6 +49,8 @@ import me.parjanya.fintrack.core.format.formatShortDate
 import me.parjanya.fintrack.core.format.formatSignedMoney
 import me.parjanya.fintrack.ui.components.ActionRow
 import me.parjanya.fintrack.ui.components.AmountText
+import me.parjanya.fintrack.ui.components.ButtonStyle
+import me.parjanya.fintrack.ui.components.FinTrackButton
 import me.parjanya.fintrack.ui.components.FlagPill
 import me.parjanya.fintrack.ui.components.LabelValueRow
 import me.parjanya.fintrack.ui.components.NoteBox
@@ -81,6 +90,9 @@ private fun flagTitle(flagType: String): String = when (flagType) {
 
 /**
  * @param onOpenTransaction shows another transaction in the sheet: the other half of a transfer or refund
+ * @param onSaveEdits saves edits; answers why they can't be saved, or "" when they were
+ * @param onUndoChange takes back a change that hasn't been applied yet
+ * @param onOpenMerchant opens the page of every purchase at a place
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -88,9 +100,13 @@ fun TransactionSheet(
     database: Database,
     transaction: Transaction,
     onOpenTransaction: (Transaction) -> Unit,
+    onSaveEdits: (List<Edit>) -> String,
+    onUndoChange: (changeId: String, isUnsent: Boolean) -> Unit,
+    onOpenMerchant: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val colors = FinTrackTheme.colors
+    var isEditing by rememberSaveable(transaction.id) { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -110,12 +126,35 @@ fun TransactionSheet(
                 .padding(horizontal = Metrics.textMargin)
                 .padding(bottom = 24.dp),
         ) {
-            SheetHeader(transaction)
-            FlagSection(transaction)
+            if (isEditing) {
+                EditForm(
+                    database = database,
+                    transaction = transaction,
+                    onSave = { edits ->
+                        val problem = onSaveEdits(edits)
+                        if (problem.isEmpty()) isEditing = false // back to the details, now showing the change
+                        problem
+                    },
+                    onCancel = { isEditing = false },
+                )
+                return@Column
+            }
+
+            SheetHeader(transaction, onEdit = if (canEdit(transaction)) ({ isEditing = true }) else null)
+            PendingNotice(database, transaction, onUndoChange)
+            FlagSection(transaction, onLooksRight = { onSaveEdits(listOf(Edit.looksRight(transaction.id))) })
             NoteSection(transaction)
             SplitSection(transaction)
             ReceiptSection(database, transaction)
             DetailsSection(database, transaction, onOpenTransaction)
+            if (countsAsSpending(transaction)) {
+                ActionRow(
+                    title = "All purchases at ${transaction.merchant}",
+                    detail = "Every visit, by month",
+                    onClick = { onOpenMerchant(transaction.merchant) },
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+            }
         }
     }
 }
@@ -132,9 +171,13 @@ private fun SheetHandle() {
     )
 }
 
-/** The kind, the amount, the merchant, the day, and what the kind means for the totals. */
+/**
+ * The kind, the amount, the merchant, the day, and what the kind means for the totals.
+ *
+ * @param onEdit opens the edit form; null when this transaction can't be edited
+ */
 @Composable
-private fun SheetHeader(transaction: Transaction) {
+private fun SheetHeader(transaction: Transaction, onEdit: (() -> Unit)?) {
     val colors = FinTrackTheme.colors
     val type = FinTrackTheme.type
 
@@ -144,15 +187,19 @@ private fun SheetHeader(transaction: Transaction) {
     val reversed = if (transaction.status == TransactionStatus.REVERSED) " · reversed" else ""
     val pending = if (transaction.status == TransactionStatus.PENDING) " · pending" else ""
 
-    Text(
-        text = kind?.label ?: transaction.kind.wireName,
-        style = type.caption.copy(fontWeight = FontWeight.SemiBold),
-        color = colors.muted,
-        modifier = Modifier
-            .clip(Shapes.pill)
-            .background(colors.surfaceRaised)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
-    )
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = kind?.label ?: transaction.kind.wireName,
+            style = type.caption.copy(fontWeight = FontWeight.SemiBold),
+            color = colors.muted,
+            modifier = Modifier
+                .clip(Shapes.pill)
+                .background(colors.surfaceRaised)
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+        )
+        Spacer(Modifier.weight(1f))
+        if (onEdit != null) FinTrackButton(text = "Edit", icon = FinTrackIcons.Edit, style = ButtonStyle.TONAL, onClick = onEdit)
+    }
 
     AmountText(
         text = formatSignedMoney(transaction.amount),
@@ -168,14 +215,28 @@ private fun SheetHeader(transaction: Transaction) {
     }
 }
 
+/** Why it was flagged, and "Looks right" for when Claude's guess is fine as it is. */
 @Composable
-private fun FlagSection(transaction: Transaction) {
+private fun FlagSection(transaction: Transaction, onLooksRight: () -> Unit) {
     val flag = transaction.flag ?: return
     val colors = FinTrackTheme.colors
 
     NoteBox(modifier = Modifier.padding(top = 16.dp), color = colors.warning.copy(alpha = 0.10f)) {
         FlagPill(flagTitle(flag.type))
         Text(text = flag.message, style = FinTrackTheme.type.secondary, color = colors.text, modifier = Modifier.padding(top = 6.dp).hiddenWhenPrivate())
+        FinTrackButton(
+            text = "Looks right",
+            icon = FinTrackIcons.Check,
+            style = ButtonStyle.PRIMARY,
+            onClick = onLooksRight,
+            modifier = Modifier.padding(top = 10.dp),
+        )
+        Text(
+            text = "Tap Looks right if it's fine as it is, or use Edit to change it.",
+            style = FinTrackTheme.type.caption,
+            color = colors.faint,
+            modifier = Modifier.padding(top = 6.dp),
+        )
     }
 }
 

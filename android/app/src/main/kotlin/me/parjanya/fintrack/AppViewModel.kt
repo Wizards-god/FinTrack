@@ -21,12 +21,18 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.parjanya.fintrack.core.data.AppSettings
+import me.parjanya.fintrack.core.data.Change
+import me.parjanya.fintrack.core.data.CHANGE_FORMAT_VERSION
+import me.parjanya.fintrack.core.data.Edit
+import me.parjanya.fintrack.core.data.SettingsChange
+import me.parjanya.fintrack.core.data.problemWith
 import me.parjanya.fintrack.core.data.DataSource
 import me.parjanya.fintrack.core.data.Database
 import me.parjanya.fintrack.core.finance.referenceDate
 import me.parjanya.fintrack.core.format.parseTimestamp
 import me.parjanya.fintrack.data.AppFont
 import me.parjanya.fintrack.data.PendingNote
+import me.parjanya.fintrack.data.SyncCancelled
 import me.parjanya.fintrack.data.PreferenceValues
 import me.parjanya.fintrack.data.drive.DriveClient
 import me.parjanya.fintrack.data.drive.SavingNotAllowed
@@ -34,6 +40,7 @@ import me.parjanya.fintrack.data.WidgetColours
 import me.parjanya.fintrack.data.RememberedSource
 import me.parjanya.fintrack.data.drive.AccessTokenResult
 import me.parjanya.fintrack.data.drive.SignInNeeded
+import me.parjanya.fintrack.security.AppLockState
 import me.parjanya.fintrack.sync.DailySync
 import me.parjanya.fintrack.widget.refreshAllWidgets
 import me.parjanya.fintrack.ui.components.PeriodSelection
@@ -43,6 +50,7 @@ import java.io.IOException
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 
 /** What the app is showing. */
 sealed interface AppState {
@@ -73,6 +81,9 @@ sealed interface SyncStatus {
     /** The last sync didn't work; [message] says why. */
     data class Failed(val message: String) : SyncStatus
 }
+
+/** Shown when an edit couldn't be sent: it isn't lost, it waits on the phone. */
+private const val EDIT_KEPT_MESSAGE = "Your change is saved on this phone and will be sent at the next sync."
 
 /** Coming back to the app after this long syncs again by itself, as the website does. */
 private val SYNC_AGAIN_AFTER: Duration = Duration.ofMinutes(10)
@@ -173,10 +184,75 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     /** True once you've written a note with Drive connected: every sync then asks to save as well as read. */
     private suspend fun savingAllowed(): Boolean = app.preferences.values.first().savingAllowed
 
+    /**
+     * True while Google's consent screen is up because FinTrack asked to save (a note, an edit), so
+     * the answer can be remembered: saving counts as allowed only once Google has actually said yes.
+     */
+    private var isAskingToSave = false
+
     /** The activity showed Google's consent screen; this is what came back from it. */
     fun onConsentResult(consentResult: Intent?) {
         mutableConsentScreen.value = null
-        viewModelScope.launch { handleAccess(app.googleAuth.accessTokenFromConsent(consentResult)) }
+        viewModelScope.launch {
+            val access = app.googleAuth.accessTokenFromConsent(consentResult)
+            if (isAskingToSave) {
+                isAskingToSave = false
+                if (access is AccessTokenResult.Granted) app.preferences.setSavingAllowed(true)
+            }
+            handleAccess(access) // the sync after it sends what's waiting
+        }
+    }
+
+    /**
+     * A token that may save to Drive, or null. The first time, that means Google's consent screen: it's
+     * shown, and the sync that follows a yes sends what's waiting. Saving is remembered as allowed
+     * only once a token for it has been granted.
+     */
+    private suspend fun tokenThatMaySave(): String? {
+        return when (val access = app.googleAuth.accessToken(canSave = true)) {
+            is AccessTokenResult.Granted -> {
+                app.preferences.setSavingAllowed(true)
+                access.token
+            }
+            is AccessTokenResult.NeedsConsent -> {
+                isAskingToSave = true
+                mutableConsentScreen.value = access.consentScreen
+                null
+            }
+            is AccessTokenResult.Failed -> {
+                mutableSyncStatus.value = SyncStatus.Failed(EDIT_KEPT_MESSAGE)
+                null
+            }
+        }
+    }
+
+    /**
+     * Runs something that changes a file in Drive (taking back a note or a change). A stale token is
+     * dropped and the work tried once more with a fresh one; any problem becomes a message.
+     *
+     * @param what "note" or "change", for the messages
+     */
+    private suspend fun withDriveToSave(what: String, work: suspend (DriveClient) -> Unit) {
+        for (attempt in 1..2) {
+            val access = app.googleAuth.accessToken(canSave = true)
+            if (access !is AccessTokenResult.Granted) {
+                mutableSyncStatus.value = SyncStatus.Failed("Couldn't take the $what back: Google sign-in is needed. Try Sync now first.")
+                return
+            }
+            try {
+                work(DriveClient(access.token))
+                return
+            } catch (_: SignInNeeded) {
+                app.googleAuth.forgetToken(access.token) // stale: the loop tries once more with a fresh one
+            } catch (_: SavingNotAllowed) {
+                mutableSyncStatus.value = SyncStatus.Failed("Google didn't allow FinTrack to change your Drive. Check that drive.file is under Data Access in Google Cloud.")
+                return
+            } catch (_: IOException) {
+                mutableSyncStatus.value = SyncStatus.Failed("Couldn't reach Drive to take the $what back. Try again when you're online.")
+                return
+            }
+        }
+        mutableSyncStatus.value = SyncStatus.Failed("Google sign-in has expired. Try Sync now, then Undo again.")
     }
 
     /** The activity has taken the consent screen to show it. */
@@ -199,7 +275,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             if (!wasShowingDrive) pickedPeriod.value = null // first real data: start on its own newest month
             app.preferences.setRememberedSource(RememberedSource.DRIVE)
             DailySync.schedule(app)
-            mutableSyncStatus.value = sendNotes(token)
+            // Notes first, then edits, once saving has been allowed (otherwise the token can only read).
+            // If either can't go, its message is the one shown.
+            if (savingAllowed()) {
+                val notesStatus = sendNotes(token)
+                val editsStatus = sendEdits(token)
+                mutableSyncStatus.value = if (notesStatus is SyncStatus.Failed) notesStatus else editsStatus
+            } else {
+                mutableSyncStatus.value = SyncStatus.Idle
+            }
+        } catch (_: SyncCancelled) {
+            mutableSyncStatus.value = SyncStatus.Idle // signed out while it was downloading: nothing to say
         } catch (_: SignInNeeded) {
             // The token had gone stale. Drop it and try once more with a fresh one.
             app.googleAuth.forgetToken(token)
@@ -245,8 +331,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (text.isBlank()) return
         viewModelScope.launch {
             app.notes.add(text)
-            if (app.repository.current.value?.database?.source == DataSource.DRIVE) {
-                app.preferences.setSavingAllowed(true)
+            if (app.repository.current.value?.database?.source == DataSource.DRIVE && tokenThatMaySave() != null) {
                 syncFromDrive()
             }
         }
@@ -258,20 +343,85 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun undoNote(note: PendingNote) {
         viewModelScope.launch {
-            if (!note.isSent) {
-                app.notes.undo(note, drive = null)
-                return@launch
-            }
-            val access = app.googleAuth.accessToken(canSave = true)
-            if (access !is AccessTokenResult.Granted) {
-                mutableSyncStatus.value = SyncStatus.Failed("Couldn't take the note back: Google sign-in is needed. Try Sync now first.")
-                return@launch
-            }
-            try {
-                app.notes.undo(note, DriveClient(access.token))
-            } catch (_: IOException) {
-                mutableSyncStatus.value = SyncStatus.Failed("Couldn't reach Drive to take the note back. Try again when you're online.")
-            }
+            // Without Drive first: that's enough for a note still on the phone. One that has been sent
+            // (perhaps since the button was drawn) answers false, and goes to Drive's trash.
+            if (app.notes.undo(note, drive = null)) return@launch
+            withDriveToSave("note") { drive -> app.notes.undo(note, drive) }
+        }
+    }
+
+    /* ---------------------------------------------------------------------- */
+    /* Edits made in the app                                                  */
+    /* ---------------------------------------------------------------------- */
+
+    /**
+     * Saves a change to transactions: a category, a note, "Looks right", or a category for every
+     * purchase at a place. It shows straight away; with Drive connected it's sent now and the nightly
+     * sync applies it, as with the website. Answers why it can't be saved, or "" when it was.
+     */
+    fun saveChange(edits: List<Edit>): String {
+        val database = app.repository.current.value?.database ?: return "Nothing is loaded."
+        // Milliseconds, as the website writes it (new Date().toISOString()).
+        val change = Change(madeAt = Instant.now().truncatedTo(ChronoUnit.MILLIS).toString(), edits = edits, version = CHANGE_FORMAT_VERSION)
+        val problem = problemWith(change, database)
+        if (problem.isNotEmpty()) return problem
+        viewModelScope.launch {
+            app.repository.queueChange(change) // shows it straight away
+            sendEditsSoon()
+        }
+        return ""
+    }
+
+    /** Saves a change to settings: budgets, an item marked as fine, a subscription decision, a saved search. */
+    fun changeSettings(change: SettingsChange) {
+        if (app.repository.current.value == null) return
+        viewModelScope.launch {
+            app.repository.queueSettingsChange(change) // shows it straight away
+            sendEditsSoon()
+        }
+    }
+
+    /**
+     * Undo on a change. One still on this phone is simply dropped; one already in Drive goes to the
+     * trash, which needs a connection. The button may have been drawn just before the change was sent,
+     * so a change that isn't on the phone any more is looked for in Drive whatever the button thought.
+     *
+     * @param changeId the id Review shows it under (PendingChangeListEntry.changeId)
+     * @param isUnsent true when it hadn't left this phone when the button was drawn
+     */
+    @Suppress("UNUSED_PARAMETER")
+    fun undoChange(changeId: String, isUnsent: Boolean) {
+        viewModelScope.launch {
+            if (app.repository.undoQueuedChange(changeId)) return@launch
+            if (app.repository.current.value?.database?.source != DataSource.DRIVE) return@launch
+            withDriveToSave("change") { drive -> app.repository.undoSentChange(changeId, drive) }
+        }
+    }
+
+    /**
+     * With Drive connected, sends what's waiting without downloading everything again. The first time,
+     * Google asks once for permission to save; once that's given the sync after it sends the edits.
+     */
+    private suspend fun sendEditsSoon() {
+        if (app.repository.current.value?.database?.source != DataSource.DRIVE) return
+        val token = tokenThatMaySave() ?: return // the consent screen, or a message; the edit waits on the phone
+        val status = sendEdits(token)
+        if (status is SyncStatus.Failed) mutableSyncStatus.value = status
+    }
+
+    /** Sends the edits waiting on this phone. Like a note, an edit that can't go stays for next time. */
+    private suspend fun sendEdits(token: String): SyncStatus {
+        if (!app.repository.hasEditsToSend()) return SyncStatus.Idle
+        return try {
+            app.repository.sendEdits(token)
+            SyncStatus.Idle
+        } catch (_: SavingNotAllowed) {
+            SyncStatus.Failed("Google didn't allow FinTrack to save your change. Check that drive.file is under Data Access in Google Cloud.")
+        } catch (_: SignInNeeded) {
+            app.googleAuth.forgetToken(token)
+            SyncStatus.Failed(EDIT_KEPT_MESSAGE)
+        } catch (_: IOException) {
+            SyncStatus.Failed(EDIT_KEPT_MESSAGE)
         }
     }
 
@@ -349,6 +499,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setFont(font: AppFont) {
         viewModelScope.launch { app.preferences.setFont(font) }
+    }
+
+    /** Whether "Lock FinTrack" has the app locked right now. Kept here so it survives the activity being recreated. */
+    val appLock = AppLockState()
+
+    /** Switches "Lock FinTrack" on or off. The activity checks your fingerprint before switching it on. */
+    fun setAppLockEnabled(enabled: Boolean) {
+        viewModelScope.launch { app.preferences.setAppLockEnabled(enabled) }
     }
 
     fun setNotificationsEnabled(enabled: Boolean) {

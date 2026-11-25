@@ -12,14 +12,17 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import me.parjanya.fintrack.data.AppPreferences
 import me.parjanya.fintrack.data.DatabaseRepository
+import me.parjanya.fintrack.data.EditQueues
 import me.parjanya.fintrack.data.Notes
 import me.parjanya.fintrack.data.drive.GoogleAuth
+import me.parjanya.fintrack.export.forgetOldReports
 import me.parjanya.fintrack.notify.Notifier
 import me.parjanya.fintrack.widget.refreshAllWidgets
 
 class FinTrackApplication : Application() {
     val preferences: AppPreferences by lazy { AppPreferences(this) }
-    val repository: DatabaseRepository by lazy { DatabaseRepository(this) }
+    val editQueues: EditQueues by lazy { EditQueues(this) }
+    val repository: DatabaseRepository by lazy { DatabaseRepository(this, editQueues) }
     val googleAuth: GoogleAuth by lazy { GoogleAuth(this) }
     val notifier: Notifier by lazy { Notifier(this) }
     val notes: Notes by lazy { Notes(this) }
@@ -30,6 +33,9 @@ class FinTrackApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         notifier.createChannels()
+
+        // A PDF shared more than an hour ago has done its job: don't keep it in the cache.
+        processScope.launch(Dispatchers.IO) { forgetOldReports(this@FinTrackApplication) }
 
         // Whenever different data is loaded (a sync, the demo, signing out), the home-screen widgets
         // redraw to match. drop(1) skips the empty value the repository starts with.

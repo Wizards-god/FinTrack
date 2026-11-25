@@ -99,6 +99,8 @@ fun FinTrackScreen(
     onBack: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
+    /** The verse at the foot of the page (VerseFooter.kt). Every page has one, as on the website. */
+    showVerse: Boolean = true,
     content: LazyListScope.() -> Unit,
 ) {
     val colors = FinTrackTheme.colors
@@ -155,6 +157,9 @@ fun FinTrackScreen(
                 }
             }
             content()
+            if (showVerse) {
+                item(key = "verse", contentType = "verse") { VerseFooter() }
+            }
         }
 
         TopBar(

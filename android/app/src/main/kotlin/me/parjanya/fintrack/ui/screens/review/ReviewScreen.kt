@@ -1,5 +1,5 @@
-// Review: flagged transactions, card stretches no screenshot covers, receipts waiting for a match,
-// standing rules, and the sync log. The same page as the website's (public/js/views/review.js).
+// Review: flagged transactions, unusual activity, card stretches no screenshot covers, receipts waiting
+// for a match, how to correct things, standing rules, and the sync log. The same page as the website's (public/js/views/review.js).
 
 package me.parjanya.fintrack.ui.screens.review
 
@@ -21,6 +21,7 @@ import me.parjanya.fintrack.core.data.Database
 import me.parjanya.fintrack.core.data.PendingReceipt
 import me.parjanya.fintrack.core.data.Transaction
 import me.parjanya.fintrack.core.data.parseDateOrNull
+import me.parjanya.fintrack.core.finance.UNUSUAL_WINDOW_DAYS
 import me.parjanya.fintrack.core.finance.cardCoverage
 import me.parjanya.fintrack.core.format.countOf
 import me.parjanya.fintrack.core.format.formatMoney
@@ -28,6 +29,7 @@ import me.parjanya.fintrack.core.format.formatShortDate
 import me.parjanya.fintrack.core.format.formatTimeAgo
 import me.parjanya.fintrack.ui.components.AmountText
 import me.parjanya.fintrack.ui.components.Card
+import me.parjanya.fintrack.ui.components.CardLink
 import me.parjanya.fintrack.ui.components.CountBadge
 import me.parjanya.fintrack.ui.components.EmptyState
 import me.parjanya.fintrack.ui.components.FinTrackScreen
@@ -36,6 +38,11 @@ import me.parjanya.fintrack.ui.components.RowDivider
 import me.parjanya.fintrack.ui.components.TransactionRow
 import me.parjanya.fintrack.ui.components.hiddenWhenPrivate
 import me.parjanya.fintrack.ui.navigation.PageContext
+import me.parjanya.fintrack.ui.navigation.Route
+import me.parjanya.fintrack.ui.screens.insights.MarkedFineFold
+import me.parjanya.fintrack.ui.screens.insights.UnusualActivity
+import me.parjanya.fintrack.ui.screens.insights.UnusualItem
+import me.parjanya.fintrack.ui.screens.insights.rememberUnusualActivity
 import me.parjanya.fintrack.ui.screens.spendable.gapText
 import me.parjanya.fintrack.ui.theme.FinTrackTheme
 import me.parjanya.fintrack.ui.theme.Metrics
@@ -58,6 +65,7 @@ private val FLAG_TYPES = listOf(
         "Needs a receipt",
         "Upload the receipt (photo, screenshot or PDF) to your FinTrack folder. Claude matches it by amount and date, and writes what you bought onto the transaction.",
     ),
+    // The website's hint also mentions its "Copy note line" button. The app has no such button, so this keeps the shorter wording.
     FlagType("unclear", "Unclear", "Claude couldn't tell what this was. Add a note saying what it was, as a .txt in your FinTrack folder."),
     FlagType("check", "Check my guess", "Probably right, but worth a glance. Only write a note if the guess is wrong."),
     FlagType("unmatched", "Unmatched", "Something that didn't line up during the sync."),
@@ -75,13 +83,14 @@ fun ReviewScreen(page: PageContext) {
     val flagged = remember(database) { database.transactions.filter { transaction -> transaction.flag != null } }
     val gaps = database.card?.gaps.orEmpty()
     val pendingReceipts = database.pendingReceipts
-    val nothingWaiting = flagged.isEmpty() && pendingReceipts.isEmpty() && gaps.isEmpty()
+    val unusual = rememberUnusualActivity(page)
+    val nothingWaiting = flagged.isEmpty() && pendingReceipts.isEmpty() && gaps.isEmpty() && unusual.needsALook.isEmpty()
 
-    val subtitle = if (flagged.isNotEmpty()) {
-        "${countOf(flagged.size, "transaction")} need${if (flagged.size == 1) "s" else ""} a quick look"
-    } else {
-        "Nothing waiting on you"
-    }
+    // "2 transactions need a quick look · 3 unusual things to check"
+    val waiting = mutableListOf<String>()
+    if (flagged.isNotEmpty()) waiting.add("${countOf(flagged.size, "transaction")} need${if (flagged.size == 1) "s" else ""} a quick look")
+    if (unusual.needsALook.isNotEmpty()) waiting.add("${countOf(unusual.needsALook.size, "unusual thing")} to check")
+    val subtitle = if (waiting.isNotEmpty()) waiting.joinToString(" · ") else "Nothing waiting on you"
 
     FinTrackScreen(title = "Review", subtitle = subtitle, onBack = page.actions.goBack) {
         if (nothingWaiting) {
@@ -94,9 +103,15 @@ fun ReviewScreen(page: PageContext) {
 
         // Notes come first: it's where you tell Claude what to fix.
         item(key = "notes") { NotesCard(page) }
+        item(key = "waiting-changes") { WaitingChangesCard(page) }
 
         if (gaps.isNotEmpty()) {
             item(key = "gaps") { MissingScreenshotsCard(database, gaps) }
+        }
+
+        // Unusual activity only has a card when there's something to look at or something marked as fine.
+        if (unusual.needsALook.isNotEmpty() || unusual.markedFine.isNotEmpty()) {
+            item(key = "unusual") { UnusualActivityReviewCard(page, unusual) }
         }
 
         for (flagType in FLAG_TYPES) {
@@ -116,6 +131,7 @@ fun ReviewScreen(page: PageContext) {
             item(key = "receipts") { PendingReceiptsCard(pendingReceipts) }
         }
 
+        item(key = "how-to-correct") { HowToCorrectCard() }
         item(key = "log") { SyncLogCard(database) }
         if (database.rules.isNotEmpty()) {
             item(key = "rules") { StandingRulesCard(database) }
@@ -125,7 +141,7 @@ fun ReviewScreen(page: PageContext) {
 
 /** A card heading with a count badge beside it, e.g. "Needs a receipt ③". */
 @Composable
-private fun TitleWithCount(title: String, count: Int, modifier: Modifier = Modifier) {
+internal fun TitleWithCount(title: String, count: Int, modifier: Modifier = Modifier) {
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(text = title, style = FinTrackTheme.type.cardTitle, color = FinTrackTheme.colors.text)
         CountBadge(count)
@@ -155,7 +171,7 @@ private fun MissingScreenshotsCard(database: Database, gaps: List<CardGap>) {
                 Text(text = gapText(gap.from, gap.to), style = type.bodyStrong, color = colors.text)
                 Text(
                     text = asSentence(gap.note.ifEmpty { "No screenshot covers this stretch" }) +
-                        " In your card app, scroll back to these dates, take screenshots, and add them to your FinTrack folder.",
+                        " In your card app, scroll to these dates, screenshot them with a little overlap, and drop them in your FinTrack folder.",
                     style = type.secondary,
                     color = colors.muted,
                 )
@@ -221,6 +237,73 @@ private fun PendingReceiptsCard(pendingReceipts: List<PendingReceipt>) {
     }
 }
 
+/**
+ * Unusual activity with the transactions behind each item and a "Looks fine" button, and the items you
+ * already marked as fine folded away with Restore. The same card as the website's unusualActivityCard.
+ */
+@Composable
+private fun UnusualActivityReviewCard(page: PageContext, unusual: UnusualActivity) {
+    val colors = FinTrackTheme.colors
+    val type = FinTrackTheme.type
+
+    Card(
+        title = "Unusual activity",
+        subtitle = "Spending from the last $UNUSUAL_WINDOW_DAYS days that stands out. If it's what you expected, mark it as fine.",
+        action = { CardLink("Insights", onClick = { page.actions.open(Route.Insights) }) },
+    ) {
+        if (unusual.needsALook.isNotEmpty()) {
+            Row(modifier = Modifier.padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                CountBadge(unusual.needsALook.size)
+            }
+        }
+        unusual.needsALook.forEachIndexed { index, anomaly ->
+            if (index > 0) RowDivider(Modifier.padding(vertical = 12.dp))
+            UnusualItem(page = page, anomaly = anomaly, showTransactions = true)
+        }
+        if (unusual.needsALook.isEmpty()) {
+            Text(
+                text = "Nothing new. Anything else that looks out of the ordinary will show up here.",
+                style = type.secondary,
+                color = colors.faint,
+            )
+        }
+
+        if (unusual.markedFine.isNotEmpty()) {
+            RowDivider(Modifier.padding(top = 10.dp))
+            MarkedFineFold(page = page, markedFine = unusual.markedFine)
+        }
+    }
+}
+
+/** How to correct things: what to tap, and what a note to the nightly sync looks like. */
+@Composable
+private fun HowToCorrectCard() {
+    val colors = FinTrackTheme.colors
+    val type = FinTrackTheme.type
+
+    Card(
+        title = "How to correct things",
+        subtitle = "Open any transaction and tap Edit to change its category or add a note. Notes dropped in your FinTrack folder still work too: a .txt file, one instruction per line, in plain English.",
+    ) {
+        NoteBox {
+            Text(
+                text = "Aug 31 · Alex (Zelle) · +$28.00 → paying me back for dinner\n" +
+                    "The cash deposit on Aug 17 was money from home, count it as Family Support\n" +
+                    "Always put Walmart under Groceries and don't ask for a receipt\n" +
+                    "The campus shop charge on Aug 24 was school supplies (Education)",
+                style = type.secondary,
+                color = colors.text,
+            )
+        }
+        Text(
+            text = "\"Always…\" lines become standing rules. Everything else is applied once. Processed notes, screenshots and receipts move to FinTrack/Processed so they're never read twice.",
+            style = type.secondary,
+            color = colors.faint,
+            modifier = Modifier.padding(top = 10.dp),
+        )
+    }
+}
+
 @Composable
 private fun SyncLogCard(database: Database) {
     val colors = FinTrackTheme.colors
@@ -235,7 +318,7 @@ private fun SyncLogCard(database: Database) {
         newestFirst.forEachIndexed { index, entry ->
             if (index > 0) RowDivider(Modifier.padding(vertical = 10.dp))
             Text(text = "${formatTimeAgo(entry.at, now)} · ${entry.by}", style = type.caption, color = colors.faint)
-            Text(text = entry.summary, style = type.secondary, color = colors.muted, modifier = Modifier.hiddenWhenPrivate())
+            Text(text = entry.summary, style = type.secondary, color = colors.muted)
         }
     }
 }

@@ -1,5 +1,5 @@
 // The tab bar: a pill that floats above the bottom of the screen, the shape One UI's newer apps use.
-// The page scrolls underneath it. A soft highlight slides from tab to tab as you switch.
+// The page scrolls underneath it. A soft glow slides from tab to tab as you switch.
 
 package me.parjanya.fintrack.ui.components
 
@@ -39,7 +39,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
@@ -69,6 +71,9 @@ private val SMALLEST_LABEL_SIZE = 8.sp
 
 /** Space between the edge of the pill and the highlight behind the selected tab. */
 private val HIGHLIGHT_INSET = 6.dp
+
+/** How strong the accent is at the middle of the highlight's glow; it fades out from there. */
+private const val HIGHLIGHT_CENTER_ALPHA = 0.28f
 
 /**
  * Six labels share the bar, so each has about 60dp. They may grow with the phone's font size, but
@@ -111,8 +116,10 @@ fun FloatingTabBar(
         val highlightIndex = if (selectedIndex >= 0) selectedIndex else lastSelectedIndex
         val highlightAlpha by animateFloatAsState(if (selectedIndex >= 0) 1f else 0f, Motion.short(), label = "tab highlight alpha")
 
-        // The highlight glides to the selected tab on a spring.
+        // The highlight glides to the selected tab on a spring. It's a soft glow rather than a solid
+        // disc: strongest behind the icon, fading to nothing before its edge.
         val highlightOffset by animateDpAsState(tabWidth * highlightIndex, Motion.glide(), label = "tab highlight")
+        val glow = colors.accent
         Box(
             modifier = Modifier
                 .offset { IntOffset(highlightOffset.roundToPx(), 0) }
@@ -120,8 +127,17 @@ fun FloatingTabBar(
                 .fillMaxHeight()
                 .padding(HIGHLIGHT_INSET)
                 .graphicsLayer { alpha = highlightAlpha }
-                .clip(Shapes.pill)
-                .background(colors.accentTint),
+                .drawBehind {
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            0f to glow.copy(alpha = HIGHLIGHT_CENTER_ALPHA),
+                            0.5f to glow.copy(alpha = HIGHLIGHT_CENTER_ALPHA / 2),
+                            1f to Color.Transparent,
+                            center = center,
+                            radius = size.maxDimension / 2,
+                        ),
+                    )
+                },
         )
 
         Row(modifier = Modifier.fillMaxSize()) {

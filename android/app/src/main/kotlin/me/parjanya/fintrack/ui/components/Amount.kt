@@ -6,6 +6,9 @@
 package me.parjanya.fintrack.ui.components
 
 import android.os.Build
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
@@ -56,6 +59,37 @@ fun AmountText(
         softWrap = maxLines > 1,
         modifier = modifier.hiddenWhenPrivate(),
     )
+}
+
+/** One piece of a [SentenceWithAmounts]: words, or an amount that blurs under Hide amounts. */
+data class SentencePart(val text: String, val isAmount: Boolean = false)
+
+/**
+ * A line of words with amounts in it ("Monthly · was $12.99, now $14.99 · next Nov 5") where, as on
+ * the website, only the amounts blur under Hide amounts. Words wrap one by one like a sentence;
+ * an amount never breaks.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SentenceWithAmounts(
+    parts: List<SentencePart>,
+    style: TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier,
+    horizontalArrangement: Arrangement.Horizontal = Arrangement.Start,
+) {
+    FlowRow(modifier = modifier, horizontalArrangement = horizontalArrangement) {
+        for (part in parts) {
+            if (part.isAmount) {
+                AmountText(text = part.text, style = style, color = color)
+            } else {
+                // Each word with the space after it, so the line wraps between words.
+                for (word in Regex("""\S+\s*|\s+""").findAll(part.text).map { match -> match.value }) {
+                    Text(text = word, style = style, color = color, maxLines = 1, softWrap = false)
+                }
+            }
+        }
+    }
 }
 
 /**

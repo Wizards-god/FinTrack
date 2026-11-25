@@ -379,6 +379,13 @@ private fun AppearanceCard(page: PageContext) {
             isOn = page.amountsHidden,
             onChange = page.actions.setAmountsHidden,
         )
+        SwitchRow(
+            title = "Lock FinTrack",
+            detail = "Ask for your fingerprint, face or screen lock when FinTrack opens",
+            icon = FinTrackIcons.Lock,
+            isOn = page.appLockEnabled,
+            onChange = page.actions.setAppLockEnabled,
+        )
     }
 }
 

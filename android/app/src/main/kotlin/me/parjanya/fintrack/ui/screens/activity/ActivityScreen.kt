@@ -1,5 +1,5 @@
-// Activity: every transaction, newest first, grouped by day, with search and filters.
-// The same page as the website's (public/js/views/activity.js).
+// Activity: every transaction, newest first, grouped by day, with search, filters and saved searches
+// (SavedSearches.kt). The same page as the website's (public/js/views/activity.js).
 
 package me.parjanya.fintrack.ui.screens.activity
 
@@ -38,6 +38,8 @@ import me.parjanya.fintrack.core.data.Kind
 import me.parjanya.fintrack.core.data.matchesSearch
 import me.parjanya.fintrack.core.data.parseSearch
 import me.parjanya.fintrack.core.data.Transaction
+import me.parjanya.fintrack.core.data.deleteSearchChange
+import me.parjanya.fintrack.core.data.saveSearchChange
 import me.parjanya.fintrack.core.finance.isInPeriod
 import me.parjanya.fintrack.core.finance.isSpending
 import me.parjanya.fintrack.core.format.countOf
@@ -51,23 +53,41 @@ import me.parjanya.fintrack.ui.components.EmptyState
 import me.parjanya.fintrack.ui.components.FinTrackScreen
 import me.parjanya.fintrack.ui.components.PeriodPicker
 import me.parjanya.fintrack.ui.components.TransactionRow
+import me.parjanya.fintrack.ui.components.pressable
 import me.parjanya.fintrack.ui.icons.FinTrackIcons
 import me.parjanya.fintrack.ui.navigation.PageContext
+import me.parjanya.fintrack.ui.navigation.Route
 import me.parjanya.fintrack.ui.navigation.StandardBarActions
 import me.parjanya.fintrack.ui.theme.FinTrackTheme
-import me.parjanya.fintrack.ui.theme.Metrics
 import me.parjanya.fintrack.ui.theme.Shapes
 import java.time.LocalDate
 
-/** The "type" filter's choices, and which transaction kinds each one keeps. */
-private enum class TypeFilter(val label: String, val kinds: Set<Kind>?) {
-    ALL("All types", null),
-    SPENDING("Spending", setOf(Kind.SPEND, Kind.REFUND)),
-    MONEY_IN("Money in", setOf(Kind.FAMILY, Kind.INCOME)),
-    MOVES("Transfers & card payments", setOf(Kind.TRANSFER, Kind.CARD_PAYMENT)),
-    TUITION("Tuition", setOf(Kind.TUITION)),
-    INVESTED("Invested", setOf(Kind.INVEST)),
-    CANCELLED("Cancelled", setOf(Kind.VOID)),
+/**
+ * The "type" filter's choices, and which transaction kinds each one keeps. [key] is the short name the
+ * website uses in a saved search ("type=spend").
+ */
+private enum class TypeFilter(val key: String, val label: String, val kinds: Set<Kind>?) {
+    ALL("", "All types", null),
+    SPENDING("spend", "Spending", setOf(Kind.SPEND, Kind.REFUND)),
+    MONEY_IN("in", "Money in", setOf(Kind.FAMILY, Kind.INCOME)),
+    MOVES("moves", "Transfers & card payments", setOf(Kind.TRANSFER, Kind.CARD_PAYMENT)),
+    TUITION("tuition", "Tuition", setOf(Kind.TUITION)),
+    INVESTED("invest", "Invested", setOf(Kind.INVEST)),
+    CANCELLED("void", "Cancelled", setOf(Kind.VOID));
+
+    companion object {
+        /** The filter a saved search names; one this version doesn't know shows everything. */
+        fun forKey(key: String): TypeFilter = entries.firstOrNull { filter -> filter.key == key } ?: ALL
+    }
+}
+
+/** Words a question starts with. "how much did I spend on coffee" is a question for Ask, not a search. */
+private val QUESTION_OPENERS = Regex("^(?:how|what|when|where|why|which|did|am|compare)\\b", RegexOption.IGNORE_CASE)
+
+/** True when the search box holds something that reads like a question ("how much on uber", "uber?"). */
+private fun readsLikeAQuestion(text: String): Boolean {
+    val trimmed = text.trim()
+    return QUESTION_OPENERS.containsMatchIn(trimmed) || trimmed.endsWith("?")
 }
 
 /** True when a transaction is in a category, either as a whole or as one part of a split. */
@@ -78,27 +98,39 @@ private fun hasCategory(transaction: Transaction, category: String): Boolean {
 
 /**
  * @param startCategory when Activity is opened from a category's bar on Overview, the category to show
+ * @param startQuery when Activity is opened from a link (an Ask answer, a merchant's page…), its filters
+ *   as the website writes them ("cat=Shopping&q=month%3A2026-10"); it wins over [startCategory]
  */
 @Composable
-fun ActivityScreen(page: PageContext, startCategory: String?) {
+fun ActivityScreen(page: PageContext, startCategory: String?, startQuery: String? = null) {
     val database = page.database
     val period = page.periodSelection.period
 
-    var search by rememberSaveable { mutableStateOf("") }
-    var category by rememberSaveable { mutableStateOf(startCategory) }
-    var typeFilterName by rememberSaveable { mutableStateOf(TypeFilter.ALL.name) }
-    var flaggedOnly by rememberSaveable { mutableStateOf(false) }
-    var hideTransfers by rememberSaveable { mutableStateOf(false) }
-    val typeFilter = TypeFilter.valueOf(typeFilterName)
+    // Every filter, kept as the website's query text so it survives rotation and matches saved searches.
+    var filtersQuery by rememberSaveable {
+        val startFilters = startQuery?.let(::filtersFromQuery) ?: ActivityFilters(category = startCategory.orEmpty())
+        mutableStateOf(filtersAsQuery(startFilters))
+    }
+    val filters = remember(filtersQuery) { filtersFromQuery(filtersQuery) }
+    val setFilters = { changed: ActivityFilters -> filtersQuery = filtersAsQuery(changed) }
+    // The search box keeps exactly what was typed (the query text tidies spaces away).
+    var search by rememberSaveable { mutableStateOf(filters.search) }
+    val category = filters.category.ifEmpty { null }
+    val typeFilter = TypeFilter.forKey(filters.type)
+    val flaggedOnly = filters.flaggedOnly
+    val hideTransfers = filters.hideTransfers
+    val accountId = filters.accountId
+    var isSavingSearch by rememberSaveable { mutableStateOf(false) }
 
     // The search box speaks the website's search language: words, "phrases", cat:food, >50, on:2026-09-05…
     val parsedSearch = remember(search) { parseSearch(search) }
 
-    val shown = remember(database, period, parsedSearch, category, typeFilter, flaggedOnly, hideTransfers) {
+    val shown = remember(database, period, parsedSearch, category, typeFilter, flaggedOnly, hideTransfers, accountId) {
         database.transactions.filter { transaction ->
             // A search with a date in it (on:, from:, to:, month:) looks through every month.
             (parsedSearch.usesDates || isInPeriod(transaction, period)) &&
-                (category == null || hasCategory(transaction, category!!)) &&
+                (accountId.isEmpty() || transaction.accountId == accountId) &&
+                (category == null || hasCategory(transaction, category)) &&
                 (typeFilter.kinds == null || transaction.parts.any { part -> part.kind in typeFilter.kinds }) &&
                 (!flaggedOnly || transaction.flag != null) &&
                 (!hideTransfers || !transaction.isExcluded) &&
@@ -120,7 +152,25 @@ fun ActivityScreen(page: PageContext, startCategory: String?) {
         }
         item(key = "search") {
             Column {
-                SearchField(text = search, onTextChange = { search = it })
+                SearchField(
+                    text = search,
+                    onTextChange = { typed ->
+                        search = typed
+                        setFilters(filters.copy(search = typed))
+                    },
+                )
+                // A question belongs on Ask, which can answer it.
+                if (readsLikeAQuestion(search)) {
+                    Text(
+                        text = "Ask this instead →",
+                        style = FinTrackTheme.type.secondary.copy(fontWeight = FontWeight.SemiBold),
+                        color = FinTrackTheme.colors.accent,
+                        modifier = Modifier
+                            .padding(horizontal = 18.dp)
+                            .padding(top = 8.dp)
+                            .pressable { page.actions.open(Route.Ask(search.trim())) },
+                    )
+                }
                 // Anything the search couldn't read is named here and skipped; the rest still works.
                 for (problem in parsedSearch.problems) {
                     Text(
@@ -142,18 +192,42 @@ fun ActivityScreen(page: PageContext, startCategory: String?) {
         }
         item(key = "filters") {
             FilterChips(
+                accountName = if (accountId.isNotEmpty()) database.accountName(accountId) else null,
+                onClearAccount = { setFilters(filters.copy(accountId = "")) },
                 category = category,
-                onClearCategory = { category = null },
+                onClearCategory = { setFilters(filters.copy(category = "")) },
                 typeFilter = typeFilter,
                 onNextTypeFilter = {
                     val all = TypeFilter.entries
-                    typeFilterName = all[(typeFilter.ordinal + 1) % all.size].name
+                    setFilters(filters.copy(type = all[(typeFilter.ordinal + 1) % all.size].key))
                 },
                 flaggedOnly = flaggedOnly,
-                onToggleFlagged = { flaggedOnly = !flaggedOnly },
+                onToggleFlagged = { setFilters(filters.copy(flaggedOnly = !flaggedOnly)) },
                 hideTransfers = hideTransfers,
-                onToggleHideTransfers = { hideTransfers = !hideTransfers },
+                onToggleHideTransfers = { setFilters(filters.copy(hideTransfers = !hideTransfers)) },
             )
+        }
+        val savedSearches = page.settings.savedSearches
+        if (savedSearches.isNotEmpty() || filters.isAnyOn) {
+            item(key = "saved-searches") {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SavedSearchChips(
+                        savedSearches = savedSearches,
+                        queryOnScreen = filtersQuery,
+                        onOpen = { saved ->
+                            val opened = filtersFromQuery(saved.query)
+                            search = opened.search
+                            setFilters(opened)
+                        },
+                        onDelete = { saved -> page.actions.changeSettings(deleteSearchChange(saved.name)) },
+                        onSave = if (filters.isAnyOn) ({ isSavingSearch = true }) else null,
+                    )
+                }
+            }
         }
 
         if (days.isEmpty()) {
@@ -165,6 +239,19 @@ fun ActivityScreen(page: PageContext, startCategory: String?) {
         for ((day, transactions) in days) {
             item(key = "day-$day", contentType = "day") { DayCard(page, database, day, transactions) }
         }
+    }
+
+    if (isSavingSearch) {
+        val typeLabel = if (typeFilter == TypeFilter.ALL) "" else typeFilter.label
+        SaveSearchSheet(
+            suggestedName = remember(filtersQuery) { suggestedSearchName(database, filters, typeLabel) },
+            onSave = { name ->
+                // Saving the same filters again, or reusing a name, replaces the old one (core/data/SettingsChanges.kt).
+                page.actions.changeSettings(saveSearchChange(name, filtersQuery))
+                isSavingSearch = false
+            },
+            onDismiss = { isSavingSearch = false },
+        )
     }
 }
 
@@ -235,6 +322,8 @@ private fun SearchField(text: String, onTextChange: (String) -> Unit) {
 /** The row of filter chips under the search box. It scrolls sideways when it doesn't fit. */
 @Composable
 private fun FilterChips(
+    accountName: String?,
+    onClearAccount: () -> Unit,
     category: String?,
     onClearCategory: () -> Unit,
     typeFilter: TypeFilter,
@@ -250,6 +339,10 @@ private fun FilterChips(
             .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        // An account filter only comes from a saved search (the website has an account menu).
+        if (accountName != null) {
+            Chip(text = accountName, icon = FinTrackIcons.Close, isSelected = true, onClick = onClearAccount)
+        }
         if (category != null) {
             Chip(text = category, icon = FinTrackIcons.Close, isSelected = true, onClick = onClearCategory)
         }

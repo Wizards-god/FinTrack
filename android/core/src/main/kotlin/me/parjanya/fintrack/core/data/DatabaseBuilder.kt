@@ -16,9 +16,15 @@ import kotlin.math.abs
 /** A transaction with no time sorts as the very end of its day, after any that have one. */
 private const val SORT_TIME_WHEN_UNKNOWN = "99:99"
 
-/** Builds the database from the raw files joined by [assembleRawDatabase]. */
-fun buildDatabase(raw: RawDatabase): Database {
+/**
+ * Builds the database from the raw files joined by [assembleRawDatabase].
+ *
+ * @param pendingChanges changes made in the app that the nightly sync hasn't applied yet: they're laid
+ *   over the data, so a new category or note shows straight away (see Changes.kt)
+ */
+fun buildDatabase(raw: RawDatabase, pendingChanges: List<PendingChange> = emptyList()): Database {
     val meta = raw.meta
+    val pending = withPendingChanges(raw.transactions, meta.categories, pendingChanges)
 
     // LinkedHashMaps, so accounts and categories keep the order meta.json lists them in.
     val categories = LinkedHashMap<String, Category>()
@@ -31,8 +37,12 @@ fun buildDatabase(raw: RawDatabase): Database {
         accounts[rawAccount.id] = toAccount(rawAccount)
     }
 
-    val transactions = raw.transactions
+    val transactions = pending.transactions
         .mapNotNull { rawTransaction -> toTransaction(rawTransaction, categories, accounts) }
+        .map { transaction ->
+            val pendingOnIt = pending.pendingByTransaction[transaction.id]
+            if (pendingOnIt == null) transaction else transaction.copy(pendingChanges = pendingOnIt)
+        }
         .sortedByDescending { transaction -> transaction.sortKey } // newest first; ties keep the file's order
 
     return Database(
@@ -52,6 +62,7 @@ fun buildDatabase(raw: RawDatabase): Database {
         pendingReceipts = meta.receiptsPending.map(::toPendingReceipt),
         syncLog = meta.log.map { rawEntry -> SyncLogEntry(rawEntry.at, rawEntry.by.ifEmpty { "nightly" }, rawEntry.summary) },
         alerts = meta.alerts.map { rawAlert -> rawAlert.msg },
+        pendingChangeList = pending.pendingChangeList,
     )
 }
 

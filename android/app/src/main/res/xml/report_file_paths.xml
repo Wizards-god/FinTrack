@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The only files the share sheet may hand to another app: PDF reports in the "reports" folder of
+     the app's cache (export/ReportFiles.kt). Nothing else the app stores can be shared. -->
+<paths>
+    <cache-path
+        name="reports"
+        path="reports/" />
+</paths>

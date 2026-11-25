@@ -3,8 +3,8 @@
 //
 // The palette is FinTrack's own (the charcoal and warm paper of parjanya.me with a gold accent, the
 // same tokens as public/css/app.css) laid out the One UI way: a flat background with rounded cards
-// floating on it, and in dark mode a true-black background, which is what Samsung's own apps use on
-// an AMOLED screen.
+// floating on it. Dark mode sits on a deep charcoal rather than true black, with a softer gold: gold
+// on pure black was too stark to read comfortably.
 
 package me.parjanya.fintrack.ui.theme
 
@@ -64,22 +64,24 @@ data class FinTrackColors(
 
 val DarkColors = FinTrackColors(
     isDark = true,
-    background = Color(0xFF000000),
-    surface = Color(0xFF171716),
-    surfaceRaised = Color(0xFF232322),
-    border = Color(0xFF2C2C2A),
-    text = Color(0xFFF0EEE9),
+    // Between true black and the website's #1C1C1B: still dark on an AMOLED screen, but not so stark.
+    background = Color(0xFF121211),
+    surface = Color(0xFF1D1D1B),
+    surfaceRaised = Color(0xFF282826),
+    border = Color(0xFF33322F),
+    text = Color(0xFFEBE9E4),
     muted = Color(0xFFAEACA6),
-    faint = Color(0xFF8F8C86),
-    accent = Color(0xFFCDA964),
+    faint = Color(0xFF928F89),
+    // A less saturated gold than before, so it doesn't glare against the dark page.
+    accent = Color(0xFFBFA16C),
     onAccent = Color(0xFF1C1C1B),
-    accentTint = Color(0x24CDA964),
+    accentTint = Color(0x24BFA16C),
     positive = Color(0xFF7CC795),
     warning = Color(0xFFFAB219),
     negative = Color(0xFFF07F78),
-    track = Color(0xFF2A2A28),
-    gridLine = Color(0xFF262624),
-    axisLine = Color(0xFF45443F),
+    track = Color(0xFF2F2F2D),
+    gridLine = Color(0xFF2C2C2A),
+    axisLine = Color(0xFF4A4946),
     scrim = Color(0x99000000),
     palette = listOf(
         Color(0xFF6F6C66), // 0 neutral

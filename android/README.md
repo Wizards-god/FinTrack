@@ -2,7 +2,7 @@
 
 A native Android app for FinTrack, built for my Galaxy S26 Ultra on One UI 9. It reads the same
 `Drive/FinTrack/Database` the website reads, and shows it with Samsung's look: big titles that sit low
-enough to reach, rounded cards, a floating tab bar, true-black dark mode, and the phone's own font.
+enough to reach, rounded cards, a floating tab bar, a deep charcoal dark mode, and the phone's own font.
 
 The website in `../public` is untouched and still works on its own. The app doesn't load any of the
 website's code: the money logic was translated to Kotlin, and tests check that the two give the same
@@ -10,24 +10,26 @@ answers (see *Tests*).
 
 ## What's in it
 
+Everything the website has is in the app.
+
 | Page | What's on it |
 |---|---|
-| **Overview** | Spent this month (and where the month is heading), money in, net, spendable, invested, spending by category, the pace chart with its forecast, budgets, recent activity, what needs a look |
+| **Overview** | Spent this month (and where the month is heading), money in, net, spendable, invested, **Ask** box, the no-spend streak, spending by category, the pace chart with its forecast, budgets (set them here: **Edit**), recent activity, what needs a look (unusual activity included) |
 | **Spendable** | Spendable now, **Next 30 days** (forecast, bills and income it expects, warnings), how it adds up, how long it lasts, the card |
-| **Activity** | Every transaction by day, with the website's full search language (`cat:food`, `>50`, `on:2026-09-05`, `-starbucks`…) and filters |
-| **Insights** | Month-end projection, recurring charges and subscriptions, top merchants, spending by day of the week |
+| **Activity** | Every transaction by day, with the website's full search language (`cat:food`, `>50`, `on:2026-09-05`, `-starbucks`…), filters, **saved searches** (shared with the website), and *Ask this instead* for a question |
+| **Insights** | This week, the month-end projection, unusual activity (*Looks fine*), recurring charges, top merchants, by day of the week, no-spend streaks, *What could that have been?* (with *Your comparisons*), Compare, the PDF report, the year in review |
 | **Flow** | Where money came from and went, monthly spending by group, moves between accounts, money in vs spending |
-| **Accounts** | Balances, the card, theme, font, widget colours, Hide amounts, the morning summary, sync, sign out |
-| **Review** | **Notes for tonight's sync** (see below), flagged transactions, missing card screenshots, receipts waiting for a match, the sync log, standing rules |
+| **Accounts** | Balances, the card, theme, font, widget colours, Hide amounts, **Lock FinTrack**, the morning summary, sync, sign out |
+| **Review** | Notes for tonight's sync, **changes waiting for tonight's sync** (with Undo), missing card screenshots, unusual activity (and what you marked as fine, with Restore), flagged transactions, receipts waiting for a match, how to correct things, the sync log, standing rules |
 
-Tapping a transaction opens a sheet with everything about it. Review is the flag button in the top bar.
+Pages that open from a card or a link, each sliding in with a back button: **Ask** (questions in plain
+English, answered on the phone), **Compare** (any two months or ranges of days), a **merchant's page**
+(every visit, by month), **When you spend** (the calendar of every day and the time-of-day grid),
+**Year in review**, **No-spend streaks** (overall or one category), **Subscription watch** (Keep / Plan
+to cancel).
 
-**Not in the app yet** (the website still has them): editing a single transaction or a budget from a button
-(budgets set on the website do show; a note does the rest), saved searches, Ask, Compare, a merchant's page, the year in review, no-spend streaks,
-Subscription watch, unusual activity, the time-of-day grid and calendar, *What could that have been?*,
-Export PDF, and the verses. The Kotlin behind Compare, a merchant's page, the time-of-day grid and
-*What could that have been?* is already ported (all tested against the website except *What could that
-have been?*); those pages just need building.
+Tapping a transaction opens a sheet with everything about it, **Edit**, and *All purchases at …*.
+Review is the flag button in the top bar. Every page ends with a verse, as on the website.
 
 ## One UI and the phone
 
@@ -35,7 +37,7 @@ have been?*); those pages just need building.
   phone. A tab's title sits right under the status bar, on the same line as its buttons, and shrinks into
   the bar as you scroll; a page you go into (Review) has its title in the bar beside a round back button.
   26dp rounded cards on a flat background (the dark card colour matches Samsung's to within a shade),
-  a floating pill-shaped tab bar, true-black dark mode. Samsung doesn't publish One UI 9's measurements,
+  a floating pill-shaped tab bar, a deep charcoal dark mode. Samsung doesn't publish One UI 9's measurements,
   so the numbers in `ui/theme/Metrics.kt` are kept in one place to tune.
 - **Font**: *Same as phone* (One UI Sans, or whatever is picked in Settings) by default. Accounts also
   offers Poppins (the website's), Inter, DM Sans and Nunito. Those are Google Fonts that Google Play
@@ -68,7 +70,48 @@ have been?*); those pages just need building.
   budget stay in both, because they mean something.
 - **Recents**: while Hide amounts is on, the Recents screen shows a blank card instead of your balances.
 - **Links into the app**: `fintrack://open/<page>` (overview, spendable, activity, insights, flow,
-  accounts, review). Shortcuts, the widget and notifications use them; so can a Samsung Routine.
+  accounts, review, subscriptions, year), and `fintrack://open/ask?q=how much on coffee this month` to
+  ask straight away. Shortcuts, the widget and notifications use them; so can a Samsung Routine.
+
+## Editing from the app
+
+The detail sheet's **Edit** changes a transaction's category or note, and for a purchase can make it a
+standing rule ("Also for every purchase at County Grocer"). A flagged transaction has **Looks right**.
+Budgets are set from Overview, items are marked as fine on Insights and Review, subscriptions are kept
+or marked to cancel on Subscription watch, searches are saved on Activity, and the comparisons list is
+edited on Insights.
+
+Everything shows straight away, and works the website's way, so the two never disagree:
+
+- **Changes to transactions** become a file in the FinTrack folder, the same as the website writes:
+  `FinTrack app - <what it's about>.txt`, whose text starts "Changes made in the FinTrack app on …", with
+  the change itself as JSON in the file's Drive description. The nightly run applies it (runbook step
+  3e). Until then the change shows on the transaction ("Saved · applies at tonight's sync", with Undo)
+  and in Review under *Waiting for tonight's sync*. Undo before it's sent just drops it; after, it moves
+  the file to Drive's trash.
+- **Settings** (budgets, marked as fine, subscription decisions, saved searches, comparisons) go into
+  `Database/app-settings.json`, merged with what's already there, so a change made on the website at the
+  same time isn't lost, and fields this version doesn't know are kept.
+- Nothing is ever lost offline: an edit waits on the phone and goes at the next sync (the 5 am one
+  included). The first edit asks Google once for `drive.file`, as a note does.
+- In the demo, edits stay on the phone and are forgotten when you leave it.
+
+## Lock FinTrack
+
+**Accounts → Lock FinTrack** asks for your fingerprint (or face, or the phone's PIN) when the app opens,
+and again when you come back after more than a minute away, using Android's own prompt, the same one
+Samsung's apps use. Turning it on asks for your fingerprint first, so it can't lock you out. While it's
+on, the Recents screen shows a blank card. The widgets and the morning notification aren't covered by it:
+they follow Hide amounts and the lock-screen notification setting.
+
+## Export a PDF
+
+**Insights → Spending report → Make a PDF report**, or the download button on Year in review. The same
+report as the website's: the totals, spending by category and by merchant, the table of every merchant,
+and optionally the full transaction history (off by default; transfers, card payments and investing
+moves between your own accounts are left out). Pick a month, a year, all time or any range of days, then
+**Share** (Drive, Gmail, Samsung Notes…) or **Download** (to the phone's Downloads folder). It comes out
+in the app's light or dark theme.
 
 ## The 5 am sync and the morning summary
 
@@ -195,9 +238,15 @@ matches, field by field, to the cent. The answers aren't kept in git: they're ma
 website's code, the demo data or the scripts change, so the tests always check against the website
 as it is now. That step needs Node.js, and Python for the morning summary.
 
-52 tests across 12 suites: the database, totals, spending, spendable, the card, formatting, the search
+100 tests across 24 suites: the database, totals, spending, spendable, the card, formatting, the search
 language, recurring charges, the 30-day forecast, patterns, the month-end projection, budgets,
-merchants, Compare, Flow, moves between accounts, and the morning summary (against the Python script).
+merchants, Compare, Flow, moves between accounts, changes and settings made in the app, unusual
+activity, marked as fine, this week, no-spend streaks, subscriptions, the year in review, *What could
+that have been?*, Ask (about 9,300 questions over nine databases), the verse shuffle, JavaScript-style rounding, and the morning
+summary (against the Python script).
+
+The app also builds the verse list from the website's own `public/js/data/verses.js` (with Node), so
+there is only ever one copy of the verses.
 
 ## Layout
 
@@ -205,7 +254,8 @@ merchants, Compare, Flow, moves between accounts, and the morning summary (again
 android/
   core/                      plain Kotlin: no Android, so it's quick to test
     data/                    the database files, the records with plain names, settings, the search language
-    finance/                 the money logic, one file per website module (Totals.kt = totals.js…)
+    finance/                 the money logic, one file per website module (Totals.kt = totals.js…; ask/ = ask.js)
+    verses/                  the verse shuffle bag
     format/                  money, dates and words, written exactly as the website writes them
     notify/MorningSummary.kt the morning summary's words (the same as sync/morning_notification.py)
   app/                       the Android app
@@ -213,6 +263,9 @@ android/
     sync/DailySync.kt        the 5 am sync
     notify/Notifier.kt       notifications, and the lock-screen check
     data/Notes.kt            notes for the nightly sync: kept on the phone, sent to the FinTrack folder
+    data/EditQueues.kt       edits made in the app that haven't reached Drive yet
+    export/                  the PDF spending report, and the sheet that makes and shares it
+    security/                Lock FinTrack: the fingerprint prompt and the lock screen
     widget/                  the four home-screen widgets, and their shared colours (WidgetStyle.kt)
     ui/theme/                colors, text, fonts, sizes and motion: the One UI look, all in one place
     ui/components/           the pieces pages are built from: page frame, cards, rows, tab bar, buttons

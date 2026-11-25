@@ -42,6 +42,9 @@ data class DriveFile(
     val id: String,
     val name: String = "",
     val modifiedTime: String = "",
+    /** The note Drive keeps with a file. FinTrack's change files hold their change here, as JSON. */
+    val description: String = "",
+    val createdTime: String = "",
 )
 
 @Serializable
@@ -60,13 +63,24 @@ private data class DriveNewFile(
     val parents: List<String>,
     val mimeType: String,
     val appProperties: Map<String, String>,
+    val description: String? = null,
 )
 
 @Serializable
 private data class DriveErrorBody(val error: DriveErrorDetail? = null)
 
 @Serializable
-private data class DriveErrorDetail(val message: String = "")
+private data class DriveErrorDetail(
+    val message: String = "",
+    val errors: List<DriveErrorReason> = emptyList(),
+)
+
+/** Why Drive refused, in its own words: "insufficientPermissions", "rateLimitExceeded"… */
+@Serializable
+private data class DriveErrorReason(val reason: String = "")
+
+/** The reasons that mean FinTrack hasn't been given permission to save (drive.file). */
+private val NO_PERMISSION_REASONS = setOf("insufficientPermissions", "insufficientScopes", "appNotAuthorizedToFile", "forbidden")
 
 private val driveJson = Json { ignoreUnknownKeys = true }
 
@@ -117,43 +131,62 @@ class DriveClient(private val accessToken: String) {
 
     /**
      * Creates a text file in [parentId]. [kind] is kept with the file (in its appProperties) so FinTrack
-     * recognises its own files again without opening them. Answers the new file's id.
+     * recognises its own files again without opening them, and [description] is a note Drive keeps with
+     * it (a change file keeps its change there). Answers the new file's id.
      */
-    fun createTextFile(name: String, parentId: String, text: String, kind: String): String {
-        val details = DriveNewFile(name = name, parents = listOf(parentId), mimeType = "text/plain", appProperties = mapOf(APP_PROPERTY to kind))
+    fun createTextFile(
+        name: String,
+        parentId: String,
+        text: String,
+        kind: String,
+        mimeType: String = "text/plain",
+        description: String = "",
+    ): String {
+        val details = DriveNewFile(
+            name = name,
+            parents = listOf(parentId),
+            mimeType = mimeType,
+            appProperties = mapOf(APP_PROPERTY to kind),
+            description = description.ifEmpty { null },
+        )
         val detailsJson = driveJson.encodeToString(DriveNewFile.serializer(), details)
 
         // A "multipart" upload is one request holding two parts: the file's details, then its content.
         val boundary = "fintrack-${System.currentTimeMillis()}"
         val lineBreak = "\r\n"
         val body = "--$boundary${lineBreak}Content-Type: application/json; charset=UTF-8$lineBreak$lineBreak$detailsJson$lineBreak" +
-            "--$boundary${lineBreak}Content-Type: text/plain; charset=UTF-8$lineBreak$lineBreak$text$lineBreak" +
+            "--$boundary${lineBreak}Content-Type: $mimeType; charset=UTF-8$lineBreak$lineBreak$text$lineBreak" +
             "--$boundary--"
 
         val answer = send("POST", "$DRIVE_UPLOAD_API/files?uploadType=multipart&fields=id", body, "multipart/related; boundary=$boundary")
         return driveJson.decodeFromString<DriveFile>(answer).id
     }
 
-    /** Moves a file FinTrack created to Drive's trash (that's how a note is undone). */
+    /** Replaces the content of a file FinTrack created earlier (app-settings.json). */
+    fun updateFileText(fileId: String, text: String, mimeType: String) {
+        send("PATCH", "$DRIVE_UPLOAD_API/files/${encode(fileId)}?uploadType=media&fields=id", text, "$mimeType; charset=UTF-8")
+    }
+
+    /** Moves a file FinTrack created to Drive's trash (that's how a note or a change is undone). */
     fun trashFile(fileId: String) {
         send("PATCH", "$DRIVE_API/files/${encode(fileId)}?fields=id", """{"trashed":true}""", "application/json; charset=UTF-8")
     }
 
-    /** The files of one [kind] that FinTrack created in a folder and that aren't in the trash. */
+    /** The files of one [kind] that FinTrack created in a folder and that aren't in the trash, oldest first. */
     fun listAppFiles(parentId: String, kind: String): List<DriveFile> {
-        return searchFiles("'$parentId' in parents and trashed = false and appProperties has { key='$APP_PROPERTY' and value=${quoted(kind)} }")
+        return searchFiles("'$parentId' in parents and trashed = false and appProperties has { key='$APP_PROPERTY' and value=${quoted(kind)} }", orderBy = "createdTime")
     }
 
     /** Runs a Drive search. Results come back in pages; keep asking until there are no more. */
-    private fun searchFiles(query: String): List<DriveFile> {
+    private fun searchFiles(query: String, orderBy: String = "modifiedTime desc"): List<DriveFile> {
         val files = mutableListOf<DriveFile>()
         var pageToken: String? = null
         do {
             val parameters = buildMap {
                 put("q", query)
-                put("fields", "nextPageToken,files(id,name,modifiedTime)")
+                put("fields", "nextPageToken,files(id,name,modifiedTime,description,createdTime)")
                 put("pageSize", "1000")
-                put("orderBy", "modifiedTime desc")
+                put("orderBy", orderBy)
                 pageToken?.let { token -> put("pageToken", token) }
             }
             val page = driveJson.decodeFromString<DriveFileList>(get("/files", parameters))
@@ -191,9 +224,14 @@ class DriveClient(private val accessToken: String) {
 
             val status = connection.responseCode
             if (status == HttpURLConnection.HTTP_UNAUTHORIZED) throw SignInNeeded()
-            // A refused save means FinTrack hasn't been given permission to save yet.
-            if (status == HttpURLConnection.HTTP_FORBIDDEN && body != null) throw SavingNotAllowed()
-            if (status !in 200..299) throw DriveProblem(errorMessage(connection, status))
+            if (status !in 200..299) {
+                val detail = readError(connection)
+                // A save refused for lack of permission means FinTrack hasn't been allowed to save yet.
+                // Other refusals (too many requests, a full Drive) are reported as they are.
+                val isNoPermission = detail?.errors.orEmpty().any { error -> error.reason in NO_PERMISSION_REASONS }
+                if (status == HttpURLConnection.HTTP_FORBIDDEN && body != null && (detail == null || isNoPermission)) throw SavingNotAllowed()
+                throw DriveProblem(detail?.message?.ifEmpty { null } ?: "Drive returned $status")
+            }
 
             return connection.inputStream.bufferedReader(Charsets.UTF_8).use { reader -> reader.readText() }
         } finally {
@@ -201,14 +239,13 @@ class DriveClient(private val accessToken: String) {
         }
     }
 
-    /** Reads Google's error answer, if it sent one; otherwise the status code will have to do. */
-    private fun errorMessage(connection: HttpURLConnection, status: Int): String {
-        val fallback = "Drive returned $status"
+    /** Reads Google's error answer, or null when it sent none that can be read. */
+    private fun readError(connection: HttpURLConnection): DriveErrorDetail? {
         return try {
             val body = connection.errorStream?.bufferedReader(Charsets.UTF_8)?.use { reader -> reader.readText() }.orEmpty()
-            driveJson.decodeFromString<DriveErrorBody>(body).error?.message?.ifEmpty { null } ?: fallback
+            driveJson.decodeFromString<DriveErrorBody>(body).error
         } catch (_: Exception) {
-            fallback
+            null
         }
     }
 

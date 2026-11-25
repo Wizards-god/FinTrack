@@ -71,7 +71,13 @@ class DailySyncWorker(context: Context, parameters: WorkerParameters) : Coroutin
         // Only real data syncs. In the demo, or signed out, there is nothing to do.
         if (preferences.rememberedSource != RememberedSource.DRIVE) return Result.success()
 
-        return when (val access = app.googleAuth.accessToken(canSave = preferences.savingAllowed)) {
+        // Asking to save as well as read, once you've allowed it. If Google wants to ask again about
+        // saving, the sync still runs read-only (edits wait on the phone) rather than not at all.
+        var access = app.googleAuth.accessToken(canSave = preferences.savingAllowed)
+        if (access is AccessTokenResult.NeedsConsent && preferences.savingAllowed) {
+            access = app.googleAuth.accessToken(canSave = false)
+        }
+        return when (access) {
             is AccessTokenResult.Granted -> syncWith(app, access.token, isSecondTry = false)
             // Google wants the consent screen again, which needs you. Say so and wait for tomorrow.
             is AccessTokenResult.NeedsConsent -> {
@@ -83,6 +89,7 @@ class DailySyncWorker(context: Context, parameters: WorkerParameters) : Coroutin
     }
 
     private suspend fun syncWith(app: FinTrackApplication, token: String, isSecondTry: Boolean): Result {
+        val preferences = app.preferences.values.first()
         return try {
             val data = app.repository.syncFromDrive(token)
 
@@ -91,8 +98,11 @@ class DailySyncWorker(context: Context, parameters: WorkerParameters) : Coroutin
             if (app.notes.all.value.isNotEmpty()) {
                 runCatching { app.notes.sendAndCheck(DriveClient(token), data.database.folderId) }
             }
+            // The same for edits made in the app (a category, a budget…) that couldn't go at the time.
+            if (preferences.savingAllowed && app.repository.hasEditsToSend()) {
+                runCatching { app.repository.sendEdits(token) }
+            }
 
-            val preferences = app.preferences.values.first()
             val today = LocalDate.now()
             val alreadySentToday = preferences.lastSummaryDate == today.toString()
             if (preferences.notificationsEnabled && !alreadySentToday) {

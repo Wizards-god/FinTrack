@@ -57,6 +57,8 @@ data class PreferenceValues(
     /** You've written a note, so FinTrack asks Google for permission to save as well as read. */
     val savingAllowed: Boolean = false,
     val font: AppFont = AppFont.PHONE,
+    /** "Lock FinTrack": ask for a fingerprint, face or PIN when the app opens (security/AppLock.kt). */
+    val appLockEnabled: Boolean = false,
 )
 
 class AppPreferences(private val context: Context) {
@@ -70,6 +72,7 @@ class AppPreferences(private val context: Context) {
         val widgetColours = stringPreferencesKey("widget_colours")
         val font = stringPreferencesKey("font")
         val savingAllowed = booleanPreferencesKey("saving_allowed")
+        val appLockEnabled = booleanPreferencesKey("app_lock_enabled")
     }
 
     /** The choices, and every change to them from then on. */
@@ -84,6 +87,7 @@ class AppPreferences(private val context: Context) {
             widgetColours = enumOrDefault(stored[Keys.widgetColours], WidgetColours.PHONE_THEME),
             font = enumOrDefault(stored[Keys.font], AppFont.PHONE),
             savingAllowed = stored[Keys.savingAllowed] ?: false,
+            appLockEnabled = stored[Keys.appLockEnabled] ?: false,
         )
     }
 
@@ -113,6 +117,10 @@ class AppPreferences(private val context: Context) {
 
     suspend fun setSavingAllowed(allowed: Boolean) {
         context.preferencesStore.edit { stored -> stored[Keys.savingAllowed] = allowed }
+    }
+
+    suspend fun setAppLockEnabled(enabled: Boolean) {
+        context.preferencesStore.edit { stored -> stored[Keys.appLockEnabled] = enabled }
     }
 
     suspend fun setFont(font: AppFont) {

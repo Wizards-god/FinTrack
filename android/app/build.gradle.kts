@@ -77,9 +77,48 @@ val copyDemoData = tasks.register<CopyDemoData>("copyDemoData") {
     demoFolder.set(rootProject.layout.projectDirectory.dir("../public/demo"))
 }
 
+/**
+ * Writes the website's verses (public/js/data/verses.js) into the app as assets/verses.json, so the
+ * verse at the foot of each page uses the very same list. It runs the website's file with Node (the
+ * same Node the parity tests use), because the list is JavaScript.
+ */
+abstract class ExportVerses : DefaultTask() {
+    @get:InputFile
+    abstract val versesFile: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val assetsFolder: DirectoryProperty
+
+    @get:Inject
+    abstract val execOperations: ExecOperations
+
+    @TaskAction
+    fun export() {
+        val output = assetsFolder.file("verses.json").get().asFile
+        output.parentFile.mkdirs()
+        // Reads the file and imports it as a module from its text (a data: address), so it works on any
+        // Node that has modules, whether or not that Node can tell on its own that the file is one. The
+        // list has no imports of its own, so nothing else is needed. Prints VERSES as JSON.
+        val script = "const text = require('node:fs').readFileSync(process.argv[1], 'utf8');" +
+            "import('data:text/javascript;base64,' + Buffer.from(text).toString('base64'))" +
+            ".then((module) => process.stdout.write(JSON.stringify(module.VERSES)))"
+        output.outputStream().use { stream ->
+            execOperations.exec {
+                commandLine("node", "-e", script, versesFile.get().asFile.absolutePath)
+                standardOutput = stream
+            }
+        }
+    }
+}
+
+val exportVerses = tasks.register<ExportVerses>("exportVerses") {
+    versesFile.set(rootProject.layout.projectDirectory.file("../public/js/data/verses.js"))
+}
+
 androidComponents {
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(copyDemoData, CopyDemoData::assetsFolder)
+        variant.sources.assets?.addGeneratedSourceDirectory(exportVerses, ExportVerses::assetsFolder)
     }
 }
 
@@ -113,6 +152,9 @@ dependencies {
 
     // The daily 5 am sync
     implementation(libs.androidx.work.runtime)
+
+    // "Lock FinTrack": Android's fingerprint / face / PIN prompt
+    implementation(libs.androidx.biometric)
 
     // Google sign-in, for read-only access to Drive
     implementation(libs.play.services.auth)
