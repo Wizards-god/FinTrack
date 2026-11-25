@@ -59,6 +59,8 @@ data class PreferenceValues(
     val font: AppFont = AppFont.PHONE,
     /** "Lock FinTrack": ask for a fingerprint, face or PIN when the app opens (security/AppLock.kt). */
     val appLockEnabled: Boolean = false,
+    /** The Google account FinTrack last signed in with, shown in Accounts. Empty until Drive has told us. */
+    val signedInEmail: String = "",
 )
 
 class AppPreferences(private val context: Context) {
@@ -73,6 +75,7 @@ class AppPreferences(private val context: Context) {
         val font = stringPreferencesKey("font")
         val savingAllowed = booleanPreferencesKey("saving_allowed")
         val appLockEnabled = booleanPreferencesKey("app_lock_enabled")
+        val signedInEmail = stringPreferencesKey("signed_in_email")
     }
 
     /** The choices, and every change to them from then on. */
@@ -88,6 +91,7 @@ class AppPreferences(private val context: Context) {
             font = enumOrDefault(stored[Keys.font], AppFont.PHONE),
             savingAllowed = stored[Keys.savingAllowed] ?: false,
             appLockEnabled = stored[Keys.appLockEnabled] ?: false,
+            signedInEmail = stored[Keys.signedInEmail].orEmpty(),
         )
     }
 
@@ -121,6 +125,11 @@ class AppPreferences(private val context: Context) {
 
     suspend fun setAppLockEnabled(enabled: Boolean) {
         context.preferencesStore.edit { stored -> stored[Keys.appLockEnabled] = enabled }
+    }
+
+    /** Remembers which Google account is signed in; an empty answer forgets it (signing out). */
+    suspend fun setSignedInEmail(email: String) {
+        context.preferencesStore.edit { stored -> stored[Keys.signedInEmail] = email }
     }
 
     suspend fun setFont(font: AppFont) {
