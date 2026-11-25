@@ -35,7 +35,9 @@ Merchant, year, Compare, streaks and Subscription watch aren't in the tab bar; w
 
 At the foot of every page there's a short verse from Indian scripture, in Sanskrit with an English translation and what it can teach about money or life. A new one comes with each page, and each comes round before any repeats. The list is in `public/js/data/verses.js`, with the page each one's text was checked against.
 
-On a phone the tab bar has six tabs: Review is the flag button in the top bar, next to the theme button, with the same count of things waiting.
+On a phone the tab bar has six tabs: Review is the flag button in the top bar, next to the theme button, with the same count of things waiting. The theme button goes round Same as device (the default), Light and Dark.
+
+On Review, **Write a note** saves a few plain-English lines for tonight's sync (a .txt file in the FinTrack folder in Drive, the same as a note from the Android app). In the demo notes just stay on this device. A merchant's page also shows a "Comes back on a schedule" card when it charges you regularly, and the month chart says which month cost most.
 
 ## Searching Activity
 
@@ -187,7 +189,7 @@ public/                    everything the browser loads (this folder is what Ver
   js/
     app.js                 start-up, page routing, syncing, and every button and click
     config.js              Google client ID and where the database lives (nothing secret)
-    theme.js               picks light or dark (and Hide amounts) before the page paints
+    theme.js               picks light or dark (the saved choice, else the device's setting) and Hide amounts before the page paints
     fonts.js               loads the Poppins and Sanskrit fonts without making the page wait for them
     icons.js               the SVG icons
     core/                  small helpers: number and date formatting, math, DOM, local storage, registering sw.js
@@ -196,6 +198,7 @@ public/                    everything the browser loads (this folder is what Ver
       offline-store.js     the copy of the database kept on this device (IndexedDB)
       search-query.js      the Activity search language: cat:, >50, on:…
       changes.js           edits made in the app: queue, apply on screen, send to Drive, undo
+      notes.js             notes for tonight's sync, written on Review: kept on this device, sent to the FinTrack folder in Drive, undone
       settings.js          budgets, items marked as fine, saved searches, subscription decisions and comparisons, kept in app-settings.json
       verses.js            the verses shown at the foot of each page
     finance/               the money logic: totals, spendable, card coverage, moves, money flow

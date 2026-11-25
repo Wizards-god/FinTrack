@@ -94,7 +94,7 @@ function filesToTrash() {
 }
 
 /** Moves a change file to Drive's trash, or remembers to try again on the next send. Never throws. */
-async function trashOrTryAgainLater(fileId) {
+export async function trashOrTryAgainLater(fileId) {
   try {
     await trashFile(fileId);
     localStore.write(STORAGE_KEYS.changeFilesToTrash, filesToTrash().filter((id) => id !== fileId));
@@ -450,27 +450,37 @@ export async function saveChange(change, app) {
     return true;
   }
 
-  if (!hasWriteAccess() && !wantsWriteAccess()) {
-    // You said no (or closed Google's window) earlier in this visit: don't ask on every save. The change
-    // waits on this device; the Accounts page has the button to allow saving whenever you want.
-    if (sessionStore.read(SAVING_DECLINED_KEY)) {
-      app.showToast('Saved on this device. Allow saving on the Accounts page to send it to Drive.');
-      return true;
-    }
-
-    // First time: explain, then let Google ask.
-    app.showToast('Saved on this device. Google will now ask to let FinTrack save changes.');
-    const allowed = await askToAllowSaving();
-    if (!allowed) {
-      sessionStore.write(SAVING_DECLINED_KEY, true);
-      app.showToast('Not allowed, so it stays on this device. You can allow saving on the Accounts page.');
-      return true;
-    }
-  }
+  if (!(await makeSureSavingIsAllowed(app))) return true; // it waits on this device; the toast said why
 
   await sendWhatsWaiting(app);
   const stillWaiting = readQueue(source).length > 0;
   app.showToast(stillWaiting ? 'Saved on this device. It will be sent when you next sync.' : 'Saved. It applies at tonight’s sync.');
+  return true;
+}
+
+/**
+ * Makes sure FinTrack may save to Drive before something is sent (used for changes and for notes).
+ * True when it may. Otherwise it says why the thing stays on this device, and answers false.
+ * Must be called straight from a click, because Google's question is a pop-up.
+ */
+export async function makeSureSavingIsAllowed(app) {
+  if (hasWriteAccess() || wantsWriteAccess()) return true;
+
+  // You said no (or closed Google's window) earlier in this visit: don't ask on every save. The thing
+  // waits on this device; the Accounts page has the button to allow saving whenever you want.
+  if (sessionStore.read(SAVING_DECLINED_KEY)) {
+    app.showToast('Saved on this device. Allow saving on the Accounts page to send it to Drive.');
+    return false;
+  }
+
+  // First time: explain, then let Google ask.
+  app.showToast('Saved on this device. Google will now ask to let FinTrack save changes.');
+  const allowed = await askToAllowSaving();
+  if (!allowed) {
+    sessionStore.write(SAVING_DECLINED_KEY, true);
+    app.showToast('Not allowed, so it stays on this device. You can allow saving on the Accounts page.');
+    return false;
+  }
   return true;
 }
 
