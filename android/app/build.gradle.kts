@@ -24,6 +24,22 @@ android {
         versionName = if (buildNumber != null) "0.1.$buildNumber" else "0.1.0"
     }
 
+    // GitHub Actions passes the owner's debug keystore by its path (-Pfintrack.keystore=...), so the
+    // release is signed with exactly that key. Left to itself, Gradle on a build server makes up a
+    // debug key of its own, and Google sign-in then fails (code 8) because Google Cloud only knows
+    // the owner's key. On the PC the property isn't set and the usual debug key is used.
+    val keystorePath = project.findProperty("fintrack.keystore") as String?
+    if (keystorePath != null) {
+        signingConfigs {
+            create("owner") {
+                storeFile = file(keystorePath)
+                storePassword = "android" // the standard debug keystore's passwords and alias
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
+    }
+
     buildTypes {
         release {
             // The release build is the one to put on the phone: it is shrunk and optimized, and noticeably
@@ -32,7 +48,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (keystorePath != null) "owner" else "debug")
         }
     }
 
@@ -53,77 +69,9 @@ kotlin {
     }
 }
 
-/**
- * Copies the website's made-up demo database (public/demo) into the app, as assets/demo/…
- * The files are copied at build time, so there is only ever one copy of the demo in the repo.
- */
-abstract class CopyDemoData : DefaultTask() {
-    @get:InputDirectory
-    abstract val demoFolder: DirectoryProperty
-
-    @get:OutputDirectory
-    abstract val assetsFolder: DirectoryProperty
-
-    @get:Inject
-    abstract val fileOperations: FileSystemOperations
-
-    @TaskAction
-    fun copy() {
-        fileOperations.sync {
-            from(demoFolder)
-            into(assetsFolder.dir("demo"))
-        }
-    }
-}
-
-val copyDemoData = tasks.register<CopyDemoData>("copyDemoData") {
-    demoFolder.set(rootProject.layout.projectDirectory.dir("../public/demo"))
-}
-
-/**
- * Writes the website's verses (public/js/data/verses.js) into the app as assets/verses.json, so the
- * verse at the foot of each page uses the very same list. It runs the website's file with Node (the
- * same Node the parity tests use), because the list is JavaScript.
- */
-abstract class ExportVerses : DefaultTask() {
-    @get:InputFile
-    abstract val versesFile: RegularFileProperty
-
-    @get:OutputDirectory
-    abstract val assetsFolder: DirectoryProperty
-
-    @get:Inject
-    abstract val execOperations: ExecOperations
-
-    @TaskAction
-    fun export() {
-        val output = assetsFolder.file("verses.json").get().asFile
-        output.parentFile.mkdirs()
-        // Reads the file and imports it as a module from its text (a data: address), so it works on any
-        // Node that has modules, whether or not that Node can tell on its own that the file is one. The
-        // list has no imports of its own, so nothing else is needed. Prints VERSES as JSON.
-        val script = "const text = require('node:fs').readFileSync(process.argv[1], 'utf8');" +
-            "import('data:text/javascript;base64,' + Buffer.from(text).toString('base64'))" +
-            ".then((module) => process.stdout.write(JSON.stringify(module.VERSES)))"
-        output.outputStream().use { stream ->
-            execOperations.exec {
-                commandLine("node", "-e", script, versesFile.get().asFile.absolutePath)
-                standardOutput = stream
-            }
-        }
-    }
-}
-
-val exportVerses = tasks.register<ExportVerses>("exportVerses") {
-    versesFile.set(rootProject.layout.projectDirectory.file("../public/js/data/verses.js"))
-}
-
-androidComponents {
-    onVariants { variant ->
-        variant.sources.assets?.addGeneratedSourceDirectory(copyDemoData, CopyDemoData::assetsFolder)
-        variant.sources.assets?.addGeneratedSourceDirectory(exportVerses, ExportVerses::assetsFolder)
-    }
-}
+// The demo data (assets/demo) and the verse list (assets/verses.json) are the app's own copies of
+// the website's, kept in git so the app builds without the website. "gradlew updateAppCopies"
+// refreshes them from the main branch (core/build.gradle.kts).
 
 dependencies {
     implementation(project(":core"))
