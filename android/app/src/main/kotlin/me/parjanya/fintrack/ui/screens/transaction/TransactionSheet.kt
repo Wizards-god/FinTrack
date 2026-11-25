@@ -39,6 +39,7 @@ import me.parjanya.fintrack.core.data.DataSource
 import me.parjanya.fintrack.core.data.Database
 import me.parjanya.fintrack.core.data.Edit
 import me.parjanya.fintrack.core.data.Transaction
+import me.parjanya.fintrack.data.drive.DownloadedFile
 import me.parjanya.fintrack.core.data.TransactionStatus
 import me.parjanya.fintrack.core.finance.KIND_DESCRIPTIONS
 import me.parjanya.fintrack.core.finance.countsAsSpending
@@ -93,6 +94,7 @@ private fun flagTitle(flagType: String): String = when (flagType) {
  * @param onSaveEdits saves edits; answers why they can't be saved, or "" when they were
  * @param onUndoChange takes back a change that hasn't been applied yet
  * @param onOpenMerchant opens the page of every purchase at a place
+ * @param loadReceipt downloads a receipt file from Drive to show its picture; null when it can't be had
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -103,6 +105,7 @@ fun TransactionSheet(
     onSaveEdits: (List<Edit>) -> String,
     onUndoChange: (changeId: String, isUnsent: Boolean) -> Unit,
     onOpenMerchant: (String) -> Unit,
+    loadReceipt: suspend (fileId: String) -> DownloadedFile?,
     onDismiss: () -> Unit,
 ) {
     val colors = FinTrackTheme.colors
@@ -145,7 +148,7 @@ fun TransactionSheet(
             FlagSection(transaction, onLooksRight = { onSaveEdits(listOf(Edit.looksRight(transaction.id))) })
             NoteSection(transaction)
             SplitSection(transaction)
-            ReceiptSection(database, transaction)
+            ReceiptSection(database, transaction, loadReceipt)
             DetailsSection(database, transaction, onOpenTransaction)
             if (countsAsSpending(transaction)) {
                 ActionRow(
@@ -258,24 +261,6 @@ private fun SplitSection(transaction: Transaction) {
     }
 }
 
-@Composable
-private fun ReceiptSection(database: Database, transaction: Transaction) {
-    val receipt = transaction.receipt ?: return
-    val colors = FinTrackTheme.colors
-    val type = FinTrackTheme.type
-
-    SectionTitle("Receipt")
-    if (receipt.summary.isNotEmpty()) {
-        Text(text = receipt.summary, style = type.body, color = colors.text, modifier = Modifier.hiddenWhenPrivate())
-    }
-    Row(modifier = Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Icon(FinTrackIcons.Receipt, contentDescription = null, tint = colors.faint, modifier = Modifier.size(16.dp))
-        // The demo has no real files to open, so it just names the receipt.
-        val demoMark = if (database.source == DataSource.DEMO) " (demo)" else ""
-        Text(text = receipt.fileName.ifEmpty { "receipt" } + demoMark, style = type.secondary, color = colors.faint)
-    }
-}
-
 /** Account, category, where it came from, and the transaction it's linked to. */
 @Composable
 private fun DetailsSection(database: Database, transaction: Transaction, onOpenTransaction: (Transaction) -> Unit) {
@@ -311,7 +296,7 @@ private fun DetailsSection(database: Database, transaction: Transaction, onOpenT
 
 /** The small heading over each part of the sheet. */
 @Composable
-private fun SectionTitle(text: String) {
+internal fun SectionTitle(text: String) {
     Text(
         text = text,
         style = FinTrackTheme.type.sectionHeader,

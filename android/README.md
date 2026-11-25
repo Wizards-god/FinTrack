@@ -19,7 +19,7 @@ Everything the website has is in the app.
 | **Activity** | Every transaction by day, with the website's full search language (`cat:food`, `>50`, `on:2026-09-05`, `-starbucks`…), filters, **saved searches** (shared with the website), and *Ask this instead* for a question |
 | **Insights** | This week, the month-end projection, unusual activity (*Looks fine*), recurring charges, top merchants, by day of the week, no-spend streaks, *What could that have been?* (with *Your comparisons*), Compare, the PDF report, the year in review |
 | **Flow** | Where money came from and went, monthly spending by group, moves between accounts, money in vs spending |
-| **Accounts** | Balances, the card, theme, font, widget colours, Hide amounts, **Lock FinTrack**, the morning summary, sync, sign out |
+| **Accounts** | Balances (each account opens its own Activity), the card with its trend and what paid it, who is signed in, Open database, Export PDF, Saving changes, theme, font, widget colours, Hide amounts, **Lock FinTrack**, the morning summary, sync, sign out |
 | **Review** | Notes for tonight's sync, **changes waiting for tonight's sync** (with Undo), missing card screenshots, unusual activity (and what you marked as fine, with Restore), flagged transactions, receipts waiting for a match, how to correct things, the sync log, standing rules |
 
 Pages that open from a card or a link, each sliding in with a back button: **Ask** (questions in plain
@@ -106,12 +106,16 @@ they follow Hide amounts and the lock-screen notification setting.
 
 ## Export a PDF
 
+The download button in the top bar of every page (it opens on the period you are looking at), **Accounts → Export PDF**,
 **Insights → Spending report → Make a PDF report**, or the download button on Year in review. The same
 report as the website's: the totals, spending by category and by merchant, the table of every merchant,
 and optionally the full transaction history (off by default; transfers, card payments and investing
 moves between your own accounts are left out). Pick a month, a year, all time or any range of days, then
 **Share** (Drive, Gmail, Samsung Notes…) or **Download** (to the phone's Downloads folder). It comes out
 in the app's light or dark theme.
+
+A transaction with a receipt shows the picture in its detail sheet (downloaded from Drive when it is an
+image) and an **Open receipt** button that opens the file in Drive.
 
 ## The 5 am sync and the morning summary
 
@@ -152,6 +156,9 @@ the same as a `.txt` dropped in the FinTrack folder: "The cash deposit on Aug 17
 - Saving needs one more permission, `drive.file`: FinTrack can create files and change or trash only the
   files it made itself; it can't see anything new or touch the database. Google asks once, the first time
   you save a note. The FinTrack project in Google Cloud already lists that scope for the website.
+- **Accounts → Saving changes** shows whether saving is allowed. **Allow** explains the permission and asks
+  Google; **Turn off** keeps changes on the phone (the permission itself can be taken back at
+  myaccount.google.com/permissions).
 - In the demo, notes stay on the phone.
 
 The nightly runbook needs no change: a `.txt` whose name doesn't start with "FinTrack app" is already
