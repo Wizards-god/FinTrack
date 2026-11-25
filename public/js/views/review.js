@@ -4,6 +4,7 @@
 import { ICONS } from '../icons.js';
 import { escapeHtml, escapeHtmlMarkingAmounts } from '../core/dom.js';
 import { countOf, formatMoney, formatShortDate, formatSignedMoney, formatTimeAgo } from '../core/format.js';
+import { notesFor, whereTheNoteIs, writtenAtText } from '../data/notes.js';
 import { accountName } from '../data/records.js';
 import { cardCoverage } from '../finance/card.js';
 import { FLAG_TYPES } from '../ui/flag-types.js';
@@ -27,12 +28,13 @@ export function reviewPage({ database }) {
   <div class="grid">
     ${nothingWaiting ? '<section class="card span-12"><div class="empty"><b>All clear</b>Nothing needs you right now. Claude flags anything it can\'t sort out on its own.</div></section>' : ''}
     ${waitingForSyncCard(database)}
+    ${notesCard(database)}
     ${missingScreenshotsCard(database, gaps)}
     ${unusualActivityCard(database, unusual)}
     ${FLAG_TYPES.map((flagType) => flaggedCard(database, flagType, flagged)).join('')}
     ${pendingReceiptsCard(pendingReceipts)}
     <section class="card span-12">
-      <div class="card-head"><div><h2 class="card-title">How to correct things</h2><p class="card-sub">Open any transaction and tap Edit to change its category or add a note. Notes dropped in your FinTrack folder still work too: a .txt file, one instruction per line, in plain English.</p></div></div>
+      <div class="card-head"><div><h2 class="card-title">How to correct things</h2><p class="card-sub">Open any transaction and tap Edit to change its category or add a note, or write a note for tonight’s sync above. Notes dropped in your FinTrack folder work too: a .txt file, one instruction per line, in plain English.</p></div></div>
       <div class="note-line" style="white-space:pre-wrap">Aug 31 · Alex (Zelle) · <span class="num">+$28.00</span> → paying me back for dinner
 The cash deposit on Aug 17 was money from home, count it as Family Support
 Always put Walmart under Groceries and don't ask for a receipt
@@ -86,6 +88,35 @@ function pendingChangeItem(database, pending) {
   return `<div class="review-item pending-item">
       <div>${lines.join('')}</div>
       <div class="review-actions-inline">${where}<button class="btn small" data-action="undo-change" data-change-id="${escapeHtml(pending.changeId)}">${ICONS.undo}Undo</button></div>
+    </div>`;
+}
+
+/**
+ * "Notes for tonight's sync": write a note in plain English and the next nightly run applies it (see
+ * data/notes.js for how it travels). Each note still waiting shows where it is, with Undo.
+ */
+function notesCard(database) {
+  const notes = notesFor(database.source);
+  const demoNote = database.source === 'demo' ? '<p class="small-print" style="margin:8px 0 0">In the demo, notes stay on this device.</p>' : '';
+
+  return `<section class="card span-12">
+      <div class="card-head"><div><h2 class="card-title">Notes for tonight’s sync</h2><p class="card-sub">Tell Claude what something was, or how to sort things from now on. The next nightly run applies every line.</p></div></div>
+      ${notes.map((note) => noteItem(note, database.source)).join('')}
+      <button class="btn primary" data-action="write-note" type="button" style="margin-top:${notes.length ? 12 : 0}px">${ICONS.edit}Write a note</button>
+      ${demoNote}
+    </section>`;
+}
+
+/** One note that hasn't been applied yet: its text, when it was written and where it is, and Undo. */
+function noteItem(note, source) {
+  const writtenAt = writtenAtText(note.writtenAt);
+  const where = whereTheNoteIs(note, source);
+  return `<div class="review-item pending-item">
+      <div>
+        <div class="note-text">${escapeHtmlMarkingAmounts(note.text)}</div>
+        <div class="small-print">${escapeHtml(writtenAt ? `${writtenAt} · ${where}` : where)}</div>
+      </div>
+      <div class="review-actions-inline"><button class="btn small" data-action="undo-note" data-note-id="${escapeHtml(note.localId)}">${ICONS.undo}Undo</button></div>
     </div>`;
 }
 

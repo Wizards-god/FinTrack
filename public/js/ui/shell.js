@@ -7,7 +7,7 @@ import { currentAccessToken, isGoogleConfigured } from '../google/auth.js';
 import { BRAND_MARK, ICONS } from '../icons.js';
 import { activeAnomalies } from './dismissals.js';
 import { isPrivacyOn } from './privacy.js';
-import { themeButtonIcon } from './theme-switch.js';
+import { themeButtonIcon, themeButtonLabel } from './theme-switch.js';
 
 const HOURS_BEFORE_SYNC_COUNTS_AS_LATE = 36;
 
@@ -89,7 +89,7 @@ export function shellHtml(routes, currentRouteName, database) {
           <button class="btn small" data-action="sync" type="button">${ICONS.sync}<span>Sync</span></button>
           <button class="btn small icon" data-action="export" type="button" aria-label="Export PDF" title="Export PDF">${ICONS.download}</button>
           ${privacyButton('btn small icon')}
-          <button class="btn small icon" data-action="theme" type="button" aria-label="Switch theme">${themeButtonIcon()}</button>
+          <button class="btn small icon" data-action="theme" type="button" aria-label="${themeButtonLabel()}" title="${themeButtonLabel()}">${themeButtonIcon()}</button>
         </div>
       </div>
     </aside>
@@ -98,7 +98,7 @@ export function shellHtml(routes, currentRouteName, database) {
       <button class="btn icon ghost" data-action="sync" type="button" aria-label="Sync">${ICONS.sync}</button>
       ${privacyButton('btn icon ghost')}
       ${topBarReviewLink(currentRouteName, reviewCount)}
-      <button class="btn icon ghost" data-action="theme" type="button" aria-label="Switch theme">${themeButtonIcon()}</button>
+      <button class="btn icon ghost" data-action="theme" type="button" aria-label="${themeButtonLabel()}" title="${themeButtonLabel()}">${themeButtonIcon()}</button>
     </header>
     <main class="main" id="main"><div class="page" id="page"></div></main>
     <nav class="tabbar" aria-label="Main">${navigationLinks(routes, currentRouteName, reviewCount, { forTabBar: true })}</nav>
