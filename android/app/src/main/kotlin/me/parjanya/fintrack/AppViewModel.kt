@@ -43,6 +43,7 @@ import me.parjanya.fintrack.data.WidgetColours
 import me.parjanya.fintrack.data.RememberedSource
 import me.parjanya.fintrack.data.drive.AccessTokenResult
 import me.parjanya.fintrack.data.drive.SignInNeeded
+import me.parjanya.fintrack.notify.HeadsUps
 import me.parjanya.fintrack.security.AppLockState
 import me.parjanya.fintrack.sync.DailySync
 import me.parjanya.fintrack.widget.refreshAllWidgets
@@ -123,6 +124,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private val mutableSyncStatus = MutableStateFlow<SyncStatus>(SyncStatus.Idle)
     val syncStatus: StateFlow<SyncStatus> = mutableSyncStatus.asStateFlow()
+
+    /**
+     * True once a sync with Drive has worked since the app started. Until then the numbers on screen are
+     * the copy saved on this phone, and the "Showing your saved copy" banner says so (Banner.kt).
+     */
+    private val mutableHasSyncedThisSession = MutableStateFlow(false)
+    val hasSyncedThisSession: StateFlow<Boolean> = mutableHasSyncedThisSession.asStateFlow()
 
     /** Google's consent screen, waiting to be shown by the activity. Null when there is none. */
     private val mutableConsentScreen = MutableStateFlow<PendingIntent?>(null)
@@ -282,11 +290,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun download(token: String, isSecondTry: Boolean) {
         try {
             val wasShowingDrive = app.repository.current.value?.database?.source == DataSource.DRIVE
-            app.repository.syncFromDrive(token)
+            val data = app.repository.syncFromDrive(token)
+            mutableHasSyncedThisSession.value = true
             if (!wasShowingDrive) pickedPeriod.value = null // first real data: start on its own newest month
             app.preferences.setRememberedSource(RememberedSource.DRIVE)
             DailySync.schedule(app)
             rememberWhoIsSignedIn(token)
+            HeadsUps.sendNew(app, data) // unusual activity, a budget over, money getting tight (once each)
             // Notes first, then edits, once saving has been allowed (otherwise the token can only read).
             // If either can't go, its message is the one shown.
             if (savingAllowed()) {
@@ -497,6 +507,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             app.preferences.setRememberedSource(RememberedSource.NONE)
             pickedPeriod.value = null
             mutableSyncStatus.value = SyncStatus.Idle
+            mutableHasSyncedThisSession.value = false
             app.preferences.setSavingAllowed(false)
             app.preferences.setSignedInEmail("")
             app.notes.forgetAll()

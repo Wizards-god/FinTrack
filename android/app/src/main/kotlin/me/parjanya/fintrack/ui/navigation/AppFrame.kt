@@ -53,6 +53,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import kotlinx.coroutines.delay
 import me.parjanya.fintrack.AppState
 import me.parjanya.fintrack.AppViewModel
 import me.parjanya.fintrack.SyncStatus
@@ -70,6 +71,10 @@ import java.time.LocalDate
 import me.parjanya.fintrack.export.ExportSheet
 import me.parjanya.fintrack.data.PreferenceValues
 import me.parjanya.fintrack.ui.components.FloatingTabBar
+import me.parjanya.fintrack.ui.components.LocalBanners
+import me.parjanya.fintrack.ui.components.pageBanners
+import me.parjanya.fintrack.ui.components.rememberIsOnline
+import java.time.Instant
 import me.parjanya.fintrack.ui.components.LocalAmountsHidden
 import me.parjanya.fintrack.ui.components.LocalBottomClearance
 import me.parjanya.fintrack.ui.screens.accounts.AccountsScreen
@@ -88,6 +93,9 @@ import me.parjanya.fintrack.ui.theme.Motion
 private val BOTTOM_FADE_ABOVE_TAB_BAR = 28.dp
 
 /** How far down the fade the background becomes solid (0 is the top of the fade, 1 the bottom). */
+/** How often the banners check whether the clock has made them out of date. */
+private const val ONE_MINUTE_MS = 60_000L
+
 private const val BOTTOM_FADE_SOLID_FROM = 0.62f
 
 /**
@@ -161,6 +169,21 @@ fun AppFrame(
         needsReviewCount(ready.database, ready.settings, ready.today)
     }
     val notes by viewModel.notes.collectAsStateWithLifecycle()
+
+    // The notices every page shows under its title: offline, the sync's alerts, a late sync, a saved copy.
+    val isOnline = rememberIsOnline()
+    val hasSyncedThisSession by viewModel.hasSyncedThisSession.collectAsStateWithLifecycle()
+    // "Synced 35 h ago" turns into the late-sync banner as time passes, so the clock is checked once a minute.
+    var now by remember { mutableStateOf(Instant.now()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(ONE_MINUTE_MS)
+            now = Instant.now()
+        }
+    }
+    val banners = remember(ready.database, now, isOnline, hasSyncedThisSession) {
+        pageBanners(ready.database, now, isOnline, hasSyncedThisSession, refresh = viewModel::syncFromDrive)
+    }
     val page = PageContext(
         database = ready.database,
         settings = ready.settings,
@@ -182,10 +205,13 @@ fun AppFrame(
         actions = actions,
     )
 
-    // A shortcut, a widget or a Routine asked for a page: go there once.
+    // A shortcut, a widget, a notification or a Routine asked for a page: go there once.
     LaunchedEffect(pendingLink) {
         if (pendingLink != null) {
-            navController.open(pendingLink, fromTabBar = true)
+            // An Activity link that carries filters opens fresh on top of the page you're on, as a
+            // link on a page does; a plain one (the shortcut) brings the tab back as you left it.
+            val carriesFilters = pendingLink is Route.Activity && (pendingLink.category != null || !pendingLink.query.isNullOrEmpty())
+            navController.open(pendingLink, fromTabBar = !carriesFilters)
             onLinkOpened()
         }
     }
@@ -201,6 +227,7 @@ fun AppFrame(
         CompositionLocalProvider(
             LocalBottomClearance provides tabBarClearance,
             LocalAmountsHidden provides preferences.amountsHidden,
+            LocalBanners provides banners,
         ) {
             NavHost(
                 navController = navController,

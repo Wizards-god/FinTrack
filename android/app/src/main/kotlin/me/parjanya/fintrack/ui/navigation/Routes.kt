@@ -113,7 +113,7 @@ fun routeForWebsiteLink(href: String?): Route? {
     val address = Uri.parse("https://fintrack.invalid$href")
     return when (address.path?.trimEnd('/')) {
         "/activity" -> Route.Activity(query = address.encodedQuery.orEmpty())
-        "/merchant" -> address.getQueryParameter("m")?.let { merchant -> Route.Merchant(merchant) }
+        "/merchant" -> address.getQueryParameter("m")?.takeUnless { it.isBlank() }?.let { merchant -> Route.Merchant(merchant) }
         "/compare" -> Route.Compare(first = address.getQueryParameter("a"), second = address.getQueryParameter("b"))
         "/year" -> Route.Year(address.getQueryParameter("y")?.toIntOrNull())
         "/streaks" -> Route.Streaks(address.getQueryParameter("cat"))
@@ -131,14 +131,33 @@ fun routeForWebsiteLink(href: String?): Route? {
 
 /**
  * The page a link asks for, or null when the link isn't one of FinTrack's.
- * App shortcuts, widgets and Samsung Routines open the app with these links.
+ * App shortcuts, widgets, notifications and Samsung Routines open the app with these links, in two
+ * forms that mean the same:
+ *   fintrack://open/spendable                       (the page is the path)
+ *   fintrack://activity?cat=Groceries               (the page is the host)
+ *   fintrack://merchant?name=Trader%20Joe%27s
+ * Pages that take parameters (activity, merchant, compare, year, streaks, ask) read them as the
+ * website's addresses do ("cat", "q", "m", "a", "b", "y"); a merchant's name may also be given as "name".
  */
 fun routeForLink(link: Uri?): Route? {
-    if (link == null || link.scheme != LINK_SCHEME || link.host != LINK_HOST) return null
-    val path = link.pathSegments.firstOrNull() ?: return null
-    if (path == "review") return Route.Review
-    if (path == "ask") return Route.Ask(link.getQueryParameter("q"))
-    if (path == "subscriptions") return Route.Subscriptions
-    if (path == "year") return Route.Year()
-    return TABS.firstOrNull { tab -> tab.path == path }?.route
+    if (link == null || link.scheme != LINK_SCHEME) return null
+    val page = (if (link.host == LINK_HOST) link.pathSegments.firstOrNull() else link.host) ?: return null
+
+    // Links with parameters first: the same ones the website's addresses carry.
+    val parameters = link.encodedQuery.orEmpty()
+    if (parameters.isNotEmpty()) {
+        if (page == "merchant") {
+            // "?name=" with nothing after it asks for no merchant at all, so it isn't a link to a blank page.
+            val name = link.getQueryParameter("name")?.takeUnless { it.isBlank() } ?: link.getQueryParameter("m")?.takeUnless { it.isBlank() }
+            if (name != null) return Route.Merchant(name)
+        }
+        routeForWebsiteLink("/$page?$parameters")?.let { route -> return route }
+    }
+
+    // Plain pages: the shortcuts and widgets.
+    if (page == "review") return Route.Review
+    if (page == "ask") return Route.Ask(link.getQueryParameter("q"))
+    if (page == "subscriptions") return Route.Subscriptions
+    if (page == "year") return Route.Year()
+    return TABS.firstOrNull { tab -> tab.path == page }?.route ?: routeForWebsiteLink("/$page")
 }
