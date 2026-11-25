@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -35,16 +36,21 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import me.parjanya.fintrack.core.data.Database
 import me.parjanya.fintrack.core.data.Kind
+import me.parjanya.fintrack.core.data.SearchField
 import me.parjanya.fintrack.core.data.matchesSearch
 import me.parjanya.fintrack.core.data.parseSearch
 import me.parjanya.fintrack.core.data.Transaction
 import me.parjanya.fintrack.core.data.deleteSearchChange
 import me.parjanya.fintrack.core.data.saveSearchChange
+import me.parjanya.fintrack.core.finance.EXCLUDED_KINDS
+import me.parjanya.fintrack.core.finance.Period
 import me.parjanya.fintrack.core.finance.isInPeriod
 import me.parjanya.fintrack.core.finance.isSpending
+import me.parjanya.fintrack.core.finance.summarizeTransactions
 import me.parjanya.fintrack.core.format.countOf
 import me.parjanya.fintrack.core.format.formatDayHeading
 import me.parjanya.fintrack.core.format.formatMoney
+import me.parjanya.fintrack.core.format.formatMonthAndYear
 import me.parjanya.fintrack.ui.components.AmountText
 import me.parjanya.fintrack.ui.components.BarIconButton
 import me.parjanya.fintrack.ui.components.Card
@@ -52,6 +58,8 @@ import me.parjanya.fintrack.ui.components.Chip
 import me.parjanya.fintrack.ui.components.EmptyState
 import me.parjanya.fintrack.ui.components.FinTrackScreen
 import me.parjanya.fintrack.ui.components.PeriodPicker
+import me.parjanya.fintrack.ui.components.SentencePart
+import me.parjanya.fintrack.ui.components.SentenceWithAmounts
 import me.parjanya.fintrack.ui.components.TransactionRow
 import me.parjanya.fintrack.ui.components.pressable
 import me.parjanya.fintrack.ui.icons.FinTrackIcons
@@ -80,6 +88,10 @@ private enum class TypeFilter(val key: String, val label: String, val kinds: Set
         fun forKey(key: String): TypeFilter = entries.firstOrNull { filter -> filter.key == key } ?: ALL
     }
 }
+
+/** Which list is open: the account one or the category one (kept as text so it survives rotation). */
+private const val PICK_ACCOUNT = "account"
+private const val PICK_CATEGORY = "category"
 
 /** Words a question starts with. "how much did I spend on coffee" is a question for Ask, not a search. */
 private val QUESTION_OPENERS = Regex("^(?:how|what|when|where|why|which|did|am|compare)\\b", RegexOption.IGNORE_CASE)
@@ -140,11 +152,21 @@ fun ActivityScreen(page: PageContext, startCategory: String?, startQuery: String
 
     // Grouped by day, newest day first (the list already is newest first).
     val days = remember(shown) { shown.groupBy { transaction -> transaction.date }.entries.toList() }
-    val spent = remember(shown) { shown.sumOf { transaction -> transaction.parts.filter { it.kind.isSpending }.sumOf { -it.amount } } }
+    val totals = remember(database, shown) { summarizeTransactions(database, shown) }
+
+    // Every account, and every category that isn't a move of money, in the order the website lists them.
+    val accountChoices = remember(database) { database.accounts.values.map { account -> PickerChoice(account.id, account.name) } }
+    val categoryChoices = remember(database) {
+        database.categories.values.filter { category -> category.kind !in EXCLUDED_KINDS }.map { category -> PickerChoice(category.name, category.name) }
+    }
+    var openPicker by rememberSaveable { mutableStateOf<String?>(null) }
 
     FinTrackScreen(
         title = "Activity",
-        subtitle = "${countOf(shown.size, "transaction")} · ${formatMoney(spent)} spent",
+        subtitle = when (period) {
+            is Period.Month -> formatMonthAndYear(period.month)
+            is Period.AllTime -> "All time"
+        },
         actions = { StandardBarActions(page) },
     ) {
         item(key = "period") {
@@ -180,22 +202,15 @@ fun ActivityScreen(page: PageContext, startCategory: String?, startQuery: String
                         modifier = Modifier.padding(horizontal = 18.dp).padding(top = 6.dp),
                     )
                 }
-                if (parsedSearch.usesDates) {
-                    Text(
-                        text = "Searching every month, because the search has a date in it.",
-                        style = FinTrackTheme.type.secondary,
-                        color = FinTrackTheme.colors.faint,
-                        modifier = Modifier.padding(horizontal = 18.dp).padding(top = 6.dp),
-                    )
-                }
             }
         }
+        item(key = "search-tips") { SearchTipsCard() }
         item(key = "filters") {
             FilterChips(
                 accountName = if (accountId.isNotEmpty()) database.accountName(accountId) else null,
-                onClearAccount = { setFilters(filters.copy(accountId = "")) },
+                onPickAccount = { openPicker = PICK_ACCOUNT },
                 category = category,
-                onClearCategory = { setFilters(filters.copy(category = "")) },
+                onPickCategory = { openPicker = PICK_CATEGORY },
                 typeFilter = typeFilter,
                 onNextTypeFilter = {
                     val all = TypeFilter.entries
@@ -205,6 +220,28 @@ fun ActivityScreen(page: PageContext, startCategory: String?, startQuery: String
                 onToggleFlagged = { setFilters(filters.copy(flaggedOnly = !flaggedOnly)) },
                 hideTransfers = hideTransfers,
                 onToggleHideTransfers = { setFilters(filters.copy(hideTransfers = !hideTransfers)) },
+            )
+        }
+        // "12 transactions · $340.10 spent · $0.00 in", the website's summary line.
+        item(key = "summary") {
+            // When the list reaches outside the month shown at the top, say why (as the website does).
+            val dateTerm = parsedSearch.terms.firstOrNull { term -> term.field == SearchField.DATE }
+            val reachSuffix = if (dateTerm != null && period is Period.Month) {
+                " · Searching all months because of ${dateTerm.operator}:"
+            } else {
+                ""
+            }
+            SentenceWithAmounts(
+                parts = listOf(
+                    SentencePart("${countOf(shown.size, "transaction")} · "),
+                    SentencePart(formatMoney(totals.spent), isAmount = true),
+                    SentencePart(" spent · "),
+                    SentencePart(formatMoney(totals.moneyIn), isAmount = true),
+                    SentencePart(" in$reachSuffix"),
+                ),
+                style = FinTrackTheme.type.secondary.copy(fontFeatureSettings = "tnum"),
+                color = FinTrackTheme.colors.faint,
+                modifier = Modifier.padding(horizontal = 18.dp),
             )
         }
         val savedSearches = page.settings.savedSearches
@@ -241,6 +278,28 @@ fun ActivityScreen(page: PageContext, startCategory: String?, startQuery: String
         }
     }
 
+    // The account and category lists, one sheet at a time.
+    if (openPicker == PICK_ACCOUNT) {
+        FilterPickerSheet(
+            title = "Account",
+            allLabel = "All accounts",
+            choices = accountChoices,
+            selected = accountId,
+            onPick = { picked -> setFilters(filters.copy(accountId = picked)); openPicker = null },
+            onDismiss = { openPicker = null },
+        )
+    }
+    if (openPicker == PICK_CATEGORY) {
+        FilterPickerSheet(
+            title = "Category",
+            allLabel = "All categories",
+            choices = categoryChoices,
+            selected = filters.category,
+            onPick = { picked -> setFilters(filters.copy(category = picked)); openPicker = null },
+            onDismiss = { openPicker = null },
+        )
+    }
+
     if (isSavingSearch) {
         val typeLabel = if (typeFilter == TypeFilter.ALL) "" else typeFilter.label
         SaveSearchSheet(
@@ -262,7 +321,7 @@ private fun DayCard(page: PageContext, database: Database, day: LocalDate, trans
     val type = FinTrackTheme.type
     val spentThatDay = transactions.sumOf { transaction -> transaction.parts.filter { it.kind.isSpending }.sumOf { -it.amount } }
 
-    Card(contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 8.dp)) {
+    Card(contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 8.dp)) {
         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = formatDayHeading(day, page.today),
@@ -323,9 +382,9 @@ private fun SearchField(text: String, onTextChange: (String) -> Unit) {
 @Composable
 private fun FilterChips(
     accountName: String?,
-    onClearAccount: () -> Unit,
+    onPickAccount: () -> Unit,
     category: String?,
-    onClearCategory: () -> Unit,
+    onPickCategory: () -> Unit,
     typeFilter: TypeFilter,
     onNextTypeFilter: () -> Unit,
     flaggedOnly: Boolean,
@@ -339,13 +398,20 @@ private fun FilterChips(
             .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // An account filter only comes from a saved search (the website has an account menu).
-        if (accountName != null) {
-            Chip(text = accountName, icon = FinTrackIcons.Close, isSelected = true, onClick = onClearAccount)
-        }
-        if (category != null) {
-            Chip(text = category, icon = FinTrackIcons.Close, isSelected = true, onClick = onClearCategory)
-        }
+        // Account and category: a chip that opens the list to pick from (the website's two menus),
+        // showing the choice when one is made. The list's first row clears it.
+        Chip(
+            text = accountName ?: "All accounts",
+            icon = FinTrackIcons.ChevronDown,
+            isSelected = accountName != null,
+            onClick = onPickAccount,
+        )
+        Chip(
+            text = category ?: "All categories",
+            icon = FinTrackIcons.ChevronDown,
+            isSelected = category != null,
+            onClick = onPickCategory,
+        )
         Chip(text = typeFilter.label, isSelected = typeFilter != TypeFilter.ALL, onClick = onNextTypeFilter)
         Chip(text = "Flagged", icon = FinTrackIcons.Review, isSelected = flaggedOnly, onClick = onToggleFlagged)
         Chip(text = "Hide transfers", isSelected = hideTransfers, onClick = onToggleHideTransfers)
