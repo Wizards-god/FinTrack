@@ -4,32 +4,21 @@ A native Android app for FinTrack, built for my Galaxy S26 Ultra on One UI 9. It
 `Drive/FinTrack/Database` the website reads, and shows it with Samsung's look: big titles that sit low
 enough to reach, rounded cards, a floating tab bar, a deep charcoal dark mode, and the phone's own font.
 
-The website in `../public` is untouched and still works on its own. The app doesn't load any of the
-website's code: the money logic was translated to Kotlin, and tests check that the two give the same
-answers (see *Tests*).
+It has the same pages and features as the website (described in the main README, on the `main`
+branch), and doesn't load any of the website's code: the money logic was translated to Kotlin, and
+tests check that the two give the same answers (see *Tests*). This file is about what's particular to
+the phone.
 
-## What's in it
+## How the pages differ on the phone
 
-Everything the website has is in the app.
-
-| Page | What's on it |
-|---|---|
-| **Overview** | Spent this month (and where the month is heading), money in, net, spendable, invested, **Ask** box, the no-spend streak, spending by category, the pace chart with its forecast (on All time, monthly spending by group instead), budgets (set them here: **Edit**), recent activity, what needs a look (unusual activity included) |
-| **Spendable** | Spendable now, **Next 30 days** (forecast, bills and income it expects, warnings), how it adds up, how long it lasts, the card |
-| **Activity** | Every transaction by day, with the website's full search language (`cat:food`, `>50`, `on:2026-09-05`, `-starbucks`…), filters (pick an account or a category from a list), a *Search tips* cheat-sheet, **saved searches** (shared with the website), and *Ask this instead* for a question |
-| **Insights** | This week, the month-end projection, unusual activity (*Looks fine*), recurring charges, top merchants, by day of the week, no-spend streaks, *What could that have been?* (with *Your comparisons*), Compare, the PDF report, the year in review |
-| **Flow** | Where money came from and went, monthly spending by group (tap a month to open it), moves between accounts, money in vs spending |
-| **Accounts** | Balances (each account opens its own Activity), the card with its trend and what paid it, who is signed in, Open database, Export PDF, Saving changes, theme, font, widget colours, Hide amounts, **Lock FinTrack**, the morning summary, sync, sign out |
-| **Review** | Notes for tonight's sync, **changes waiting for tonight's sync** (with Undo), missing card screenshots, unusual activity (and what you marked as fine, with Restore), flagged transactions, receipts waiting for a match, how to correct things, the sync log, standing rules |
-
-Pages that open from a card or a link, each sliding in with a back button: **Ask** (questions in plain
-English, answered on the phone), **Compare** (any two months or ranges of days), a **merchant's page**
-(every visit, by month), **When you spend** (the calendar of every day and the time-of-day grid),
-**Year in review**, **No-spend streaks** (overall or one category), **Subscription watch** (Keep / Plan
-to cancel).
-
-Tapping a transaction opens a sheet with everything about it, **Edit**, and *All purchases at …*.
-Review is the flag button in the top bar. Every page ends with a verse, as on the website.
+- Six tabs in a floating bar (Overview, Spendable, Activity, Insights, Flow, Accounts). Review is the
+  flag button in the top bar, with the count of things waiting.
+- Pages you open from a card or a link (Ask, Compare, a merchant, When you spend, Year in review,
+  No-spend streaks, Subscription watch) slide in over the page you were on, and Back returns there.
+- Filters, budgets, the transaction's details and Edit open as bottom sheets.
+- Flow's money-in and money-out are two lists of bars rather than the website's diagram, and the
+  calendar and time-of-day grid are on their own page (*When you spend*) instead of inside Insights.
+- Hide amounts blurs only the amounts (names, dates and notes stay readable).
 
 ## One UI and the phone
 
@@ -231,8 +220,7 @@ Android client in step 1 is missing or its SHA-1 doesn't match the APK's key.
 While the OAuth app stays in **Testing**, Google may ask you to consent again about once a week. When
 that happens at 5 am, the app posts "Open FinTrack to sign in again" instead of syncing.
 
-The Drive sign-in path is written but **not yet tested against a real account**: it needs the Android
-client from step 1, which only you can create.
+Sign-in, the sync and the fingerprint lock have been checked on the S26 Ultra with a real account.
 
 ## Build and install
 
@@ -287,11 +275,11 @@ matches, field by field, to the cent. The answers aren't kept in git: they're ma
 website's code, the demo data or the scripts change, so the tests always check against the website
 as it is now. That step needs Node.js, and Python for the morning summary.
 
-100 tests across 24 suites: the database, totals, spending, spendable, the card, formatting, the search
+102 tests across 25 suites: the database, totals, spending, spendable, the card, formatting, the search
 language, recurring charges, the 30-day forecast, patterns, the month-end projection, budgets,
 merchants, Compare, Flow, moves between accounts, changes and settings made in the app, unusual
 activity, marked as fine, this week, no-spend streaks, subscriptions, the year in review, *What could
-that have been?*, Ask (about 9,300 questions over nine databases), the verse shuffle, JavaScript-style rounding, and the morning
+that have been?*, Ask (about 9,300 questions over nine databases), the verse shuffle, JavaScript-style rounding, the notices at the top of pages, and the morning
 summary (against the Python script).
 
 The app also builds the verse list from the website's own `public/js/data/verses.js` (with Node), so

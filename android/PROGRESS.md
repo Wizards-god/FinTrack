@@ -51,8 +51,8 @@ it at the end of each step, not only at the end of a session. What the app is an
 - [x] Releases: `.github/workflows/android-release.yml` builds and publishes the APK on every push to
       `android` (the `ANDROID_DEBUG_KEYSTORE` secret is set; README, "Releases from GitHub").
 
-- [ ] Parity (Nov 24): every gap a parity audit found is built on branch `parity`, each part reviewed
-      adversarially and fixed. Not yet on `android`, and not yet tried on the phone.
+- [ ] Parity (Nov 24): every gap a parity audit found is built, each part reviewed adversarially and
+      fixed; the app's on `android`, the website's on `main`. Not yet tried on the phone.
       - App: picking an account or category in Activity, search tips, "$ in" in Activity's summary,
         the all-time Overview's monthly chart and tapping a month to open it, account cards linking
         to their transactions and the Spendable link, the card's sparkline and "Paid from", "Signed
@@ -90,7 +90,7 @@ Not checked: whether Review's receipt summaries should blur under Hide amounts.
   already adapts to it.
 - The app doesn't load the website's code; it's a Kotlin port checked by tests against it. The verse
   list is the one exception: it's read from the website's file when the app is built.
-- Commits and pushes for the app go on branch `android`.
+- Branches: the app (and anything it shares) goes on `android`, the website on `main`; overlap is fine.
 - Dark mode is a deep charcoal (#121211) with a softer gold (#BFA16C), not true black: gold on black
   was too stark. The tab bar's highlight is a soft glow, and swiping back shrinks the page toward the
   middle and fades it only at the end (backSwipeExit in AppFrame.kt). (Owner's request, Nov 24.)
