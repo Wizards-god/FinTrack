@@ -12,6 +12,10 @@
 // Accounts says how to switch the phone's setting.
 //
 // While Hide amounts is on, even the unlocked version stays free of figures.
+//
+// Besides the morning summary there are the heads-ups the website sends after a sync: new unusual
+// activity, a budget over or heading over, and money getting tight. They are posted the same way
+// (see postHeadsUp); notify/HeadsUps.kt decides which ones are due.
 
 package me.parjanya.fintrack.notify
 
@@ -47,11 +51,28 @@ private const val ACCOUNT_CHANNEL_ID = "account"
 private const val SUMMARY_NOTIFICATION_ID = 1
 private const val SIGN_IN_NOTIFICATION_ID = 2
 
+/** Every heads-up shares this id and is told apart by its tag (an item's id), so each item has its own. */
+private const val HEADS_UP_NOTIFICATION_ID = 3
+
 /** The phone's "show sensitive content on the lock screen" setting (Settings.Secure, not in the public API). */
 private const val ALLOW_PRIVATE_NOTIFICATIONS_SETTING = "lock_screen_allow_private_notifications"
 
 /** FinTrack gold, for the small icon. */
 private const val ACCENT_COLOR = 0xFFC6A15E.toInt()
+
+/**
+ * The channels the heads-ups arrive on. Each can be silenced on its own in the phone's settings.
+ *
+ * @param page the page tapping the notification opens (fintrack://open/<page>), as on the website
+ */
+enum class HeadsUpChannel(val id: String, val displayName: String, val description: String, val page: String) {
+    UNUSUAL_ACTIVITY("unusual-activity", "Unusual activity", "When something new looks unusual", "insights"),
+    BUDGETS("budgets", "Budgets", "When a budget is over, or heading over", "overview"),
+    FORECAST("forecast", "Money getting tight", "When spendable money looks like it will run short", "spendable"),
+}
+
+/** What one notification says. */
+data class NotificationText(val title: String, val body: String)
 
 class Notifier(private val context: Context) {
     /**
@@ -70,6 +91,13 @@ class Notifier(private val context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(summary)
         manager.createNotificationChannel(account)
+        for (channel in HeadsUpChannel.entries) {
+            val headsUp = NotificationChannel(channel.id, channel.displayName, NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = channel.description
+                lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+            }
+            manager.createNotificationChannel(headsUp)
+        }
     }
 
     /** True when Android will actually show a notification: the permission is given and they aren't blocked. */
@@ -121,6 +149,26 @@ class Notifier(private val context: Context) {
         post(SUMMARY_NOTIFICATION_ID, notification)
     }
 
+    /**
+     * Posts one heads-up. Like the morning summary it comes as two versions: [full] for the unlocked
+     * phone and [lockScreen], which never names an amount, a merchant or a category.
+     *
+     * @param tag tells this heads-up from the others; the same tag replaces the earlier one
+     * @return true when it was posted; false when Android won't show notifications (nothing is lost:
+     *   the caller then doesn't remember it as sent, so the next sync tries again)
+     */
+    fun postHeadsUp(channel: HeadsUpChannel, tag: String, full: NotificationText, lockScreen: NotificationText): Boolean {
+        if (!canNotify()) return false
+
+        val lockScreenVersion = headsUpBuilder(channel, lockScreen).build()
+        val notification = headsUpBuilder(channel, full)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(lockScreenVersion)
+            .build()
+
+        return post(HEADS_UP_NOTIFICATION_ID, notification, tag)
+    }
+
     /** The daily sync couldn't run because Google wants you to sign in again. */
     fun postSignInNeeded() {
         if (!canNotify()) return
@@ -148,17 +196,31 @@ class Notifier(private val context: Context) {
             .setAutoCancel(true)
     }
 
+    private fun headsUpBuilder(channel: HeadsUpChannel, text: NotificationText): NotificationCompat.Builder {
+        return NotificationCompat.Builder(context, channel.id)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(ACCENT_COLOR)
+            .setContentTitle(text.title)
+            .setContentText(text.body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text.body))
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setContentIntent(openApp(channel.page))
+            .setAutoCancel(true)
+    }
+
     /** Tapping a notification opens FinTrack on a page: fintrack://open/<page>. */
     private fun openApp(page: String): PendingIntent {
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse("fintrack://open/$page"), context, MainActivity::class.java)
         return PendingIntent.getActivity(context, page.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
-    private fun post(id: Int, notification: Notification) {
-        try {
-            NotificationManagerCompat.from(context).notify(id, notification)
+    /** @return false when the permission was taken away between the check and the post */
+    private fun post(id: Int, notification: Notification, tag: String? = null): Boolean {
+        return try {
+            NotificationManagerCompat.from(context).notify(tag, id, notification)
+            true
         } catch (_: SecurityException) {
-            // The permission was taken away between the check and the post. Nothing to show, then.
+            false // nothing to show, then
         }
     }
 }

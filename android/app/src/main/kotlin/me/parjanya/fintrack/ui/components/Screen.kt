@@ -105,6 +105,7 @@ fun FinTrackScreen(
 ) {
     val colors = FinTrackTheme.colors
     val isInnerPage = onBack != null
+    val banners = LocalBanners.current
 
     BoxWithConstraints(
         modifier = modifier
@@ -155,6 +156,10 @@ fun FinTrackScreen(
                             .graphicsLayer { alpha = 1f - collapsedFraction() },
                     )
                 }
+            }
+            // The notices (offline, a late sync...) sit under the title, as on the website.
+            if (banners.isNotEmpty()) {
+                item(key = "banners", contentType = "banners") { BannerStack(banners) }
             }
             content()
             if (showVerse) {

@@ -21,6 +21,7 @@ import me.parjanya.fintrack.data.RememberedSource
 import me.parjanya.fintrack.data.drive.AccessTokenResult
 import me.parjanya.fintrack.data.drive.DriveClient
 import me.parjanya.fintrack.data.drive.SignInNeeded
+import me.parjanya.fintrack.notify.HeadsUps
 import java.io.IOException
 import java.time.Duration
 import java.time.LocalDate
@@ -109,6 +110,10 @@ class DailySyncWorker(context: Context, parameters: WorkerParameters) : Coroutin
                 app.notifier.postMorningSummary(data, today, amountsHidden = preferences.amountsHidden)
                 app.preferences.setLastSummaryDate(today.toString())
             }
+
+            // Then whatever else is new: unusual activity, a budget over, money getting tight.
+            // Each is remembered once sent, so a retried sync never repeats them.
+            HeadsUps.sendNew(app, data)
             Result.success()
         } catch (_: SignInNeeded) {
             // The token had gone stale. Drop it and try once more with a fresh one.

@@ -4,6 +4,9 @@
     <!-- Reading the database from Google Drive. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Knowing whether the phone is online, for the "You're offline" banner. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <!-- The morning summary. Android asks you before the first one (Accounts > Morning summary). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
@@ -48,6 +51,32 @@
                 <data
                     android:host="open"
                     android:scheme="fintrack" />
+            </intent-filter>
+
+            <!--
+                The same links with the page as the host, for pages that take parameters:
+                fintrack://activity?cat=Groceries, fintrack://merchant?name=Uber,
+                fintrack://compare?a=2026-09&b=2026-10, fintrack://year?y=2025 ...
+                (routeForLink in ui/navigation/Routes.kt reads them.)
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="fintrack" />
+                <data android:host="overview" />
+                <data android:host="spendable" />
+                <data android:host="activity" />
+                <data android:host="insights" />
+                <data android:host="flow" />
+                <data android:host="accounts" />
+                <data android:host="review" />
+                <data android:host="merchant" />
+                <data android:host="compare" />
+                <data android:host="year" />
+                <data android:host="streaks" />
+                <data android:host="subscriptions" />
+                <data android:host="ask" />
             </intent-filter>
 
             <!-- The shortcuts shown when you press and hold the app icon. -->
