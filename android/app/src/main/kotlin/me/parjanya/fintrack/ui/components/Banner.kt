@@ -4,7 +4,7 @@
 //   - "The nightly sync last ran ...", when that was more than 36 hours ago;
 //   - "Showing your saved copy from ...", with a Refresh button, until a sync works after the app opens.
 //
-// The app's frame works out which of them apply (pageBanners) and hands them to every page through
+// The app's frame works out which of them apply (pageBanners, from :core's bannerContents) and hands them to every page through
 // LocalBanners; FinTrackScreen draws them under the page's title.
 
 package me.parjanya.fintrack.ui.components
@@ -37,23 +37,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import me.parjanya.fintrack.core.data.DataSource
 import me.parjanya.fintrack.core.data.Database
-import me.parjanya.fintrack.core.format.formatTimeAgo
-import me.parjanya.fintrack.core.format.parseTimestamp
+import me.parjanya.fintrack.core.format.BannerPart
+import me.parjanya.fintrack.core.format.bannerContents
 import me.parjanya.fintrack.ui.icons.FinTrackIcons
 import me.parjanya.fintrack.ui.theme.FinTrackTheme
 import me.parjanya.fintrack.ui.theme.Shapes
-import java.time.Duration
 import java.time.Instant
-
-/** The nightly sync counts as late when it last ran more than this many hours ago (the website's number). */
-private const val HOURS_BEFORE_SYNC_COUNTS_AS_LATE = 36
-
-private const val SECONDS_IN_AN_HOUR = 3600L
-
-/** One piece of a banner's sentence: plain words, bold words, or an amount that blurs under Hide amounts. */
-data class BannerPart(val text: String, val isAmount: Boolean = false, val isBold: Boolean = false)
 
 /**
  * One notice.
@@ -66,12 +56,9 @@ data class Banner(val parts: List<BannerPart>, val refresh: (() -> Unit)? = null
 val LocalBanners = compositionLocalOf<List<Banner>> { emptyList() }
 
 /**
- * Which notices apply right now, in the website's order: offline, the sync's alerts, a late sync,
- * the saved copy. None for the demo (it's made up, so none of this matters there).
+ * Which notices apply right now (the rules live in :core, checked against the website's): offline,
+ * the sync's alerts, a late sync, the saved copy. None for the demo.
  *
- * @param isOnline the phone has a network connection
- * @param hasSyncedThisSession a sync with Drive has worked since the app opened; until then what's
- *   on screen is the copy saved on the phone
  * @param refresh what the Refresh button does (a sync)
  */
 fun pageBanners(
@@ -81,53 +68,8 @@ fun pageBanners(
     hasSyncedThisSession: Boolean,
     refresh: () -> Unit,
 ): List<Banner> {
-    if (database.source != DataSource.DRIVE) return emptyList()
-    val banners = mutableListOf<Banner>()
-
-    if (!isOnline) {
-        banners.add(Banner(listOf(BannerPart("You're offline.", isBold = true), BannerPart(" Showing the copy saved ${formatTimeAgo(database.fetchedAt, now)}."))))
-    }
-
-    // Problems the nightly sync found, in its own words. Amounts in them blur under Hide amounts.
-    for (alert in database.alerts) {
-        banners.add(Banner(listOf(BannerPart("Heads up.", isBold = true), BannerPart(" ")) + splitAmounts(alert)))
-    }
-
-    val lastSync = parseTimestamp(database.lastSyncAt)
-    if (lastSync != null && Duration.between(lastSync, now).seconds > HOURS_BEFORE_SYNC_COUNTS_AS_LATE * SECONDS_IN_AN_HOUR) {
-        banners.add(
-            Banner(
-                listOf(
-                    BannerPart("The nightly sync last ran "),
-                    BannerPart(formatTimeAgo(database.lastSyncAt, now), isBold = true),
-                    BannerPart(". Newer bank activity may be missing."),
-                ),
-            ),
-        )
-    }
-
-    // Offline, the banner above already says this is a saved copy, and Refresh couldn't work anyway.
-    if (!hasSyncedThisSession && isOnline) {
-        banners.add(Banner(listOf(BannerPart("Showing your saved copy from ${formatTimeAgo(database.fetchedAt, now)}.")), refresh = refresh))
-    }
-
-    return banners
-}
-
-/** A dollar amount written in a sentence: "$18.40", "-$1,200", "+$5". The website's AMOUNT_IN_TEXT. */
-private val AMOUNT_IN_TEXT = Regex("""[−+-]?\$\d+(?:,\d{3})*(?:\.\d+)?""")
-
-/** A sentence cut into plain words and the amounts in it, so only the amounts blur: "Two $18.40 charges". */
-private fun splitAmounts(sentence: String): List<BannerPart> {
-    val parts = mutableListOf<BannerPart>()
-    var textStart = 0
-    for (match in AMOUNT_IN_TEXT.findAll(sentence)) {
-        if (match.range.first > textStart) parts.add(BannerPart(sentence.substring(textStart, match.range.first)))
-        parts.add(BannerPart(match.value, isAmount = true))
-        textStart = match.range.last + 1
-    }
-    if (textStart < sentence.length) parts.add(BannerPart(sentence.substring(textStart)))
-    return parts
+    return bannerContents(database, now, isOnline, hasSyncedThisSession)
+        .map { content -> Banner(content.parts, refresh = if (content.hasRefresh) refresh else null) }
 }
 
 /** The banners, one box each, stacked. Draws nothing when there are none. */

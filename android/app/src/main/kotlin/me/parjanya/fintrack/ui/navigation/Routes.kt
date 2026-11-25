@@ -113,7 +113,7 @@ fun routeForWebsiteLink(href: String?): Route? {
     val address = Uri.parse("https://fintrack.invalid$href")
     return when (address.path?.trimEnd('/')) {
         "/activity" -> Route.Activity(query = address.encodedQuery.orEmpty())
-        "/merchant" -> address.getQueryParameter("m")?.let { merchant -> Route.Merchant(merchant) }
+        "/merchant" -> address.getQueryParameter("m")?.takeUnless { it.isBlank() }?.let { merchant -> Route.Merchant(merchant) }
         "/compare" -> Route.Compare(first = address.getQueryParameter("a"), second = address.getQueryParameter("b"))
         "/year" -> Route.Year(address.getQueryParameter("y")?.toIntOrNull())
         "/streaks" -> Route.Streaks(address.getQueryParameter("cat"))
@@ -147,7 +147,8 @@ fun routeForLink(link: Uri?): Route? {
     val parameters = link.encodedQuery.orEmpty()
     if (parameters.isNotEmpty()) {
         if (page == "merchant") {
-            val name = link.getQueryParameter("name") ?: link.getQueryParameter("m")
+            // "?name=" with nothing after it asks for no merchant at all, so it isn't a link to a blank page.
+            val name = link.getQueryParameter("name")?.takeUnless { it.isBlank() } ?: link.getQueryParameter("m")?.takeUnless { it.isBlank() }
             if (name != null) return Route.Merchant(name)
         }
         routeForWebsiteLink("/$page?$parameters")?.let { route -> return route }
