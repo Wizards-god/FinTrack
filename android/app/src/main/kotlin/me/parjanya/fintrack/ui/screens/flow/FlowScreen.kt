@@ -6,36 +6,24 @@
 
 package me.parjanya.fintrack.ui.screens.flow
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import me.parjanya.fintrack.core.data.Database
 import me.parjanya.fintrack.core.finance.FlowNode
-import me.parjanya.fintrack.core.finance.GROUP_ORDER
 import me.parjanya.fintrack.core.finance.MoneyFlow
 import me.parjanya.fintrack.core.finance.MonthTotals
 import me.parjanya.fintrack.core.finance.Period
-import me.parjanya.fintrack.core.finance.groupPaletteSlot
 import me.parjanya.fintrack.core.finance.isInPeriod
 import me.parjanya.fintrack.core.finance.moneyFlow
 import me.parjanya.fintrack.core.finance.monthlyTotals
@@ -44,12 +32,12 @@ import me.parjanya.fintrack.core.format.countOf
 import me.parjanya.fintrack.core.format.formatMoney
 import me.parjanya.fintrack.core.format.formatMonthAndYear
 import me.parjanya.fintrack.core.format.formatShortDate
-import me.parjanya.fintrack.core.format.formatShortMonthName
 import me.parjanya.fintrack.ui.charts.BarRow
 import me.parjanya.fintrack.ui.charts.CategoryBars
+import me.parjanya.fintrack.ui.charts.MonthlySpendingCard
+import me.parjanya.fintrack.ui.components.PeriodSelection
 import me.parjanya.fintrack.ui.components.AmountText
 import me.parjanya.fintrack.ui.components.Card
-import me.parjanya.fintrack.ui.components.ColorDot
 import me.parjanya.fintrack.ui.components.EmptyState
 import me.parjanya.fintrack.ui.components.FinTrackScreen
 import me.parjanya.fintrack.ui.components.LabelValueRow
@@ -87,7 +75,14 @@ fun FlowScreen(page: PageContext) {
             PeriodPicker(page.periodSelection, database, page.realToday, page.actions.selectPeriod)
         }
         item(key = "flow") { MoneyFlowCard(flow, periodName) }
-        item(key = "monthly") { MonthlySpendingCard(months) }
+        item(key = "monthly") {
+            // Tapping a month opens it, as double-clicking one does on the website.
+            MonthlySpendingCard(
+                months = months,
+                subtitle = "By group · tap a month to open it",
+                onOpenMonth = { month -> page.actions.selectPeriod(PeriodSelection(month)) },
+            )
+        }
         item(key = "moves") { MovesCard(database, moves, periodName) }
         item(key = "in-vs-out") { MoneyInVsSpendingCard(months) }
     }
@@ -152,79 +147,6 @@ private fun FlowSide(heading: String, nodes: List<FlowNode>, scaleTo: Double, de
     }
     // The percentages are of the bigger side's total, so both sides read on one scale.
     CategoryBars(rows = rows, total = scaleTo)
-}
-
-/* -------------------------------------------------------------------------- */
-/* Monthly spending, stacked by group                                         */
-/* -------------------------------------------------------------------------- */
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun MonthlySpendingCard(months: List<MonthTotals>) {
-    val colors = FinTrackTheme.colors
-    val type = FinTrackTheme.type
-
-    Card(title = "Monthly spending", subtitle = "By group, last $MONTHS_SHOWN months") {
-        if (months.isEmpty()) {
-            EmptyState(title = "No months yet", message = "Spending shows up here once there's some history.")
-            return@Card
-        }
-
-        val tallest = months.maxOf { month -> month.spent }.coerceAtLeast(0.01)
-        val groupsPresent = GROUP_ORDER.filter { group -> months.any { month -> (month.spentByGroup[group] ?: 0.0) > 0.004 } }
-
-        // The columns: one per month, each stacked from its groups in the legend's order.
-        val description = months.joinToString(", ") { month -> "${formatShortMonthName(month.month)} ${formatMoney(month.spent)}" }
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(170.dp)
-                .semantics { contentDescription = "Monthly spending: $description" },
-        ) {
-            val slotWidth = size.width / months.size
-            val columnWidth = slotWidth * 0.56f
-            val corner = CornerRadius(5.dp.toPx())
-            months.forEachIndexed { index, month ->
-                val left = slotWidth * index + (slotWidth - columnWidth) / 2
-                var top = size.height
-                for (group in groupsPresent) {
-                    val amount = (month.spentByGroup[group] ?: 0.0).coerceAtLeast(0.0)
-                    if (amount <= 0) continue
-                    val height = (size.height * (amount / tallest)).toFloat()
-                    top -= height
-                    drawRoundRect(
-                        color = colors.paletteColor(groupPaletteSlot(group)),
-                        topLeft = Offset(left, top),
-                        size = Size(columnWidth, height - 1.5f), // a hairline gap between groups
-                        cornerRadius = corner,
-                    )
-                }
-            }
-        }
-
-        // Each month's name and total under its column.
-        Row(modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
-            for (month in months) {
-                Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(text = formatShortMonthName(month.month), style = type.caption.copy(fontWeight = FontWeight.SemiBold), color = colors.muted)
-                    AmountText(text = formatMoney(month.spent), style = type.caption.copy(fontFeatureSettings = "tnum"), color = colors.faint)
-                }
-            }
-        }
-
-        FlowRow(
-            modifier = Modifier.padding(top = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            for (group in groupsPresent) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ColorDot(colors.paletteColor(groupPaletteSlot(group)))
-                    Text(text = group, style = type.secondary, color = colors.muted)
-                }
-            }
-        }
-    }
 }
 
 /* -------------------------------------------------------------------------- */
