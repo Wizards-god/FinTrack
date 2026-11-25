@@ -47,6 +47,10 @@ class PageContext(
     val syncStatus: SyncStatus,
     /** Notes for the nightly sync that haven't been applied yet. */
     val notes: List<PendingNote>,
+    /** The Google account signed in to Drive, or "" when not known (yet). */
+    val signedInEmail: String,
+    /** FinTrack has been allowed to save changes to Drive (and not turned off since). */
+    val savingAllowed: Boolean,
     val actions: PageActions,
 )
 
@@ -90,14 +94,25 @@ class PageActions(
     /** Takes back a change that the nightly sync hasn't applied yet. */
     val undoChange: (changeId: String, isUnsent: Boolean) -> Unit,
     val exitDemo: () -> Unit,
+    /** Opens the "Export a PDF" sheet, set to the period on screen. */
+    val openExport: () -> Unit,
+    /** Asks Google for permission to save changes to Drive (Accounts' Saving changes). */
+    val allowSaving: () -> Unit,
+    /** Stops saving changes to Drive; they stay on this phone. */
+    val turnOffSaving: () -> Unit,
 )
 
 /**
- * The two buttons every tab has at the right of its top bar: Hide amounts, and the Review flag with
- * its count of things waiting.
+ * The buttons every tab has at the right of its top bar: Export PDF (the website's sidebar offers it
+ * on every page), Hide amounts, and the Review flag with its count of things waiting.
+ *
+ * @param showExport false on a page that has its own export button (Year in review, which exports its year)
  */
 @Composable
-fun RowScope.StandardBarActions(page: PageContext) {
+fun RowScope.StandardBarActions(page: PageContext, showExport: Boolean = true) {
+    if (showExport) {
+        BarIconButton(icon = FinTrackIcons.Download, label = "Export PDF", onClick = page.actions.openExport)
+    }
     // It works like a mute button: its name never changes, and the icon shows the current state.
     BarIconButton(
         icon = if (page.amountsHidden) FinTrackIcons.EyeOff else FinTrackIcons.Eye,

@@ -6,7 +6,15 @@ package me.parjanya.fintrack.ui.screens.accounts
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import me.parjanya.fintrack.core.finance.AccountMove
+import me.parjanya.fintrack.core.finance.movesBetweenAccounts
+import me.parjanya.fintrack.data.drive.driveFolderLink
+import me.parjanya.fintrack.ui.charts.Sparkline
+import me.parjanya.fintrack.ui.components.CardLink
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -135,13 +143,25 @@ fun AccountsScreen(page: PageContext) {
                 if (money.creditCards.isNotEmpty()) {
                     LabelValueRow(label = "Card owed", value = formatMoney(money.owed), isAmount = true)
                 }
-                LabelValueRow(label = "Spendable", value = formatBalance(money.spendable), isAmount = true)
+                // Like the website's "Spendable $X →": the whole row opens the Spendable tab.
+                LabelValueRow(
+                    label = "Spendable →",
+                    value = formatBalance(money.spendable),
+                    isAmount = true,
+                    modifier = Modifier.pressable(onClick = { page.actions.open(Route.Spendable) }),
+                )
             }
         }
 
         for (account in money.bankAccounts) {
             item(key = "bank-${account.id}") {
-                BankAccountCard(account, flowsByAccount[account.id] ?: AccountFlow(), periodName)
+                BankAccountCard(
+                    account = account,
+                    flow = flowsByAccount[account.id] ?: AccountFlow(),
+                    periodName = periodName,
+                    // Activity opens already filtered to this account, as the website's link does.
+                    onOpenTransactions = { page.actions.open(Route.Activity(query = "acct=${Uri.encode(account.id)}")) },
+                )
             }
         }
         for (card in money.creditCards) {
@@ -157,7 +177,7 @@ fun AccountsScreen(page: PageContext) {
 }
 
 @Composable
-private fun BankAccountCard(account: Account, flow: AccountFlow, periodName: String) {
+private fun BankAccountCard(account: Account, flow: AccountFlow, periodName: String, onOpenTransactions: () -> Unit) {
     val colors = FinTrackTheme.colors
     val type = FinTrackTheme.type
     val maskPart = if (account.mask.isNotEmpty()) " ··${account.mask}" else ""
@@ -170,7 +190,7 @@ private fun BankAccountCard(account: Account, flow: AccountFlow, periodName: Str
         Spacer(Modifier.height(10.dp))
         LabelValueRow(label = "In ($periodName)", value = formatMoney(flow.moneyIn), isAmount = true)
         LabelValueRow(label = "Out", value = formatMoney(flow.moneyOut), isAmount = true)
-        Text(text = countOf(flow.count, "transaction"), style = type.secondary, color = colors.faint, modifier = Modifier.padding(top = 4.dp))
+        CardLink(text = countOf(flow.count, "transaction"), onClick = onOpenTransactions, modifier = Modifier.padding(top = 4.dp))
     }
 }
 
@@ -185,7 +205,18 @@ private fun CreditCardCard(database: Database, card: Account) {
     val coverage = remember(database) { cardCoverage(database) }
     val readAgo = coverage?.latestSnapshot?.let { snapshot -> formatTimeAgo(snapshot.takenAt, Instant.now()) }.orEmpty()
 
-    Card(title = card.name, subtitle = "Balance read from your card screenshot $readAgo".trim()) {
+    // What you owed at each screenshot, oldest first; the trend only shows with two or more readings.
+    val owedAtEachScreenshot = database.card?.snapshots.orEmpty().map { snapshot -> snapshot.owed }
+    // Money that went into this card, grouped by where it came from.
+    val paidFrom = remember(database) {
+        movesBetweenAccounts(database, database.transactions).filter { move -> move.to == card.id }
+    }
+
+    Card(
+        title = card.name,
+        subtitle = "Balance read from your card screenshot $readAgo".trim(),
+        action = if (owedAtEachScreenshot.size > 1) ({ Sparkline(owedAtEachScreenshot) }) else null,
+    ) {
         Text(text = "You owe", style = type.secondary.copy(fontWeight = FontWeight.Medium), color = colors.muted)
         AmountText(text = formatMoney(owed), style = type.statNumber.copy(fontSize = type.statNumber.fontSize * 1.25f))
 
@@ -205,7 +236,32 @@ private fun CreditCardCard(database: Database, card: Account) {
             )
         }
         if (coverage != null) NotItemizedNote(database, coverage, owed)
+        if (paidFrom.isNotEmpty()) PaidFromList(database, paidFrom)
     }
+}
+
+/** "Paid from": which accounts the card's payments came out of, how many times, and the total. */
+@Composable
+private fun PaidFromList(database: Database, paidFrom: List<AccountMove>) {
+    SectionTitle("Paid from")
+    for (move in paidFrom) {
+        LabelValueRow(
+            label = "${database.accountName(move.from)} · ${move.count}×",
+            value = formatMoney(move.total),
+            isAmount = true,
+        )
+    }
+}
+
+/** The small colored heading over a part of a card, like the one in the transaction sheet. */
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text = text,
+        style = FinTrackTheme.type.sectionHeader,
+        color = FinTrackTheme.colors.accent,
+        modifier = Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() },
+    )
 }
 
 /**
@@ -389,6 +445,56 @@ private fun AppearanceCard(page: PageContext) {
     }
 }
 
+/**
+ * Saving changes: whether FinTrack may save what you change here (a category, a budget…) to your
+ * Drive, with the website's plain explanation. "Allow" explains the permission first, then asks
+ * Google; "Turn off" keeps changes on this phone. The demo never saves anywhere.
+ */
+@Composable
+private fun SavingChangesRow(page: PageContext, isDemo: Boolean) {
+    var isExplaining by remember { mutableStateOf(false) }
+
+    if (isDemo) {
+        ActionRow(
+            title = "Saving changes",
+            detail = "In the demo, changes stay on this phone.",
+            icon = FinTrackIcons.Edit,
+            value = "Demo: stays on this phone",
+            onClick = {},
+            showChevron = false,
+        )
+        return
+    }
+
+    if (page.savingAllowed) {
+        ActionRow(
+            title = "Saving changes: On",
+            detail = "Changes you make are saved to your FinTrack folder in Drive, and the nightly sync applies them.",
+            icon = FinTrackIcons.Edit,
+            value = "Turn off",
+            onClick = {
+                page.actions.turnOffSaving()
+                page.actions.showMessage("Saving is off")
+            },
+            showChevron = false,
+        )
+    } else {
+        ActionRow(
+            title = "Saving changes: Off",
+            detail = "Changes you make still show here, and are saved to your Drive once you allow it. " +
+                "FinTrack can only add files to its own folder and change those files; it can’t see anything new or touch your database.",
+            icon = FinTrackIcons.Edit,
+            value = "Allow",
+            onClick = { isExplaining = true },
+            showChevron = false,
+        )
+    }
+
+    if (isExplaining) {
+        AllowSavingSheet(onAllow = page.actions.allowSaving, onDismiss = { isExplaining = false })
+    }
+}
+
 @Composable
 private fun DataAndSyncCard(page: PageContext) {
     val database = page.database
@@ -404,6 +510,8 @@ private fun DataAndSyncCard(page: PageContext) {
                 value = formatTimeAgo(database.lastSyncAt, now),
             )
             LabelValueRow(label = "Loaded here", value = formatTimeAgo(database.fetchedAt, now))
+            // The email is remembered from Drive's answer at the last sync; until then, signed in is all we know.
+            LabelValueRow(label = "Signed in", value = if (isDemo) "—" else page.signedInEmail.ifEmpty { "Yes" })
             LabelValueRow(label = "Transactions", value = "${database.transactions.size} across ${countOf(database.months.size, "month")}")
         }
 
@@ -417,6 +525,33 @@ private fun DataAndSyncCard(page: PageContext) {
                 },
                 icon = FinTrackIcons.Sync,
                 onClick = page.actions.syncNow,
+                showChevron = false,
+            )
+        }
+
+        SavingChangesRow(page, isDemo)
+
+        ActionRow(
+            title = "Export PDF",
+            detail = "A spending report to share or save",
+            icon = FinTrackIcons.Download,
+            onClick = page.actions.openExport,
+            showChevron = false,
+        )
+        // The Drive folder the nightly sync reads, opened in the Drive app or the browser.
+        if (database.folderId.isNotEmpty()) {
+            val context = LocalContext.current
+            ActionRow(
+                title = "Open database",
+                detail = "Your FinTrack/Database folder in Google Drive",
+                icon = FinTrackIcons.GoogleDrive,
+                onClick = {
+                    try {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(driveFolderLink(database.folderId))))
+                    } catch (_: ActivityNotFoundException) {
+                        page.actions.showMessage("No app can open Drive")
+                    }
+                },
                 showChevron = false,
             )
         }

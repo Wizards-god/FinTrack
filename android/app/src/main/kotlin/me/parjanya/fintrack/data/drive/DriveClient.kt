@@ -7,6 +7,7 @@ package me.parjanya.fintrack.data.drive
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -27,6 +28,12 @@ private const val DATABASE_FOLDER_NAME = "Database"
 private const val CONNECT_TIMEOUT_MS = 15_000
 private const val READ_TIMEOUT_MS = 30_000
 
+/** Opens a file in Drive's own viewer (the website's driveFileLink). */
+fun driveFileLink(fileId: String): String = "https://drive.google.com/file/d/${URLEncoder.encode(fileId, "UTF-8")}/view"
+
+/** Opens a folder in Drive (the website's driveFolderLink). */
+fun driveFolderLink(folderId: String): String = "https://drive.google.com/drive/folders/${URLEncoder.encode(folderId, "UTF-8")}"
+
 /** Drive refused the access token (it expired or was withdrawn). Ask for a fresh one and try again. */
 class SignInNeeded : IOException("Google sign-in has expired.")
 
@@ -35,6 +42,15 @@ class SavingNotAllowed : IOException("Allow FinTrack to save to your Drive first
 
 /** Drive answered with an error, or the database isn't where it should be. */
 class DriveProblem(message: String) : IOException(message)
+
+/** A file's bytes as Drive sent them, with the type Drive says it is ("image/jpeg", "application/pdf"). */
+class DownloadedFile(val bytes: ByteArray, val contentType: String)
+
+@Serializable
+private data class DriveAbout(val user: DriveUser? = null)
+
+@Serializable
+private data class DriveUser(val emailAddress: String = "")
 
 /** One file in Drive, as much of it as FinTrack asks for. */
 @Serializable
@@ -113,6 +129,49 @@ class DriveClient(private val accessToken: String) {
     /** A file's content as text. */
     fun downloadText(fileId: String): String {
         return get("/files/${encode(fileId)}", mapOf("alt" to "media"))
+    }
+
+    /**
+     * The email of the Google account that is signed in, or "" when Drive doesn't say. Like the
+     * website's rememberWhoIsSignedIn(), it's only for showing in Accounts.
+     */
+    fun signedInEmail(): String {
+        val answer = get("/about", mapOf("fields" to "user(emailAddress)"))
+        return driveJson.decodeFromString<DriveAbout>(answer).user?.emailAddress.orEmpty()
+    }
+
+    /**
+     * A file's raw bytes, for a receipt photo. Receipts can be large, so a file over [maxBytes] is
+     * refused (null) rather than held in memory.
+     */
+    fun downloadFile(fileId: String, maxBytes: Int): DownloadedFile? {
+        val address = "$DRIVE_API/files/${encode(fileId)}?alt=media"
+        val connection = URL(address).openConnection() as HttpURLConnection
+        try {
+            connection.connectTimeout = CONNECT_TIMEOUT_MS
+            connection.readTimeout = READ_TIMEOUT_MS
+            connection.setRequestProperty("Authorization", "Bearer $accessToken")
+
+            val status = connection.responseCode
+            if (status == HttpURLConnection.HTTP_UNAUTHORIZED) throw SignInNeeded()
+            if (status !in 200..299) throw DriveProblem("Drive returned $status")
+            if (connection.contentLength > maxBytes) return null
+
+            // Read in pieces, so a file that turns out bigger than it said stops being read at the limit.
+            val collected = ByteArrayOutputStream()
+            val piece = ByteArray(16 * 1024)
+            connection.inputStream.use { stream ->
+                while (true) {
+                    val count = stream.read(piece)
+                    if (count < 0) break
+                    collected.write(piece, 0, count)
+                    if (collected.size() > maxBytes) return null
+                }
+            }
+            return DownloadedFile(collected.toByteArray(), connection.contentType.orEmpty())
+        } finally {
+            connection.disconnect()
+        }
     }
 
     /* ---------------------------------------------------------------------- */
