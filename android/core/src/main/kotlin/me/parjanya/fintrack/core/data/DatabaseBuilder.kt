@@ -5,6 +5,8 @@
 
 package me.parjanya.fintrack.core.data
 
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
 import me.parjanya.fintrack.core.finance.EXCLUDED_KINDS
 import me.parjanya.fintrack.core.finance.ONE_TIME_CATEGORY
 import me.parjanya.fintrack.core.finance.ONE_TIME_GROUP
@@ -65,6 +67,7 @@ fun buildDatabase(raw: RawDatabase, pendingChanges: List<PendingChange> = emptyL
         syncLog = meta.log.map { rawEntry -> SyncLogEntry(rawEntry.at, rawEntry.by.ifEmpty { "nightly" }, rawEntry.summary) },
         alerts = meta.alerts.map { rawAlert -> rawAlert.msg },
         pendingChangeList = pending.pendingChangeList,
+        processed = meta.processed.map(::toProcessedFile),
     )
 }
 
@@ -186,6 +189,16 @@ private fun toPendingReceipt(raw: RawPendingReceipt): PendingReceipt {
         waitingSince = raw.since,
         isStale = raw.stale,
     )
+}
+
+private fun toProcessedFile(raw: RawProcessed): ProcessedFile {
+    // Anything that isn't plain text (a number, a list) is kept as its JSON text, so it still reads as "applied".
+    val result = when (val value = raw.result) {
+        null, is JsonNull -> ""
+        is JsonPrimitive -> value.content
+        else -> value.toString()
+    }
+    return ProcessedFile(fileId = raw.file, name = raw.name, type = raw.type, at = raw.at, result = result)
 }
 
 /** "2026-10-16" → that day, or null when the text isn't a calendar day. */
