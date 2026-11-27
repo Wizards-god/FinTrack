@@ -81,7 +81,8 @@ private enum class TypeFilter(val key: String, val label: String, val kinds: Set
     MOVES("moves", "Transfers & card payments", setOf(Kind.TRANSFER, Kind.CARD_PAYMENT)),
     TUITION("tuition", "Tuition", setOf(Kind.TUITION)),
     INVESTED("invest", "Invested", setOf(Kind.INVEST)),
-    CANCELLED("void", "Cancelled", setOf(Kind.VOID));
+    CANCELLED("void", "Cancelled", setOf(Kind.VOID)),
+    ONE_TIME("onetime", "One-time", setOf(Kind.ONE_OFF));
 
     companion object {
         /** The filter a saved search names; one this version doesn't know shows everything. */
@@ -231,14 +232,22 @@ fun ActivityScreen(page: PageContext, startCategory: String?, startQuery: String
             } else {
                 ""
             }
+            val summaryParts = mutableListOf(
+                SentencePart("${countOf(shown.size, "transaction")} · "),
+                SentencePart(formatMoney(totals.spent), isAmount = true),
+                SentencePart(" spent · "),
+                SentencePart(formatMoney(totals.moneyIn), isAmount = true),
+                SentencePart(" in"),
+            )
+            // One-time purchases are not in "spent", so when the list has any they are named after it.
+            if (totals.oneTime > 0.004) {
+                summaryParts.add(SentencePart(" · "))
+                summaryParts.add(SentencePart(formatMoney(totals.oneTime), isAmount = true))
+                summaryParts.add(SentencePart(" one-time"))
+            }
+            summaryParts.add(SentencePart(reachSuffix))
             SentenceWithAmounts(
-                parts = listOf(
-                    SentencePart("${countOf(shown.size, "transaction")} · "),
-                    SentencePart(formatMoney(totals.spent), isAmount = true),
-                    SentencePart(" spent · "),
-                    SentencePart(formatMoney(totals.moneyIn), isAmount = true),
-                    SentencePart(" in$reachSuffix"),
-                ),
+                parts = summaryParts,
                 style = FinTrackTheme.type.secondary.copy(fontFeatureSettings = "tnum"),
                 color = FinTrackTheme.colors.faint,
                 modifier = Modifier.padding(horizontal = 18.dp),

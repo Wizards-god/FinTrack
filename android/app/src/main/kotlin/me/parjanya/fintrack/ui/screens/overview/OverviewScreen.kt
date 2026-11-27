@@ -37,6 +37,8 @@ import me.parjanya.fintrack.core.data.Database
 import me.parjanya.fintrack.core.data.Kind
 import me.parjanya.fintrack.core.data.Transaction
 import me.parjanya.fintrack.core.finance.Anomaly
+import me.parjanya.fintrack.core.finance.ONE_TIME_CATEGORY
+import me.parjanya.fintrack.core.finance.ONE_TIME_GROUP
 import me.parjanya.fintrack.core.finance.Pace
 import me.parjanya.fintrack.core.finance.SubscriptionAlert
 import me.parjanya.fintrack.core.finance.SubscriptionAlertType
@@ -75,6 +77,7 @@ import me.parjanya.fintrack.ui.components.CardLink
 import me.parjanya.fintrack.ui.components.EmptyState
 import me.parjanya.fintrack.ui.components.FinTrackScreen
 import me.parjanya.fintrack.ui.components.NoteBox
+import me.parjanya.fintrack.ui.components.OneTimeLine
 import me.parjanya.fintrack.ui.components.PeriodPicker
 import me.parjanya.fintrack.ui.components.PeriodSelection
 import me.parjanya.fintrack.ui.components.TransactionRow
@@ -143,7 +146,9 @@ fun OverviewScreen(page: PageContext) {
         item(key = "period") {
             PeriodPicker(page.periodSelection, database, page.realToday, page.actions.selectPeriod)
         }
-        item(key = "spent") { SpentHero(database, period, totals, today, projection) }
+        item(key = "spent") {
+            SpentHero(database, period, totals, today, projection, onOpenOneTime = { page.actions.open(Route.Activity(category = ONE_TIME_CATEGORY)) })
+        }
         item(key = "stats") { StatTiles(page, totals) }
         // As on the website: a question box, then the no-spend streak, under the figures.
         item(key = "ask") { AskBox(page) }
@@ -200,7 +205,14 @@ fun OverviewScreen(page: PageContext) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SpentHero(database: Database, period: Period, totals: Totals, today: LocalDate, projection: MonthProjection?) {
+private fun SpentHero(
+    database: Database,
+    period: Period,
+    totals: Totals,
+    today: LocalDate,
+    projection: MonthProjection?,
+    onOpenOneTime: () -> Unit,
+) {
     val colors = FinTrackTheme.colors
     val type = FinTrackTheme.type
 
@@ -220,6 +232,11 @@ private fun SpentHero(database: Database, period: Period, totals: Totals, today:
         Row(modifier = Modifier.padding(top = 4.dp).hiddenWhenPrivate()) {
             Text(text = amount.whole, style = type.heroNumber, color = colors.text, modifier = Modifier.alignByBaseline())
             Text(text = amount.cents, style = type.heroCents, color = colors.muted, modifier = Modifier.alignByBaseline())
+        }
+
+        // One-time purchases are left out of the number above, so this says they exist (and opens them).
+        if (totals.oneTime > DUST) {
+            OneTimeLine(amount = totals.oneTime, modifier = Modifier.padding(top = 4.dp), onClick = onOpenOneTime)
         }
 
         Spacer(Modifier.height(16.dp))
@@ -361,7 +378,19 @@ private fun WhereItWentCard(page: PageContext, period: Period, totals: Totals) {
         // The rows bring their own side padding, so they can light up edge to edge when pressed.
         contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 12.dp, top = Metrics.cardPadding, bottom = 12.dp),
     ) {
-        CategoryBars(rows = rows, total = totals.spent)
+        // One-time purchases get a row of their own after the regular categories, apart from their shares.
+        val oneTimeRow = if (totals.oneTime > DUST) {
+            BarRow(
+                label = ONE_TIME_CATEGORY,
+                value = totals.oneTime,
+                color = colors.paletteColor(groupPaletteSlot(ONE_TIME_GROUP)),
+                onClick = { page.actions.open(Route.Activity(category = ONE_TIME_CATEGORY)) },
+                hatched = true,
+            )
+        } else {
+            null
+        }
+        CategoryBars(rows = rows, total = totals.spent, oneTime = oneTimeRow)
     }
 }
 

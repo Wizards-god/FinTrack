@@ -42,7 +42,8 @@ the phone.
   dragged onto the home screen.
 - **Widgets** (all stretchable, all hide their amounts with Hide amounts, all redraw after every sync):
   - *Spendable* (3×1): what you can spend, and this month's spending.
-  - *Spent this month* (3×2): the total, against last month by the same day, and a bar toward your total budget.
+  - *Spent this month* (3×2): the total, "+ $389.00 one-time" under it when there is any (and the widget is
+    tall enough), against last month by the same day, and a bar toward your total budget.
   - *Budgets* (3×2): each budget as a bar, the ones most at risk first; taller fits more.
   - *Coming up* (3×2): the bills and money in the 30-day forecast expects, and the lowest spendable will get.
 
@@ -92,6 +93,24 @@ Everything shows straight away, and works the website's way, so the two never di
   included). The first edit asks Google once for `drive.file`, as a note does.
 - In the demo, edits stay on the phone and are forgotten when you leave it.
 
+## One-time purchases
+
+A one-off spend (a plane ticket, say) would distort the month, so it lives in its own **One-time**
+category with its own kind, `one_off`, and stays out of spent this month, per day, pace, projection,
+budgets, the forecast, streaks and the unusual-activity baselines. It still shows beside them, in the
+website's words: "+ $389.00 one-time" under Spent on Overview (a link to those purchases), a hatched
+**One-time** row under *Where it went* ("Not in the totals above"), a note on the Budgets card, Activity's
+summary line, Flow, Compare, the merchant page, the year in review, the PDF and Ask ("how much one-time
+this month"). It still counts as money that left your accounts, so the card check and Spendable stay right.
+
+- A one-time purchase remembers the category it came from (`was` in the database): "One-time · was Travel".
+  **Edit** can move any purchase into One-time and back (it offers *Move back to Travel*), and an
+  *Unusually large* item on Insights or Review has **Mark as one-time**. Either way it is the usual category
+  change, so the change file is unchanged, and it shows at once (`core` applies the same rules as the website).
+- If `meta.json` has no category of kind `one_off` yet, the app adds One-time itself when it builds the
+  database, as the website does.
+- Standing rules ("Also for every purchase at …") stay for spending categories only.
+
 ## Lock FinTrack
 
 **Accounts → Lock FinTrack** asks for your fingerprint (or face, or the phone's PIN) when the app opens,
@@ -104,7 +123,8 @@ they follow Hide amounts and the lock-screen notification setting.
 
 The download button in the top bar of every page (it opens on the period you are looking at), **Accounts → Export PDF**,
 **Insights → Spending report → Make a PDF report**, or the download button on Year in review. The same
-report as the website's: the totals, spending by category and by merchant, the table of every merchant,
+report as the website's: the totals (with "+ $389.00 one-time" under Spent), spending by category (with its
+hatched One-time row) and by merchant, the table of every merchant, a table of the one-time purchases,
 and optionally the full transaction history (off by default; transfers, card payments and investing
 moves between your own accounts are left out). Pick a month, a year, all time or any range of days, then
 **Share** (Drive, Gmail, Samsung Notes…) or **Download** (to the phone's Downloads folder). It comes out
@@ -279,11 +299,11 @@ matches, field by field, to the cent. The answers aren't kept in git: they're ma
 website's code, the demo data or the scripts change, so the tests always check against the website
 as it is now. That step needs Node.js, and Python for the morning summary.
 
-104 tests across 26 suites: the database, totals, spending, spendable, the card, formatting, the search
+110 tests across 26 suites: the database, totals, spending, spendable, the card, formatting, the search
 language, recurring charges, the 30-day forecast, patterns, the month-end projection, budgets,
 merchants, Compare, Flow, moves between accounts, changes and settings made in the app, unusual
 activity, marked as fine, this week, no-spend streaks, subscriptions, the year in review, *What could
-that have been?*, Ask (about 9,300 questions over nine databases), the verse shuffle, JavaScript-style rounding, the notices at the top of pages, and the morning
+that have been?*, Ask (about 9,300 questions over nine databases), one-time purchases (the kind, moving in and out, totals, anomalies, Ask), the verse shuffle, JavaScript-style rounding, the notices at the top of pages, and the morning
 summary (against the Python script).
 
 The app keeps its own copies of the website's demo data (`app/src/main/assets/demo`) and verse list

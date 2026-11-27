@@ -66,13 +66,17 @@ fun canEdit(transaction: Transaction): Boolean = transaction.kind != Kind.VOID
  * actually changed, plus "Looks right" when a flagged transaction's category is changed (that
  * answers the flag).
  */
-fun editsFromForm(transaction: Transaction, chosenCategory: String, typedNote: String, alwaysForMerchant: Boolean): List<Edit> {
+fun editsFromForm(database: Database, transaction: Transaction, chosenCategory: String, typedNote: String, alwaysForMerchant: Boolean): List<Edit> {
     val edits = mutableListOf<Edit>()
     val categoryChanged = chosenCategory.isNotEmpty() && chosenCategory != transaction.category
     val note = cleanNote(typedNote)
     if (categoryChanged) edits.add(Edit.category(transaction.id, chosenCategory))
     if (note != transaction.note) edits.add(Edit.note(transaction.id, note))
-    if (alwaysForMerchant) edits.add(Edit.merchantCategory(transaction.merchant, chosenCategory.ifEmpty { transaction.category }))
+    // A standing rule is for spending categories only, so it is never saved while One-time is chosen.
+    val chosenCategoryKind = database.categories[chosenCategory.ifEmpty { transaction.category }]?.kind
+    if (alwaysForMerchant && chosenCategoryKind == Kind.SPEND) {
+        edits.add(Edit.merchantCategory(transaction.merchant, chosenCategory.ifEmpty { transaction.category }))
+    }
     if (categoryChanged && transaction.flag != null) edits.add(Edit.looksRight(transaction.id))
     return edits
 }
@@ -114,7 +118,7 @@ fun EditForm(
     var problem by rememberSaveable(transaction.id) { mutableStateOf("") }
 
     fun save() {
-        val edits = editsFromForm(transaction, if (canChangeCategory) chosenCategory else "", typedNote, alwaysForMerchant)
+        val edits = editsFromForm(database, transaction, if (canChangeCategory) chosenCategory else "", typedNote, alwaysForMerchant)
         problem = if (edits.isEmpty()) "Nothing changed." else onSave(edits)
     }
 
@@ -136,6 +140,12 @@ fun EditForm(
         }
 
         FieldLabel("Category")
+        // "Was Travel" and a button to move it back, for a one-time purchase that remembers where it came from.
+        val wasCategory = transaction.wasCategory
+        if (canChangeCategory && transaction.kind == Kind.ONE_OFF && wasCategory in database.categories) {
+            Text(text = "Was $wasCategory", style = type.caption, color = colors.faint)
+            FinTrackButton(text = "Move back to $wasCategory", style = ButtonStyle.TONAL, onClick = { chosenCategory = wasCategory })
+        }
         if (canChangeCategory) {
             for ((group, names) in categoryChoices(database, transaction)) {
                 Text(text = group, style = type.caption.copy(fontWeight = FontWeight.SemiBold), color = colors.faint, modifier = Modifier.padding(top = 6.dp))
@@ -145,8 +155,10 @@ fun EditForm(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     for (name in names) {
+                        // A one-time purchase suggests the category it came from, so moving it back is one tap.
+                        val isSuggestion = transaction.kind == Kind.ONE_OFF && name == transaction.wasCategory && name != chosenCategory
                         Chip(
-                            text = name,
+                            text = if (isSuggestion) "$name (was)" else name,
                             isSelected = name == chosenCategory,
                             icon = if (name == chosenCategory) FinTrackIcons.Check else null,
                             onClick = { chosenCategory = name },
@@ -180,8 +192,10 @@ fun EditForm(
             )
         }
 
-        // A standing rule, offered for purchases and refunds only.
-        if (canChangeCategory && countsAsSpending(transaction)) {
+        // A standing rule, offered for purchases and refunds only, and not while One-time is chosen
+        // (standing rules are for spending categories).
+        val chosenIsOneTime = database.categories[chosenCategory]?.kind == Kind.ONE_OFF
+        if (canChangeCategory && countsAsSpending(transaction) && !chosenIsOneTime) {
             SwitchRow(
                 title = "Also for every purchase at ${transaction.merchant}, now and from now on",
                 detail = "Past purchases change tonight, and new ones are sorted the same way.",

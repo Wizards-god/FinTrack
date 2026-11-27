@@ -44,6 +44,8 @@ import me.parjanya.fintrack.ui.components.ButtonStyle
 import me.parjanya.fintrack.ui.components.Card
 import me.parjanya.fintrack.ui.components.CardLink
 import me.parjanya.fintrack.ui.components.FinTrackButton
+import me.parjanya.fintrack.ui.components.SentencePart
+import me.parjanya.fintrack.ui.components.SentenceWithAmounts
 import me.parjanya.fintrack.ui.components.hiddenWhenPrivate
 import me.parjanya.fintrack.ui.components.pressable
 import me.parjanya.fintrack.ui.theme.FinTrackTheme
@@ -58,6 +60,9 @@ private const val TOTAL_BUDGET_NAME = "All spending"
 
 /** Spending in categories without a budget is mentioned once it reaches this much. */
 private const val UNBUDGETED_WORTH_MENTIONING = 0.5
+
+/** Amounts smaller than this are floating-point dust, not money. */
+private const val ONE_TIME_DUST = 0.004
 
 /** What each status says in words, so the bar's color is never the only clue. Fine says nothing. */
 private fun statusWords(status: BudgetStatus): String = when (status) {
@@ -119,7 +124,11 @@ fun BudgetsCard(
                 progress = progress,
                 onClick = if (isCategory) ({ onOpenCategory(row.name) }) else null,
             )
+            // One-time purchases are not counted against budgets, so this sits right under "All spending".
+            if (row == progress.total) OneTimeNote(progress)
         }
+        // With no overall budget there is no "All spending" row, so the note goes at the end.
+        if (progress.total == null) OneTimeNote(progress)
         if (progress.categories.isNotEmpty() && progress.unbudgetedSpending >= UNBUDGETED_WORTH_MENTIONING) {
             Text(
                 text = "${formatMoney(progress.unbudgetedSpending)} went to categories without a budget.",
@@ -129,6 +138,18 @@ fun BudgetsCard(
             )
         }
     }
+}
+
+/** "+ $389.00 one-time, not counted": where one-time purchases went, since no budget counts them. */
+@Composable
+private fun OneTimeNote(progress: BudgetProgress) {
+    if (progress.oneTime <= ONE_TIME_DUST) return
+    SentenceWithAmounts(
+        parts = listOf(SentencePart("+ "), SentencePart(formatMoney(progress.oneTime), isAmount = true), SentencePart(" one-time, not counted")),
+        style = FinTrackTheme.type.secondary,
+        color = FinTrackTheme.colors.faint,
+        modifier = Modifier.padding(horizontal = 8.dp).padding(bottom = 4.dp),
+    )
 }
 
 /** One budget: its name and "spent of limit", the bar, then how much is left (or over) and what that means. */

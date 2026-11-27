@@ -39,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import me.parjanya.fintrack.core.finance.DEFAULT_COMPARISONS
+import me.parjanya.fintrack.core.finance.ONE_TIME_CATEGORY
 import me.parjanya.fintrack.core.finance.PreviousYear
 import me.parjanya.fintrack.core.finance.YearReview
 import me.parjanya.fintrack.core.finance.YearSubscription
@@ -62,6 +63,7 @@ import me.parjanya.fintrack.ui.components.Chip
 import me.parjanya.fintrack.ui.components.EmptyState
 import me.parjanya.fintrack.ui.components.FinTrackScreen
 import me.parjanya.fintrack.ui.components.FlagPill
+import me.parjanya.fintrack.ui.components.OneTimeLine
 import me.parjanya.fintrack.ui.components.RowDivider
 import me.parjanya.fintrack.ui.components.SentencePart
 import me.parjanya.fintrack.ui.components.SentenceWithAmounts
@@ -155,6 +157,7 @@ fun YearScreen(page: PageContext, year: Int?) {
         item(key = "months") { MonthsCard(review) }
         item(key = "categories") { CategoriesCard(page, review) }
         item(key = "merchants") { MerchantsCard(page, review) }
+        if (review.oneTimePurchases.isNotEmpty()) item(key = "one-time") { OneTimeCard(page, review) }
         if (comparisonSentence != null) {
             item(key = "comparison") {
                 Card {
@@ -218,6 +221,9 @@ private fun HeroCard(review: YearReview) {
             Text(text = amount.whole, style = type.heroNumber, color = colors.text, modifier = Modifier.alignByBaseline())
             Text(text = amount.cents, style = type.heroCents, color = colors.muted, modifier = Modifier.alignByBaseline())
         }
+
+        // One-time purchases are left out of the number above, so this says they exist.
+        if (review.oneTime > 0.004) OneTimeLine(amount = review.oneTime, modifier = Modifier.padding(top = 4.dp))
 
         Spacer(Modifier.height(16.dp))
 
@@ -419,6 +425,38 @@ private fun MerchantsCard(page: PageContext, review: YearReview) {
                     )
                 }
                 AmountText(text = formatMoney(place.total))
+            }
+        }
+    }
+}
+
+/**
+ * The year's one-time purchases, listed apart because they are not in the numbers above: the merchant, the
+ * day and the category each came from, and the amount. Tapping one opens it.
+ */
+@Composable
+private fun OneTimeCard(page: PageContext, review: YearReview) {
+    val colors = FinTrackTheme.colors
+    val type = FinTrackTheme.type
+
+    Card(title = ONE_TIME_CATEGORY, subtitle = "Not in the totals above") {
+        review.oneTimePurchases.forEachIndexed { index, purchase ->
+            if (index > 0) RowDivider(Modifier.padding(vertical = 2.dp))
+            val transaction = page.database.transactionsById[purchase.id]
+            val wasText = if (purchase.wasCategory.isNotEmpty()) " · was ${purchase.wasCategory}" else ""
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (transaction != null) Modifier.pressable(onClick = { page.actions.openTransaction(transaction) }) else Modifier)
+                    .padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(text = purchase.merchant, style = type.rowTitle, color = colors.text, maxLines = 1)
+                    Text(text = "${formatShortDate(purchase.date)}$wasText", style = type.secondary, color = colors.faint, maxLines = 1)
+                }
+                AmountText(text = formatMoney(purchase.amount))
             }
         }
     }

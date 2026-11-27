@@ -19,13 +19,17 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import me.parjanya.fintrack.core.data.DataSource
+import me.parjanya.fintrack.core.data.Kind
 import me.parjanya.fintrack.core.data.Database
 import me.parjanya.fintrack.core.data.Transaction
 import me.parjanya.fintrack.core.finance.KIND_DESCRIPTIONS
 import me.parjanya.fintrack.core.finance.MOVE_KINDS
+import me.parjanya.fintrack.core.finance.ONE_TIME_GROUP
 import me.parjanya.fintrack.core.finance.Totals
+import me.parjanya.fintrack.core.finance.categoryLabel
 import me.parjanya.fintrack.core.finance.firstTransactionDate
 import me.parjanya.fintrack.core.finance.groupPaletteSlot
+import me.parjanya.fintrack.core.finance.oneTimeIn
 import me.parjanya.fintrack.core.finance.spendingByMerchant
 import me.parjanya.fintrack.core.finance.summarizeTransactions
 import me.parjanya.fintrack.core.finance.MerchantSpending
@@ -250,6 +254,14 @@ private val MERCHANT_COLUMNS = listOf(
     Column("share", "Share", CONTENT_LEFT + 464f, 32f, alignRight = true),
 )
 
+// The one-time purchases: when, where, the category each came from, and the amount.
+private val ONE_TIME_COLUMNS = listOf(
+    Column("date", "Date", CONTENT_LEFT + TABLE_CELL_PADDING, 52f),
+    Column("merchant", "Merchant", CONTENT_LEFT + 66f, 220f),
+    Column("was", "Was", CONTENT_LEFT + 296f, 130f),
+    Column("amount", "Amount", CONTENT_LEFT + 428f, 68f, alignRight = true),
+)
+
 private val HISTORY_COLUMNS = listOf(
     Column("date", "Date", CONTENT_LEFT + TABLE_CELL_PADDING, 40f),
     Column("merchant", "Merchant", CONTENT_LEFT + 52f, 170f, secondLineWidth = 280f), // the note runs on under Category
@@ -270,8 +282,11 @@ private class Cell(
     val secondLine: String = "",
 )
 
-/** One row of a bar chart: the name, the amount that sets the bar's length, and the bar's color. */
-private class ChartRow(val label: String, val value: Double, val color: Int)
+/**
+ * One row of a bar chart: the name, the amount that sets the bar's length, and the bar's color.
+ * A [isHatched] row (One-time) is drawn with diagonal stripes and has no percentage, because it isn't part of the total.
+ */
+private class ChartRow(val label: String, val value: Double, val color: Int, val isHatched: Boolean = false)
 
 /* -------------------------------------------------------------------------- */
 /* The pen: Android's PdfDocument behind a few drawing calls                  */
@@ -490,6 +505,7 @@ fun createSpendingReport(
         drawSummaryBoxes(layout, totals, dayCount)
         drawCategorySection(layout, database, totals)
         drawMerchantSection(layout, merchants, totals)
+        drawOneTimeSection(layout, transactions)
         if (includeTransactions) drawTransactionHistory(layout, database, transactions)
         pen.finish()
     }
@@ -615,7 +631,7 @@ private fun drawTitleBlock(layout: Layout, database: Database, period: ReportPer
 }
 
 /** One of the four figure boxes under the title. */
-private class SummaryBox(val label: String, val value: String, val note: String, val valueColor: Int? = null)
+private class SummaryBox(val label: String, val value: String, val note: String, val valueColor: Int? = null, val secondNote: String = "")
 
 /** Four figure boxes in a row: Spent, Money in, Net, Purchases. */
 private fun drawSummaryBoxes(layout: Layout, totals: Totals, dayCount: Int) {
@@ -629,7 +645,8 @@ private fun drawSummaryBoxes(layout: Layout, totals: Totals, dayCount: Int) {
     val familySupport = if (totals.familySupport > 0) "${formatMoney(totals.familySupport)} Family Support" else "No Family Support"
 
     val boxes = listOf(
-        SummaryBox("Spent", formatMoney(totals.spent), spentPerDay),
+        // One-time purchases are not in "Spent"; a second small line says how much there was.
+        SummaryBox("Spent", formatMoney(totals.spent), spentPerDay, secondNote = if (totals.oneTime > 0.004) "+ ${formatMoney(totals.oneTime)} one-time" else ""),
         SummaryBox("Money in", formatMoney(totals.moneyIn), familySupport),
         SummaryBox("Net", formatSignedMoney(totals.net), "Money in minus spending", valueColor = if (totals.net > 0) colors.positive else colors.text),
         SummaryBox("Purchases", totals.purchaseCount.toString(), purchasesPerDay),
@@ -637,7 +654,8 @@ private fun drawSummaryBoxes(layout: Layout, totals: Totals, dayCount: Int) {
 
     val gap = 12f
     val boxWidth = (CONTENT_WIDTH - gap * (boxes.size - 1)) / boxes.size
-    val boxHeight = 70f
+    val hasSecondNote = boxes.any { box -> box.secondNote.isNotEmpty() }
+    val boxHeight = if (hasSecondNote) 82f else 70f
     val padding = 12f
     val innerWidth = boxWidth - padding * 2
 
@@ -650,6 +668,9 @@ private fun drawSummaryBoxes(layout: Layout, totals: Totals, dayCount: Int) {
         val valueSize = fontSizeToFit(pen, box.value, true, 17f, innerWidth)
         pen.text(textLeft, layout.y + 44f, box.value, size = valueSize, color = box.valueColor ?: colors.text, isBold = true)
         pen.text(textLeft, layout.y + 59f, pen.fitText(box.note, false, 7.5f, innerWidth), size = 7.5f, color = colors.faint)
+        if (box.secondNote.isNotEmpty()) {
+            pen.text(textLeft, layout.y + 71f, pen.fitText(box.secondNote, false, 7.5f, innerWidth), size = 7.5f, color = colors.text)
+        }
     }
 
     layout.y += boxHeight + 34f
@@ -662,6 +683,7 @@ private fun drawSummaryBoxes(layout: Layout, totals: Totals, dayCount: Int) {
 /**
  * A horizontal bar chart, one row per item: "● Dining Out  ██████░░░░  $86.20  31%".
  * [rows] are biggest first. The biggest bar fills the track, and the percentages are of [total].
+ * A hatched row (One-time) is drawn with diagonal stripes and gets no percentage.
  */
 private fun drawBarChart(layout: Layout, rows: List<ChartRow>, total: Double) {
     val pen = layout.pen
@@ -680,12 +702,35 @@ private fun drawBarChart(layout: Layout, rows: List<ChartRow>, total: Double) {
         val barTop = middle - BAR_THICKNESS / 2f
         val barLength = maxOf(2f, (row.value / largestValue).toFloat() * trackWidth) // even a tiny amount shows a sliver
         pen.rect(BAR_LEFT, barTop, trackWidth, BAR_THICKNESS, fill = colors.track, radius = 2f)
-        pen.rect(BAR_LEFT, barTop, barLength, BAR_THICKNESS, fill = row.color, radius = 2f)
+        if (row.isHatched) {
+            drawHatchedBar(pen, BAR_LEFT, barTop, barLength, BAR_THICKNESS, row.color)
+        } else {
+            pen.rect(BAR_LEFT, barTop, barLength, BAR_THICKNESS, fill = row.color, radius = 2f)
+        }
 
         pen.text(BAR_AMOUNT_RIGHT, baseline, formatMoney(row.value), size = BAR_TEXT_SIZE, color = colors.text, alignRight = true)
-        pen.text(BAR_SHARE_RIGHT, baseline, formatShare(row.value, total), size = 8f, color = colors.faint, alignRight = true)
+        if (!row.isHatched) pen.text(BAR_SHARE_RIGHT, baseline, formatShare(row.value, total), size = 8f, color = colors.faint, alignRight = true)
 
         layout.y += BAR_ROW_HEIGHT
+    }
+}
+
+/**
+ * A bar drawn as diagonal stripes, the way the app draws One-time. The PDF has no clipping, so each
+ * stripe is trimmed by hand to stay between the bar's left and right ends.
+ */
+private fun drawHatchedBar(pen: Pen, left: Float, top: Float, length: Float, thickness: Float, color: Int) {
+    val right = left + length
+    val stripeGap = 4f // distance between stripes along the bar
+    var startX = left - thickness
+    while (startX < right) {
+        // A stripe rises from (startX, bottom) to (startX + thickness, top). Cut off whatever sticks out.
+        val cutLeft = maxOf(0f, left - startX)
+        val cutRight = minOf(thickness, right - startX)
+        if (cutRight > cutLeft) {
+            pen.line(startX + cutLeft, top + thickness - cutLeft, startX + cutRight, top + thickness - cutRight, color, 1f)
+        }
+        startX += stripeGap
     }
 }
 
@@ -711,9 +756,24 @@ private fun drawCategorySection(layout: Layout, database: Database, totals: Tota
     val categoryWord = if (rows.size == 1) "category" else "categories"
     val subtitle = if (rows.isNotEmpty()) "${formatMoney(totals.spent)} across ${rows.size} $categoryWord, biggest first" else ""
 
-    keepChartTogether(layout, sectionHeadingHeight(subtitle), maxOf(rows.size, 1))
+    // One-time purchases get a row of their own after the regular categories, apart from their shares.
+    val hasOneTime = totals.oneTime > 0.004
+    val chartRowCount = rows.size + if (hasOneTime) 1 else 0
+
+    keepChartTogether(layout, sectionHeadingHeight(subtitle), maxOf(chartRowCount, 1))
     drawSectionHeading(layout, "Spending by category", subtitle)
-    if (rows.isEmpty()) drawNothingHere(layout, "No spending in this period.") else drawBarChart(layout, rows, totals.spent)
+    if (chartRowCount == 0) {
+        drawNothingHere(layout, "No spending in this period.")
+    } else {
+        if (rows.isNotEmpty()) drawBarChart(layout, rows, totals.spent)
+        if (hasOneTime) {
+            val oneTimeRow = ChartRow(ONE_TIME_GROUP, totals.oneTime, layout.groupColor(ONE_TIME_GROUP), isHatched = true)
+            drawBarChart(layout, listOf(oneTimeRow), totals.spent)
+            layout.makeRoomFor(12f)
+            layout.pen.text(BAR_NAME_LEFT, layout.y + 8f, "Not in the totals above", size = 7.5f, color = layout.colors.faint)
+            layout.y += 12f
+        }
+    }
 
     layout.y += 26f
 }
@@ -740,6 +800,33 @@ private fun drawMerchantSection(layout: Layout, merchants: List<MerchantSpending
     layout.y += 26f
 
     drawMerchantTable(layout, merchants, totals)
+}
+
+/** The one-time purchases (not their refunds) in the period: date, merchant, the category each came from, amount. */
+private fun drawOneTimeSection(layout: Layout, transactions: List<Transaction>) {
+    val purchases = transactions
+        .filter { transaction -> transaction.parts.any { part -> part.kind == Kind.ONE_OFF && part.amount < 0 } }
+        .sortedBy { transaction -> transaction.sortKey }
+    if (purchases.isEmpty()) return
+
+    val colors = layout.colors
+    val subtitle = "Left out of the regular spending above"
+    layout.makeRoomFor(sectionHeadingHeight(subtitle) + TABLE_HEADER_HEIGHT + 2 * TABLE_ROW_HEIGHT)
+    drawSectionHeading(layout, "One-time purchases", subtitle)
+    drawTableHeader(layout, ONE_TIME_COLUMNS)
+
+    purchases.forEachIndexed { index, transaction ->
+        if (layout.makeRoomFor(TABLE_ROW_HEIGHT)) drawTableHeader(layout, ONE_TIME_COLUMNS) // repeat the titles on each new page
+        val cells = mapOf(
+            "date" to Cell(formatShortDate(transaction.date), color = colors.muted),
+            "merchant" to Cell(transaction.merchant),
+            "was" to Cell(transaction.wasCategory, color = colors.muted),
+            // Just the one-time parts of a split.
+            "amount" to Cell(formatMoney(oneTimeIn(transaction)), isBold = true),
+        )
+        drawTableRow(layout, ONE_TIME_COLUMNS, cells, TABLE_ROW_HEIGHT, isShaded = index % 2 == 1)
+    }
+    layout.y += 26f
 }
 
 /* -------------------------------------------------------------------------- */
@@ -855,9 +942,10 @@ private fun drawMonthHeading(layout: Layout, month: YearMonth, monthSummary: Str
 
 /** "23 transactions · $412.30 spent" */
 private fun monthSummaryLine(database: Database, transactionsThatMonth: List<Transaction>): String {
-    val spent = summarizeTransactions(database, transactionsThatMonth).spent
+    val totals = summarizeTransactions(database, transactionsThatMonth)
     val count = transactionsThatMonth.size
-    return "$count ${if (count == 1) "transaction" else "transactions"} · ${formatMoney(spent)} spent"
+    val oneTime = if (totals.oneTime > 0.004) " · ${formatMoney(totals.oneTime)} one-time" else ""
+    return "$count ${if (count == 1) "transaction" else "transactions"} · ${formatMoney(totals.spent)} spent$oneTime"
 }
 
 /** The cells for one transaction, in the style of the app's transaction rows. */
@@ -871,7 +959,8 @@ private fun historyCells(layout: Layout, database: Database, transaction: Transa
         else -> colors.text
     }
 
-    val categoryText = if (transaction.isExcluded) KIND_DESCRIPTIONS[transaction.kind]?.label ?: transaction.category else transaction.category
+    // A one-time purchase says where it came from: "One-time · was Travel".
+    val categoryText = if (transaction.isExcluded) KIND_DESCRIPTIONS[transaction.kind]?.label ?: transaction.category else categoryLabel(transaction)
     val note = transaction.note.ifEmpty { transaction.receipt?.summary.orEmpty() }
 
     return mapOf(

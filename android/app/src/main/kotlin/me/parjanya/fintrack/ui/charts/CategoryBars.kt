@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
@@ -30,6 +31,9 @@ import me.parjanya.fintrack.core.format.formatMoney
 import me.parjanya.fintrack.ui.components.AmountText
 import me.parjanya.fintrack.ui.components.ColorDot
 import me.parjanya.fintrack.ui.components.EmptyState
+import me.parjanya.fintrack.ui.components.HatchedDot
+import me.parjanya.fintrack.ui.components.RowDivider
+import me.parjanya.fintrack.ui.components.drawHatchedRoundRect
 import me.parjanya.fintrack.ui.components.pressable
 import me.parjanya.fintrack.ui.theme.FinTrackTheme
 import me.parjanya.fintrack.ui.theme.Motion
@@ -42,6 +46,8 @@ data class BarRow(
     val value: Double,
     val color: Color,
     val onClick: (() -> Unit)? = null,
+    /** Drawn with diagonal stripes, for One-time: it reads as apart from the regular groups. */
+    val hatched: Boolean = false,
 )
 
 private val BAR_HEIGHT = 7.dp
@@ -55,15 +61,24 @@ private const val SMALLEST_BAR_FRACTION = 0.012f
  *
  * [showShare] turns the percentage beside each amount on or off. It is on by default; turn it off for
  * bars that are not slices of a whole (an average for each day of the week, say).
+ *
+ * [oneTime], when given, adds a separate row below the others: a striped bar, no percentage, and "Not in the
+ * totals above", because one-time purchases are not part of regular spending.
  */
 @Composable
-fun CategoryBars(rows: List<BarRow>, modifier: Modifier = Modifier, total: Double? = null, showShare: Boolean = true) {
-    if (rows.isEmpty()) {
+fun CategoryBars(
+    rows: List<BarRow>,
+    modifier: Modifier = Modifier,
+    total: Double? = null,
+    showShare: Boolean = true,
+    oneTime: BarRow? = null,
+) {
+    if (rows.isEmpty() && oneTime == null) {
         EmptyState(title = "No spending here yet", message = "Nothing in this period.", modifier = modifier)
         return
     }
 
-    val largestValue = maxOf(rows.maxOf { row -> row.value }, 0.01)
+    val largestValue = maxOf(rows.maxOfOrNull { row -> row.value } ?: 0.0, oneTime?.value ?: 0.0, 0.01)
     val grandTotal = total ?: rows.sumOf { row -> maxOf(row.value, 0.0) }
 
     // One shared 0 → 1 that every bar multiplies its length by.
@@ -75,6 +90,18 @@ fun CategoryBars(rows: List<BarRow>, modifier: Modifier = Modifier, total: Doubl
             val percentOfTotal = if (grandTotal > 0) (row.value / grandTotal * 100).roundToInt() else 0
             val lengthFraction = (row.value / largestValue).toFloat().coerceIn(SMALLEST_BAR_FRACTION, 1f)
             CategoryBarRow(row, percentOfTotal, lengthFraction, showShare, grown = { grown.value })
+        }
+
+        if (oneTime != null) {
+            val lengthFraction = (oneTime.value / largestValue).toFloat().coerceIn(SMALLEST_BAR_FRACTION, 1f)
+            RowDivider(Modifier.padding(top = 6.dp))
+            CategoryBarRow(oneTime, percentOfTotal = 0, lengthFraction, showShare = false, grown = { grown.value })
+            Text(
+                text = "Not in the totals above",
+                style = FinTrackTheme.type.caption,
+                color = FinTrackTheme.colors.faint,
+                modifier = Modifier.padding(horizontal = 8.dp),
+            )
         }
     }
 }
@@ -94,7 +121,7 @@ private fun CategoryBarRow(row: BarRow, percentOfTotal: Int, lengthFraction: Flo
         verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            ColorDot(row.color)
+            if (row.hatched) HatchedDot(row.color) else ColorDot(row.color)
             Text(
                 text = row.label,
                 style = type.body.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
@@ -124,11 +151,18 @@ private fun CategoryBarRow(row: BarRow, percentOfTotal: Int, lengthFraction: Flo
                 .clip(Shapes.pill)
                 .drawBehind {
                     drawRect(colors.track)
-                    drawRoundRect(
-                        color = row.color,
-                        size = Size(size.width * lengthFraction * grown(), size.height),
-                        cornerRadius = CornerRadius(size.height / 2),
-                    )
+                    val barSize = Size(size.width * lengthFraction * grown(), size.height)
+                    if (row.hatched) {
+                        drawHatchedRoundRect(
+                            stripeColor = row.color,
+                            backgroundColor = colors.track,
+                            topLeft = Offset.Zero,
+                            size = barSize,
+                            cornerRadius = CornerRadius(size.height / 2),
+                        )
+                    } else {
+                        drawRoundRect(color = row.color, size = barSize, cornerRadius = CornerRadius(size.height / 2))
+                    }
                 },
         )
     }

@@ -57,6 +57,7 @@ import me.parjanya.fintrack.ui.components.ColorDot
 import me.parjanya.fintrack.ui.components.EmptyState
 import me.parjanya.fintrack.ui.components.FinTrackScreen
 import me.parjanya.fintrack.ui.components.LabelValueRow
+import me.parjanya.fintrack.ui.components.OneTimeLine
 import me.parjanya.fintrack.ui.components.SectionHeader
 import me.parjanya.fintrack.ui.components.TransactionRow
 import me.parjanya.fintrack.ui.components.hiddenWhenPrivate
@@ -173,7 +174,7 @@ fun MerchantScreen(page: PageContext, merchant: String) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 SectionHeader("Every purchase")
                 Text(
-                    text = "Newest first · refunds and cancelled charges included",
+                    text = "Newest first · refunds, one-time and cancelled charges included",
                     style = FinTrackTheme.type.secondary,
                     color = colors.faint,
                     modifier = Modifier.padding(horizontal = Metrics.textMargin - Metrics.screenMargin),
@@ -201,8 +202,9 @@ fun MerchantScreen(page: PageContext, merchant: String) {
     }
 }
 
-/** "Dining Out · 14 visits since Jul 22", or "Dining Out · refunds only". */
+/** "Dining Out · 14 visits since Jul 22", "Dining Out · refunds only" or "Travel · one-time purchases only". */
 private fun subtitleText(detail: MerchantDetail, today: LocalDate): String {
+    if (detail.count == 0 && detail.oneTime != 0.0) return "${detail.category} · one-time purchases only"
     if (detail.count == 0) return "${detail.category} · refunds only"
     return "${detail.category} · ${countOf(detail.count, "visit")} since ${shortDateWithYear(detail.firstDate, today)}"
 }
@@ -233,6 +235,11 @@ private fun SpentCard(detail: MerchantDetail, today: LocalDate, onOpenTransactio
         Row(modifier = Modifier.padding(top = 4.dp).hiddenWhenPrivate()) {
             Text(text = amount.whole, style = type.heroNumber, color = colors.text, modifier = Modifier.alignByBaseline())
             Text(text = amount.cents, style = type.heroCents, color = colors.muted, modifier = Modifier.alignByBaseline())
+        }
+
+        // One-time purchases are not in "Spent here"; they are named under it when there are any.
+        if (detail.oneTime > LESS_THAN_HALF_A_CENT) {
+            OneTimeLine(amount = detail.oneTime, modifier = Modifier.padding(top = 4.dp))
         }
 
         if (thisMonth != null) {
@@ -321,14 +328,21 @@ private fun FigureTile(figure: Figure, modifier: Modifier = Modifier) {
     }
 }
 
+/** Why a place has no regular purchases to average: only one-time ones, or just a refund. */
+private fun noPurchasesNote(detail: MerchantDetail): String {
+    return if (detail.oneTime != 0.0) "Only one-time purchases" else "No purchases yet"
+}
+
 private fun visitsTile(detail: MerchantDetail): Figure {
     // A place with only a refund on record has no visits; its date is the refund's.
+    // A place with only one-time purchases has none either.
+    if (detail.count == 0 && detail.oneTime != 0.0) return Figure("Visits", "0", "One-time purchase on ${formatShortDate(detail.lastDate)}")
     if (detail.count == 0) return Figure("Visits", "0", "Refund on ${formatShortDate(detail.lastDate)}")
     return Figure("Visits", detail.count.toString(), "Latest on ${formatShortDate(detail.lastDate)}")
 }
 
 private fun averageTile(detail: MerchantDetail): Figure {
-    if (detail.count == 0) return Figure("Average", "—", "No purchases yet")
+    if (detail.count == 0) return Figure("Average", "—", noPurchasesNote(detail))
     return Figure(
         label = "Average",
         value = formatMoney(detail.averageTicket),
@@ -343,7 +357,7 @@ private fun averageTile(detail: MerchantDetail): Figure {
  * Both lines come from the average gap between visits, so they always agree.
  */
 private fun howOftenTile(detail: MerchantDetail): Figure {
-    if (detail.count == 0) return Figure("How often", "—", "No purchases yet")
+    if (detail.count == 0) return Figure("How often", "—", noPurchasesNote(detail))
     val averageDaysBetween = detail.averageDaysBetween
     if (averageDaysBetween == null) return Figure("How often", "Once so far", "On ${formatShortDate(detail.firstDate)}")
 
@@ -370,6 +384,8 @@ private fun visitsPerMonthText(visitsPerMonth: Double): String {
 
 /** This merchant's part of all your spending, and where it ranks: "12%", "#2 of 23 places". */
 private fun shareTile(detail: MerchantDetail): Figure {
+    // A place with only one-time purchases isn't in regular spending at all, so it has no share or rank.
+    if (detail.rank == 0) return Figure("Share of spending", "—", "Not in regular spending")
     return Figure(
         label = "Share of spending",
         value = formatShare(detail.shareOfSpending),
