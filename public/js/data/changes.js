@@ -409,6 +409,14 @@ function problemWith(change, database) {
     if (edit.category && !database.categories.has(edit.category)) return 'That category doesn’t exist any more.';
     if (edit.transactionId && !database.transactionsById.has(edit.transactionId)) return 'That transaction isn’t in your data any more.';
 
+    // A category change has to be one this transaction is allowed to make (a split, say, can't be moved),
+    // or applying it would skip it silently while the app said it was saved.
+    if (edit.type === 'category') {
+      const transaction = database.transactionsById.get(edit.transactionId);
+      const kindWanted = database.categories.get(edit.category)?.kind;
+      if (!allowedCategoryKinds(transaction).includes(kindWanted)) return 'That purchase can’t be moved to that category.';
+    }
+
     // "Always" only makes sense for a spending category: a standing rule that turned every purchase at a
     // shop into Family Support or income would quietly take them out of your spending.
     if (edit.type === 'merchant-category' && database.categories.get(edit.category)?.kind !== 'spend') {
@@ -701,9 +709,10 @@ export function editActions(app) {
 
     // "Mark as one-time" on an unusually large purchase: the same category change the edit form makes.
     'mark-one-time': async (button) => {
-      const saving = saveChange({ edits: [{ type: 'category', transactionId: button.dataset.forTransaction, category: ONE_TIME_CATEGORY }] }, app);
-      app.showToast('Marked as one-time'); // after saveChange's own first toast, so this is the one you see; Undo is in the pending notice
-      await saving;
+      const saved = await saveChange({ edits: [{ type: 'category', transactionId: button.dataset.forTransaction, category: ONE_TIME_CATEGORY }] }, app);
+      // saveChange shows its own toasts (and a refusal says why), so ours comes after them, once the change
+      // is really saved. Undo is in the pending notice.
+      if (saved) app.showToast('Marked as one-time');
     },
 
     'cancel-edit': (button) => openTransactionSheet(app.database, button.dataset.forTransaction),
