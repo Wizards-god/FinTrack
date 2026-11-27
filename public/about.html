@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>About · FinTrack</title>
+  <meta name="description" content="What FinTrack is and how it works: a personal finance tracker that reads your own Google Drive.">
+  <meta name="theme-color" content="#1c1c1b">
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <!-- The same font and theme scripts as the app, so these pages look like it in light and dark. -->
+  <script src="/js/fonts.js"></script>
+  <script src="/js/theme.js"></script>
+  <link rel="stylesheet" href="/css/app.css">
+  <link rel="stylesheet" href="/css/pages.css">
+</head>
+<body class="pages">
+  <header class="pages-header">
+    <a class="pages-brand" href="/about"><svg class="pages-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--surface)" stroke="var(--border)"/><path d="M7 21.5l5.5-5.5 4 3.5L25 10.5" fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="25" cy="10.5" r="2.2" fill="var(--accent)"/></svg><span>Fin<b>Track</b></span></a>
+    <nav class="pages-nav" aria-label="FinTrack pages"><a href="/about" aria-current="page">About</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a class="pages-open" href="/">Open FinTrack</a></nav>
+  </header>
+  <main class="pages-main">
+    <h1>Money, in plain sight</h1>
+    <p class="pages-lede">FinTrack is a personal finance tracker for one person. It shows where your money comes from and where it goes, what you can safely spend, and what deserves a second look, on a website and in a native Android app.</p>
+
+    <h2>How it works</h2>
+    <ol class="pages-steps">
+      <li><b>Your data lives in your Google Drive.</b> Everything sits in a folder called <code>FinTrack</code> in your own Drive: a small database of your transactions, plus your settings. There is no FinTrack server and no FinTrack account.</li>
+      <li><b>A nightly job keeps it up to date.</b> Every night an automated job, which you run yourself, reads new bank transactions through a bank connection you set up, along with any card screenshots, receipts or notes you dropped into the folder. It sorts everything into categories, checks the result, and saves the database back to your Drive.</li>
+      <li><b>The website and the app show it.</b> They sign in to Google as you, read the database straight from your Drive, and do every sum on your own device.</li>
+    </ol>
+
+    <h2>What it does</h2>
+    <ul class="pages-features">
+      <li><b>Overview.</b> What you’ve spent this month and how it compares with last month, money in, what you can spend, and the pace the month is heading for.</li>
+      <li><b>Spendable and a 30-day forecast.</b> What’s left after what you owe on your card, and where it’s heading with the bills and income it expects.</li>
+      <li><b>Activity.</b> Every transaction, with a search language (<code>cat:food</code>, <code>&gt;50</code>, <code>on:2026-11-09</code>) and saved searches.</li>
+      <li><b>Insights.</b> This week against a usual week, unusual activity (possible duplicates, unusually large charges, a category running high), recurring charges and subscriptions, and no-spend streaks.</li>
+      <li><b>Budgets.</b> A monthly total and per-category budgets, with a warning when one is heading over.</li>
+      <li><b>One-time purchases.</b> Keep a plane ticket or another one-off out of your regular monthly numbers, while still seeing it as its own line.</li>
+      <li><b>Ask.</b> Plain-English questions (“how much on coffee this month?”), answered on your device.</li>
+      <li><b>Flow, Compare and Year in review.</b> Where money came from and went, any two periods side by side, and the year at a glance.</li>
+      <li><b>Review.</b> The things that need you: flagged transactions, receipts to match, changes waiting for tonight’s sync, and anything the sync couldn’t apply.</li>
+      <li><b>Edits and notes.</b> Change a category or a note, or write a note for tonight’s sync. Edits show at once and are applied by the nightly job.</li>
+      <li><b>A PDF report</b> for any month, year or range, to share or keep.</li>
+      <li><b>Privacy built in.</b> Hide amounts with one tap; notifications stay discreet.</li>
+    </ul>
+
+    <h2>On Android</h2>
+    <p>The Android app has the same pages, laid out for One UI, plus home-screen widgets, app shortcuts, a fingerprint lock, a sync of its own at about 5 am, and notifications that keep amounts off the lock screen.</p>
+
+    <h2>Try it</h2>
+    <p>Open FinTrack and choose <b>Try with demo data</b> to look around with made-up data, without connecting anything. <a href="/">Open FinTrack →</a></p>
+
+  </main>
+  <footer class="pages-footer">
+    <span>FinTrack is a personal project by <a href="https://parjanya.me">Parjanya</a>.</span>
+    <span><a href="/about">About</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></span>
+  </footer>
+</body>
+</html>

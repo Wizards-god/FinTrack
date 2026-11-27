@@ -107,7 +107,23 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         file_path = rewritten(address.path)
         if file_path != address.path:
             self.path = file_path + (f"?{address.query}" if address.query else "")
+        # A file that doesn't exist gets 404.html with a 404 status, the same as on Vercel.
+        if not os.path.exists(self.translate_path(self.path)):
+            return self.send_not_found_page()
         return super().send_head()
+
+    def send_not_found_page(self):
+        """Answers with public/404.html and status 404, or the plain 404 if that page is missing."""
+        page = os.path.join(self.directory, "404.html")
+        if not os.path.isfile(page):
+            self.send_error(404)
+            return None
+        body = open(page, "rb")
+        self.send_response(404)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(os.fstat(body.fileno()).st_size))
+        self.end_headers()
+        return body
 
     def end_headers(self):
         path = urllib.parse.urlsplit(self.path).path  # "/sw.js?v=2" → "/sw.js", as Vercel matches it

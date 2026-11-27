@@ -27,6 +27,7 @@ export function accountsPage({ database, period }) {
     ${money.bankAccounts.map((account) => bankAccountCard(account, flowsByAccount.get(account.id), periodName)).join('')}
     ${money.creditCards.map((card) => creditCardCard(database, card)).join('')}
     ${dataAndSyncCard(database)}
+    <p class="page-links span-12"><a href="/about">About FinTrack</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
   </div>`;
 
   return { title: 'Accounts', subtitle: 'Bank balances sync nightly; the card balance comes from your screenshots', html };

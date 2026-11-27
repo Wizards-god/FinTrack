@@ -1,0 +1,111 @@
+/* FinTrack's About, Privacy and Terms pages (public/about.html, privacy.html, terms.html).
+ *
+ * They use the app's tokens and base styles (css/app.css), so colors, fonts and light and dark mode
+ * match the app; this file only lays out a readable single column of text.
+ */
+
+body.pages {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--background);
+  color: var(--text);
+}
+
+.pages-header,
+.pages-main,
+.pages-footer {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding-left: 24px;
+  padding-right: 24px;
+}
+
+.pages-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding-top: calc(24px + var(--safe-area-top));
+  padding-bottom: 8px;
+}
+
+.pages-brand { display: inline-flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; font-weight: 600; font-size: 17px; }
+.pages-brand b { color: var(--accent); font-weight: 600; }
+.pages-mark { width: 30px; height: 30px; }
+
+.pages-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; font-size: 14px; }
+.pages-nav a { color: var(--muted); text-decoration: none; }
+.pages-nav a:hover,
+.pages-nav a[aria-current="page"] { color: var(--text); }
+.pages-nav a[aria-current="page"] { text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 6px; }
+.pages-nav .pages-open { color: var(--accent); font-weight: 500; }
+
+.pages-main { flex: 1; padding-top: 24px; padding-bottom: 48px; line-height: 1.65; font-size: 15.5px; }
+.pages-main h1 { font-size: clamp(28px, 6vw, 38px); line-height: 1.2; margin: 24px 0 12px; letter-spacing: -0.01em; }
+.pages-main h2 { font-size: 19px; margin: 36px 0 10px; }
+.pages-main p,
+.pages-main li { color: var(--muted); }
+.pages-main b { color: var(--text); font-weight: 600; }
+.pages-main a { color: var(--accent); }
+.pages-main ul,
+.pages-main ol { padding-left: 22px; margin: 10px 0; }
+.pages-main li { margin: 8px 0; }
+.pages-main code { font-size: 0.9em; padding: 1px 6px; border-radius: var(--radius-small); background: var(--surface); border: 1px solid var(--border); color: var(--text); }
+
+.pages-lede { font-size: 17px; color: var(--text) !important; }
+.pages-updated { font-size: 13px; color: var(--faint) !important; margin-top: -4px; }
+
+.pages-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 24px;
+  padding-top: 20px;
+  padding-bottom: calc(28px + var(--safe-area-bottom));
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--faint);
+}
+.pages-footer a { color: var(--muted); }
+
+/* ---------- error pages (404.html, 429.html) ---------- */
+
+/* Modelled on parjanya.me's: a big code, one plain line, a way back, centred on the screen. */
+.error-page {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  min-height: 80vh;
+  min-height: 80svh;
+  padding: 32px 24px;
+  text-align: center;
+}
+.error-page p { margin: 0; }
+.error-mark { width: 56px; height: 56px; display: block; }
+.error-code {
+  margin: -8px 0 0;
+  color: var(--text);
+  font-size: clamp(72px, 16vw, 160px);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.05em;
+}
+.error-line { color: var(--text); font-size: 18px; }
+.error-sub { margin-top: -12px !important; color: var(--muted); font-size: 15px; }
+.error-page .btn { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; }
+
+/* Each piece rises in after the one before it (--i), and the mark draws its line, then its dot. */
+@media (prefers-reduced-motion: no-preference) {
+  .error-page > * { opacity: 0; transform: translateY(8px); animation: error-enter 0.6s var(--ease) forwards; animation-delay: calc(var(--i, 0) * 90ms); }
+  .error-mark-line { stroke-dasharray: 1; stroke-dashoffset: 1; animation: error-draw 0.9s var(--ease) 0.25s forwards; }
+  .error-mark-dot { opacity: 0; transform-origin: 25px 10.5px; transform: scale(0.4); animation: error-dot 0.35s var(--ease) 1.05s forwards; }
+}
+@keyframes error-enter { to { opacity: 1; transform: none; } }
+@keyframes error-draw { to { stroke-dashoffset: 0; } }
+@keyframes error-dot { to { opacity: 1; transform: none; } }

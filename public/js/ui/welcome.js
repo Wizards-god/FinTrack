@@ -16,6 +16,7 @@ export function welcomeHtml(problem) {
     </div>
     ${canConnect ? '' : `<div class="warn-box">Add your Google OAuth client ID to <code>js/config.js</code> to connect. SETUP.md has the 5-minute steps.</div>`}
     ${problem ? `<div class="warn-box">${escapeHtml(problem)}</div>` : ''}
-    <p class="fine">Read-only access. FinTrack can't change anything in your Drive, and your data only travels between Google and this device.</p>
+    <p class="fine">FinTrack only reads your Drive. It asks again before it saves your edits, and even then it can only touch files it made itself. Your data only travels between Google and this device.</p>
+    <p class="fine welcome-links"><a href="/about">About</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
   </div></div>`;
 }
