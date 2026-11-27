@@ -32,6 +32,9 @@ enum class ButtonStyle {
 
     /** Just text in the accent color: the least important action. */
     TEXT,
+
+    /** Just text in red: an action that deletes something ("Sign out anyway"). */
+    DANGER,
 }
 
 private const val DISABLED_ALPHA = 0.45f
@@ -50,12 +53,13 @@ fun FinTrackButton(
     val background = when (style) {
         ButtonStyle.PRIMARY -> colors.accent
         ButtonStyle.TONAL -> colors.surfaceRaised
-        ButtonStyle.TEXT -> Color.Transparent
+        ButtonStyle.TEXT, ButtonStyle.DANGER -> Color.Transparent
     }
     val contentColor = when (style) {
         ButtonStyle.PRIMARY -> colors.onAccent
         ButtonStyle.TONAL -> colors.text
         ButtonStyle.TEXT -> colors.accent
+        ButtonStyle.DANGER -> colors.negative
     }
 
     Row(

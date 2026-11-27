@@ -72,10 +72,12 @@ import me.parjanya.fintrack.ui.charts.ChartPoint
 import me.parjanya.fintrack.ui.charts.LineChart
 import me.parjanya.fintrack.ui.charts.MonthlySpendingCard
 import me.parjanya.fintrack.ui.components.AmountText
+import me.parjanya.fintrack.ui.components.BannerStack
 import me.parjanya.fintrack.ui.components.Card
 import me.parjanya.fintrack.ui.components.CardLink
 import me.parjanya.fintrack.ui.components.EmptyState
 import me.parjanya.fintrack.ui.components.FinTrackScreen
+import me.parjanya.fintrack.ui.components.FlaggedRow
 import me.parjanya.fintrack.ui.components.NoteBox
 import me.parjanya.fintrack.ui.components.OneTimeLine
 import me.parjanya.fintrack.ui.components.PeriodPicker
@@ -83,6 +85,7 @@ import me.parjanya.fintrack.ui.components.PeriodSelection
 import me.parjanya.fintrack.ui.components.TransactionRow
 import me.parjanya.fintrack.ui.components.hiddenWhenPrivate
 import me.parjanya.fintrack.ui.components.pressable
+import me.parjanya.fintrack.ui.components.rememberWaitingOnPhoneBanner
 import me.parjanya.fintrack.ui.icons.FinTrackIcons
 import me.parjanya.fintrack.ui.navigation.PageContext
 import me.parjanya.fintrack.ui.navigation.Route
@@ -138,11 +141,16 @@ fun OverviewScreen(page: PageContext) {
     // The budgets sheet, open or not.
     var isEditingBudgets by rememberSaveable { mutableStateOf(false) }
 
+    val waitingOnPhoneNotice = rememberWaitingOnPhoneBanner(page)
+
     FinTrackScreen(
         title = "Overview",
         subtitle = "$greeting $what.",
         actions = { StandardBarActions(page) },
     ) {
+        if (waitingOnPhoneNotice != null) {
+            item(key = "waiting-on-phone") { BannerStack(listOf(waitingOnPhoneNotice)) }
+        }
         item(key = "period") {
             PeriodPicker(page.periodSelection, database, page.realToday, page.actions.selectPeriod)
         }
@@ -559,6 +567,7 @@ private fun NeedsALookCard(page: PageContext, transactions: List<Transaction>, t
 
     val flagged = remember(database) { database.transactions.filter { transaction -> transaction.flag != null } }
     val unusual = rememberUnusualActivity(page).needsALook
+    val refused = page.failedEdits // changes and notes the nightly sync couldn't apply (shown on Review)
 
     // The alerts Subscription watch is showing, worked out the same way it does.
     val subscriptionAlerts = remember(database, page.today, page.settings) {
@@ -570,8 +579,9 @@ private fun NeedsALookCard(page: PageContext, transactions: List<Transaction>, t
         ).alerts
     }
 
-    // "2 items Claude couldn't settle alone · 5 unusual things to check · 1 subscription alert"
+    // "1 change couldn't be applied · 2 items Claude couldn't settle alone · 5 unusual things to check · 1 subscription alert"
     val waiting = mutableListOf<String>()
+    if (refused.isNotEmpty()) waiting.add("${countOf(refused.size, "change")} couldn't be applied")
     if (flagged.isNotEmpty()) waiting.add("${countOf(flagged.size, "item")} Claude couldn't settle alone")
     if (unusual.isNotEmpty()) waiting.add("${countOf(unusual.size, "unusual thing")} to check")
     // The Review link is only for things that are in Review, so this is decided before the alerts are added.
@@ -595,7 +605,7 @@ private fun NeedsALookCard(page: PageContext, transactions: List<Transaction>, t
         if (subscriptionAlerts.isNotEmpty()) SubscriptionAlertRow(subscriptionAlerts, onClick = { page.actions.open(Route.Subscriptions) })
 
         for (transaction in flagged.take(FLAGGED_PREVIEW_COUNT)) {
-            TransactionRow(database, transaction, onClick = { page.actions.openTransaction(transaction) }, showDate = true, showFlagReason = true)
+            FlaggedRow(page, transaction)
         }
 
         val moneyInSources = totals.moneyInByCategory.entries.sortedByDescending { (_, amount) -> amount }

@@ -21,9 +21,11 @@ import me.parjanya.fintrack.data.RememberedSource
 import me.parjanya.fintrack.data.drive.AccessTokenResult
 import me.parjanya.fintrack.data.drive.DriveClient
 import me.parjanya.fintrack.data.drive.SignInNeeded
+import me.parjanya.fintrack.core.format.syncIsLate
 import me.parjanya.fintrack.notify.HeadsUps
 import java.io.IOException
 import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZonedDateTime
@@ -81,10 +83,7 @@ class DailySyncWorker(context: Context, parameters: WorkerParameters) : Coroutin
         return when (access) {
             is AccessTokenResult.Granted -> syncWith(app, access.token, isSecondTry = false)
             // Google wants the consent screen again, which needs you. Say so and wait for tomorrow.
-            is AccessTokenResult.NeedsConsent -> {
-                if (preferences.notificationsEnabled) app.notifier.postSignInNeeded()
-                Result.success()
-            }
+            is AccessTokenResult.NeedsConsent -> askToSignInAgain(app)
             is AccessTokenResult.Failed -> retryOrGiveUp()
         }
     }
@@ -114,15 +113,44 @@ class DailySyncWorker(context: Context, parameters: WorkerParameters) : Coroutin
             // Then whatever else is new: unusual activity, a budget over, money getting tight.
             // Each is remembered once sent, so a retried sync never repeats them.
             HeadsUps.sendNew(app, data)
+
+            // And if tonight's run never happened, say so (once for each missed night).
+            warnIfTheNightlySyncDidNotRun(app, data.database.lastSyncAt)
             Result.success()
         } catch (_: SignInNeeded) {
             // The token had gone stale. Drop it and try once more with a fresh one.
             app.googleAuth.forgetToken(token)
-            val freshAccess = if (isSecondTry) null else app.googleAuth.accessToken(canSave = app.preferences.values.first().savingAllowed)
-            if (freshAccess is AccessTokenResult.Granted) syncWith(app, freshAccess.token, isSecondTry = true) else retryOrGiveUp()
+            // Drive refused a fresh token too: only signing in again will help.
+            if (isSecondTry) return askToSignInAgain(app)
+            when (val freshAccess = app.googleAuth.accessToken(canSave = app.preferences.values.first().savingAllowed)) {
+                is AccessTokenResult.Granted -> syncWith(app, freshAccess.token, isSecondTry = true)
+                is AccessTokenResult.NeedsConsent -> askToSignInAgain(app)
+                is AccessTokenResult.Failed -> retryOrGiveUp()
+            }
         } catch (_: IOException) {
             retryOrGiveUp()
         }
+    }
+
+    /**
+     * "Open FinTrack to sign in again". Always posted, whatever the morning summary switch says: without
+     * signing in nothing syncs any more, and the numbers go quietly out of date. Nothing more to try today.
+     */
+    private fun askToSignInAgain(app: FinTrackApplication): Result {
+        app.notifier.postSignInNeeded()
+        return Result.success()
+    }
+
+    /**
+     * One discreet heads-up when the data just downloaded is 27 hours old or more, meaning the nightly sync
+     * didn't run. It is remembered by the meta.updated it was posted for, so a sync retried (or run again in
+     * the app) the same morning doesn't repeat it, and it comes again for the next missed night. It is sent
+     * even when the morning summary is switched off.
+     */
+    private suspend fun warnIfTheNightlySyncDidNotRun(app: FinTrackApplication, lastSyncAt: String) {
+        if (!syncIsLate(lastSyncAt, Instant.now())) return
+        if (app.preferences.values.first().lateSyncAlertedFor == lastSyncAt) return
+        if (app.notifier.postSyncDidntRun()) app.preferences.setLateSyncAlertedFor(lastSyncAt)
     }
 
     private fun retryOrGiveUp(): Result = if (runAttemptCount < MOST_TRIES) Result.retry() else Result.failure()

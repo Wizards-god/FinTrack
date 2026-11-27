@@ -59,6 +59,7 @@ import me.parjanya.fintrack.AppViewModel
 import me.parjanya.fintrack.SyncStatus
 import me.parjanya.fintrack.core.data.AppSettings
 import me.parjanya.fintrack.core.data.Database
+import me.parjanya.fintrack.core.data.FailedEdit
 import me.parjanya.fintrack.core.finance.activeAnomalies
 import me.parjanya.fintrack.ui.screens.ask.AskScreen
 import me.parjanya.fintrack.ui.screens.compare.CompareScreen
@@ -100,17 +101,17 @@ private const val BOTTOM_FADE_SOLID_FROM = 0.62f
 
 /**
  * Everything waiting on you: flagged transactions, receipts that never matched, card stretches
- * with no screenshot, and unusual activity you haven't marked as fine yet. The same count as the
- * website's review badge.
+ * with no screenshot, unusual activity you haven't marked as fine yet, and changes or notes the nightly
+ * sync couldn't apply. The same count as the website's review badge.
  *
  * @param today the day the numbers are worked out for (the unusual items are judged as of then)
  */
-private fun needsReviewCount(database: Database, settings: AppSettings, today: LocalDate): Int {
+private fun needsReviewCount(database: Database, settings: AppSettings, today: LocalDate, failedEdits: List<FailedEdit>): Int {
     val flagged = database.transactions.count { transaction -> transaction.flag != null }
     val staleReceipts = database.pendingReceipts.count { receipt -> receipt.isStale }
     val cardGaps = database.card?.gaps?.size ?: 0
     val unusualActivity = activeAnomalies(database, settings.dismissed, today).size
-    return flagged + staleReceipts + cardGaps + unusualActivity
+    return flagged + staleReceipts + cardGaps + unusualActivity + failedEdits.size
 }
 
 /**
@@ -124,6 +125,8 @@ fun AppFrame(
     syncStatus: SyncStatus,
     pendingLink: Route?,
     onLinkOpened: () -> Unit,
+    noteRequest: String?,
+    onNoteRequestHandled: () -> Unit,
     onSetNotificationsEnabled: (Boolean) -> Unit,
     onSetAppLockEnabled: (Boolean) -> Unit,
 ) {
@@ -153,11 +156,15 @@ fun AppFrame(
             sendSampleNotification = viewModel::sendSampleNotification,
             syncNow = viewModel::syncFromDrive,
             signOut = viewModel::signOut,
+            sendThenSignOut = viewModel::sendThenSignOut,
             addNote = viewModel::addNote,
             undoNote = viewModel::undoNote,
+            noteRequestHandled = onNoteRequestHandled,
             saveEdits = viewModel::saveChange,
             showMessage = { message -> Toast.makeText(context, message, Toast.LENGTH_SHORT).show() },
             changeSettings = viewModel::changeSettings,
+            redoFailedChange = viewModel::redoFailedChange,
+            dismissFailed = viewModel::dismissFailed,
             undoChange = viewModel::undoChange,
             exitDemo = viewModel::exitDemo,
             openExport = { isExporting = true },
@@ -165,15 +172,20 @@ fun AppFrame(
         )
     }
 
-    val reviewCount = remember(ready.database, ready.settings.dismissed, ready.today) {
-        needsReviewCount(ready.database, ready.settings, ready.today)
+    val failedEdits by viewModel.failedEdits.collectAsStateWithLifecycle()
+    val reviewCount = remember(ready.database, ready.settings.dismissed, ready.today, failedEdits) {
+        needsReviewCount(ready.database, ready.settings, ready.today, failedEdits)
     }
     val notes by viewModel.notes.collectAsStateWithLifecycle()
+    val waitingOnPhone by viewModel.waitingOnPhone.collectAsStateWithLifecycle()
+    val needsSignIn by viewModel.needsSignIn.collectAsStateWithLifecycle()
 
-    // The notices every page shows under its title: offline, the sync's alerts, a late sync, a saved copy.
+    // The notices every page shows under its title: offline, the sync's alerts, a late sync, an incomplete
+    // download, a saved copy.
     val isOnline = rememberIsOnline()
     val hasSyncedThisSession by viewModel.hasSyncedThisSession.collectAsStateWithLifecycle()
-    // "Synced 35 h ago" turns into the late-sync banner as time passes, so the clock is checked once a minute.
+    val downloadLooksIncomplete by viewModel.downloadLooksIncomplete.collectAsStateWithLifecycle()
+    // "Synced 26 h ago" turns into the late-sync banner as time passes, so the clock is checked once a minute.
     var now by remember { mutableStateOf(Instant.now()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -181,8 +193,20 @@ fun AppFrame(
             now = Instant.now()
         }
     }
-    val banners = remember(ready.database, now, isOnline, hasSyncedThisSession) {
-        pageBanners(ready.database, now, isOnline, hasSyncedThisSession, refresh = viewModel::syncFromDrive)
+    val banners = remember(ready.database, now, isOnline, hasSyncedThisSession, preferences.lateNoticeHiding, downloadLooksIncomplete) {
+        pageBanners(
+            database = ready.database,
+            now = now,
+            isOnline = isOnline,
+            hasSyncedThisSession = hasSyncedThisSession,
+            lateNoticeHiding = preferences.lateNoticeHiding,
+            downloadLooksIncomplete = downloadLooksIncomplete,
+            refresh = viewModel::syncFromDrive,
+            hideLateNotice = {
+                viewModel.hideLateNotice()
+                Toast.makeText(context, "Hidden until tomorrow", Toast.LENGTH_SHORT).show() // the website's words
+            },
+        )
     }
     val page = PageContext(
         database = ready.database,
@@ -202,6 +226,10 @@ fun AppFrame(
         notes = notes,
         signedInEmail = preferences.signedInEmail,
         savingAllowed = preferences.savingAllowed,
+        waitingOnPhone = waitingOnPhone,
+        needsSignIn = needsSignIn,
+        failedEdits = failedEdits,
+        noteRequest = noteRequest,
         actions = actions,
     )
 

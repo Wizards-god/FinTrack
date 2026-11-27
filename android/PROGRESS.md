@@ -40,6 +40,17 @@ it at the end of each step, not only at the end of a session. What the app is an
   widget line and the PDF. 110 tests in 26 suites now compare it with the website. Built and tested, not
   yet tried on the phone. Until the website's branch is merged to `main`, run Gradle with
   `-Pfintrack.websiteRef=one-time-web`, and run `updateAppCopies` again after the merge.
+- The improvements (Nov 27), matching the website's `improve-web` branch (not merged yet: run Gradle with
+  `-Pfintrack.websiteRef=improve-web` and `updateAppCopies` again after the merge). 129 tests in 30 suites.
+  - A missed nightly run: the late rule is 27 hours; "Nothing new, hide for a day" on the notice; an "as of"
+    line on all four widgets, amber when late; the morning summary's first line says the data is old; one
+    discreet heads-up per missed night from the 5 am sync; the sign-in notification whatever the summary
+    switch says.
+  - Review's **Couldn't apply** card from `meta.processed` (Redo, Dismiss), counted in the badge and Overview.
+  - "N changes waiting on this phone" with Sign in / Sync now; Sign out asks first and offers Send first.
+  - Quick capture: the "Note for tonight" shortcut and sharing text to FinTrack; **Looks right** on each flagged
+    row (Review and Overview) and **Mark all as right**.
+  - A download is checked before it replaces the saved copy (notice if it fails); one earlier saved copy is kept.
 - Lock FinTrack (fingerprint / face / PIN, 60 s grace, blank Recents), Export a PDF (Share or Download),
   the verse at the foot of every page (exported from public/js/data/verses.js at build time).
 - One UI styling, fonts, four glass widgets, shortcuts, `fintrack://open/<page>` links, 5 am sync,
@@ -53,6 +64,10 @@ it at the end of each step, not only at the end of a session. What the app is an
 
 - [ ] Drive with real data: the owner has signed in and the fingerprint lock works (Nov 24, the
       owner's report). A sync, a note and an edit end to end against their Drive are still unchecked.
+
+- [ ] The Nov 27 improvements are built and tested, not tried on the phone. Worth a look there: the widgets'
+      "as of" line on the 3x1 widget, the five shortcuts (a launcher may show only four), sharing text to
+      FinTrack, Sign out with something waiting, and the consent screen moved to production (README).
 
 - [x] Releases: `.github/workflows/release.yml` builds and publishes the APK on every push to
       `android` (the `ANDROID_DEBUG_KEYSTORE` secret is set; README, "Releases from GitHub").

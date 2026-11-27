@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -27,12 +28,17 @@ import me.parjanya.fintrack.core.data.Change
 import me.parjanya.fintrack.core.data.CHANGE_FORMAT_VERSION
 import me.parjanya.fintrack.core.data.Edit
 import me.parjanya.fintrack.core.data.SettingsChange
+import me.parjanya.fintrack.core.data.FailedEdit
+import me.parjanya.fintrack.core.data.WaitingOnPhone
+import me.parjanya.fintrack.core.data.failedEdits
 import me.parjanya.fintrack.core.data.problemWith
 import me.parjanya.fintrack.core.data.DataSource
 import me.parjanya.fintrack.core.data.Database
 import me.parjanya.fintrack.core.finance.referenceDate
+import me.parjanya.fintrack.core.format.hideLateSyncNoticeFor
 import me.parjanya.fintrack.core.format.parseTimestamp
 import me.parjanya.fintrack.data.AppFont
+import me.parjanya.fintrack.data.IncompleteDownload
 import me.parjanya.fintrack.data.PendingNote
 import me.parjanya.fintrack.data.SyncCancelled
 import me.parjanya.fintrack.data.PreferenceValues
@@ -132,12 +138,39 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val mutableHasSyncedThisSession = MutableStateFlow(false)
     val hasSyncedThisSession: StateFlow<Boolean> = mutableHasSyncedThisSession.asStateFlow()
 
+    /**
+     * True after a download that failed its checks (core DownloadCheck.kt): the saved copy is what's on screen,
+     * and a notice says so. The next good download clears it.
+     */
+    private val mutableDownloadLooksIncomplete = MutableStateFlow(false)
+    val downloadLooksIncomplete: StateFlow<Boolean> = mutableDownloadLooksIncomplete.asStateFlow()
+
+    /**
+     * True when Google needs you to sign in again before anything can be sent or fetched (its consent screen
+     * was asked for and not finished, or the sign-in expired). Cleared by the next sync that works.
+     */
+    private val mutableNeedsSignIn = MutableStateFlow(false)
+    val needsSignIn: StateFlow<Boolean> = mutableNeedsSignIn.asStateFlow()
+
+    /** Pressed "Send first" on Sign out: once the sync that sends what's waiting has finished, sign out if it all went. */
+    private var signOutAfterSending = false
+
     /** Google's consent screen, waiting to be shown by the activity. Null when there is none. */
     private val mutableConsentScreen = MutableStateFlow<PendingIntent?>(null)
     val consentScreen: StateFlow<PendingIntent?> = mutableConsentScreen.asStateFlow()
 
     /** Notes for the nightly sync that haven't been applied yet (see data/Notes.kt). */
     val notes: StateFlow<List<PendingNote>> = app.notes.all
+
+    /** What is still on this phone and hasn't reached Drive: edits and notes. */
+    val waitingOnPhone: StateFlow<WaitingOnPhone> = combine(app.editQueues.version, app.notes.all) { _, notes ->
+        WaitingOnPhone(edits = app.repository.editsWaitingOnPhone(), notes = notes.count { note -> !note.isSent })
+    }.flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.Eagerly, WaitingOnPhone())
+
+    /** Changes and notes the nightly sync couldn't apply, for Review's "Couldn't apply" card (and its count). */
+    val failedEdits: StateFlow<List<FailedEdit>> = combine(app.repository.current, app.sentItems.memory) { data, memory ->
+        if (data == null) emptyList() else failedEdits(data.database, memory.items, memory.dismissed)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /** The choices kept on this phone. Null until they have been read, so the theme never flashes the wrong way. */
     val preferences: StateFlow<PreferenceValues?> = app.preferences.values
@@ -282,8 +315,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun handleAccess(access: AccessTokenResult) {
         when (access) {
             is AccessTokenResult.Granted -> download(access.token, isSecondTry = false)
-            is AccessTokenResult.NeedsConsent -> mutableConsentScreen.value = access.consentScreen // syncing continues after it
-            is AccessTokenResult.Failed -> mutableSyncStatus.value = SyncStatus.Failed(access.message)
+            is AccessTokenResult.NeedsConsent -> {
+                mutableNeedsSignIn.value = true
+                mutableConsentScreen.value = access.consentScreen // syncing continues after it
+            }
+            is AccessTokenResult.Failed -> {
+                signOutAfterSending = false // it couldn't go, so there is nothing to sign out after
+                mutableSyncStatus.value = SyncStatus.Failed(access.message)
+            }
         }
     }
 
@@ -292,6 +331,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val wasShowingDrive = app.repository.current.value?.database?.source == DataSource.DRIVE
             val data = app.repository.syncFromDrive(token)
             mutableHasSyncedThisSession.value = true
+            mutableDownloadLooksIncomplete.value = false
+            mutableNeedsSignIn.value = false
             if (!wasShowingDrive) pickedPeriod.value = null // first real data: start on its own newest month
             app.preferences.setRememberedSource(RememberedSource.DRIVE)
             DailySync.schedule(app)
@@ -306,12 +347,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 mutableSyncStatus.value = SyncStatus.Idle
             }
+            finishSigningOutAfterSending()
         } catch (_: SyncCancelled) {
             mutableSyncStatus.value = SyncStatus.Idle // signed out while it was downloading: nothing to say
+        } catch (_: IncompleteDownload) {
+            // Not used, and not saved: the copy on the phone stays, and a notice says why it is what you see.
+            signOutAfterSending = false
+            keepSavedCopyAfterIncompleteDownload()
         } catch (_: SignInNeeded) {
             // The token had gone stale. Drop it and try once more with a fresh one.
             app.googleAuth.forgetToken(token)
             if (isSecondTry) {
+                signOutAfterSending = false
+                mutableNeedsSignIn.value = true
                 mutableSyncStatus.value = SyncStatus.Failed("Google sign-in has expired. Try again.")
             } else {
                 when (val fresh = app.googleAuth.accessToken(canSave = savingAllowed())) {
@@ -320,10 +368,29 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         } catch (problem: IOException) {
+            signOutAfterSending = false
             mutableSyncStatus.value = SyncStatus.Failed(problem.message ?: "Couldn't reach Google Drive.")
         } catch (problem: Exception) {
+            signOutAfterSending = false
             mutableSyncStatus.value = SyncStatus.Failed(problem.message ?: "The database couldn't be read.")
         }
+    }
+
+    /**
+     * A download that failed its checks is not used. The saved copy stays on screen (or comes on screen, when
+     * nothing was showing), and the notice explains. With no saved copy there is nothing to fall back on, so
+     * the problem is said plainly instead. The same as the website's keepSavedCopyAfterIncompleteDownload.
+     */
+    private suspend fun keepSavedCopyAfterIncompleteDownload() {
+        val wasShowingDrive = app.repository.current.value?.database?.source == DataSource.DRIVE
+        val savedCopy = app.repository.showSavedCopyAfterIncompleteDownload()
+        if (savedCopy == null) {
+            mutableSyncStatus.value = SyncStatus.Failed("Tonight's data looks incomplete, and there is no saved copy to show. Try again later.")
+            return
+        }
+        mutableDownloadLooksIncomplete.value = true
+        if (!wasShowingDrive) pickedPeriod.value = null
+        mutableSyncStatus.value = SyncStatus.Idle
     }
 
     /**
@@ -502,12 +569,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     /** "Sign out" in Accounts: deletes the copy on this phone and stops the daily sync. */
     fun signOut() {
+        signOutAfterSending = false
         viewModelScope.launch {
             DailySync.cancel(app)
             app.preferences.setRememberedSource(RememberedSource.NONE)
             pickedPeriod.value = null
             mutableSyncStatus.value = SyncStatus.Idle
             mutableHasSyncedThisSession.value = false
+            mutableDownloadLooksIncomplete.value = false
+            mutableNeedsSignIn.value = false
             app.preferences.setSavingAllowed(false)
             app.preferences.setSignedInEmail("")
             app.notes.forgetAll()
@@ -515,9 +585,62 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * "Send first" in Accounts' Sign out: runs a sync, which sends what's waiting on the phone, and signs out
+     * once it has all gone. If something couldn't go (offline, sign-in needed) you stay signed in and the
+     * changes stay on the phone, so nothing is lost by trying.
+     */
+    fun sendThenSignOut() {
+        signOutAfterSending = true
+        syncFromDrive()
+    }
+
+    /** At the end of a sync that worked: signs out if that was asked for after sending, and everything went. */
+    private fun finishSigningOutAfterSending() {
+        if (!signOutAfterSending) return
+        signOutAfterSending = false
+
+        val stillWaiting = app.repository.editsWaitingOnPhone() + app.notes.all.value.count { note -> !note.isSent }
+        if (stillWaiting == 0) {
+            signOut()
+        } else {
+            mutableSyncStatus.value = SyncStatus.Failed("Some changes haven't reached Drive, so you're still signed in. Try again when you're online.")
+        }
+    }
+
     /** Dismisses a "sync failed" message once it has been read. */
     fun clearSyncProblem() {
         mutableSyncStatus.update { status -> if (status is SyncStatus.Failed) SyncStatus.Idle else status }
+    }
+
+    /* ---------------------------------------------------------------------- */
+    /* Late syncs, and changes the nightly sync couldn't apply                */
+    /* ---------------------------------------------------------------------- */
+
+    /** "Nothing new, hide for a day" on the late-sync notice: it (and the widgets' amber line) stay quiet for 24 hours. */
+    fun hideLateNotice() {
+        val database = app.repository.current.value?.database ?: return
+        viewModelScope.launch {
+            app.preferences.setLateNoticeHiding(hideLateSyncNoticeFor(database.lastSyncAt, Instant.now()))
+            refreshAllWidgets(app)
+        }
+    }
+
+    /**
+     * "Redo" on a refused change: queues the same edits again, and dismisses the old card once they are saved.
+     * Answers why they can't be saved, or "" when they were. (A refused note is redone on Review, which opens
+     * Write a note with its text.)
+     */
+    fun redoFailedChange(failed: FailedEdit): String {
+        val change = failed.change ?: return "That change can't be redone."
+        val problem = saveChange(change.edits)
+        if (problem.isEmpty()) dismissFailed(failed.fileId)
+        return problem
+    }
+
+    /** "Dismiss" on a refused change or note: hides it on this phone. */
+    fun dismissFailed(fileId: String) {
+        viewModelScope.launch(Dispatchers.IO) { app.sentItems.dismiss(fileId) }
     }
 
     /* ---------------------------------------------------------------------- */

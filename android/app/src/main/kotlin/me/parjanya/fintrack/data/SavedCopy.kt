@@ -3,6 +3,10 @@
 // It is the Drive files themselves (meta.json, txns-2026-10.json, …, app-settings.json) saved as they
 // were downloaded, in the app's private storage, where no other app can read them. Android leaves
 // this folder out of backups (see res/xml/data_extraction_rules.xml), and signing out deletes it.
+//
+// One generation back is kept as well: when a new copy replaces the saved one, the old one is moved aside
+// instead of deleted. It is only read if the newest copy can't be (damaged), so a bad write never leaves
+// the phone with nothing to show.
 
 package me.parjanya.fintrack.data
 
@@ -27,6 +31,7 @@ private const val INFO_FILE_NAME = "saved-copy.json"
 class SavedCopy(context: Context) {
     private val folder = File(context.filesDir, "database")
     private val incomingFolder = File(context.filesDir, "database-incoming")
+    private val previousFolder = File(context.filesDir, "database-previous")
 
     /**
      * Replaces the saved copy with freshly downloaded files.
@@ -43,7 +48,9 @@ class SavedCopy(context: Context) {
         }
         File(incomingFolder, INFO_FILE_NAME).writeText(Json.encodeToString(SavedCopyInfo.serializer(), SavedCopyInfo(fetchedAt, folderId)), Charsets.UTF_8)
 
-        folder.deleteRecursively()
+        // The copy being replaced becomes the previous one (the one before that is dropped).
+        previousFolder.deleteRecursively()
+        if (folder.isDirectory && !folder.renameTo(previousFolder)) folder.deleteRecursively()
         if (!incomingFolder.renameTo(folder)) {
             // Renaming failed (it shouldn't, inside one folder): copy instead.
             incomingFolder.copyRecursively(folder, overwrite = true)
@@ -66,8 +73,14 @@ class SavedCopy(context: Context) {
         }
     }
 
-    /** The saved copy as a raw database, or null when there is none or it can't be read. */
-    fun read(): RawDatabase? {
+    /**
+     * The saved copy as a raw database, or null when there is none or it can't be read. When the newest
+     * copy is damaged, the one before it is used.
+     */
+    fun read(): RawDatabase? = readFolder(folder) ?: readFolder(previousFolder)
+
+    /** The raw database in one of the saved folders, or null when there is none or it can't be read. */
+    private fun readFolder(folder: File): RawDatabase? {
         if (!folder.isDirectory) return null
         return try {
             val info = File(folder, INFO_FILE_NAME).takeIf { file -> file.isFile }
@@ -90,5 +103,6 @@ class SavedCopy(context: Context) {
     fun delete() {
         folder.deleteRecursively()
         incomingFolder.deleteRecursively()
+        previousFolder.deleteRecursively()
     }
 }

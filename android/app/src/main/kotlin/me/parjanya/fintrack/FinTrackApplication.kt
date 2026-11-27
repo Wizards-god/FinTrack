@@ -14,6 +14,7 @@ import me.parjanya.fintrack.data.AppPreferences
 import me.parjanya.fintrack.data.DatabaseRepository
 import me.parjanya.fintrack.data.EditQueues
 import me.parjanya.fintrack.data.Notes
+import me.parjanya.fintrack.data.SentItems
 import me.parjanya.fintrack.data.drive.GoogleAuth
 import me.parjanya.fintrack.export.forgetOldReports
 import me.parjanya.fintrack.notify.Notifier
@@ -22,10 +23,11 @@ import me.parjanya.fintrack.widget.refreshAllWidgets
 class FinTrackApplication : Application() {
     val preferences: AppPreferences by lazy { AppPreferences(this) }
     val editQueues: EditQueues by lazy { EditQueues(this) }
-    val repository: DatabaseRepository by lazy { DatabaseRepository(this, editQueues) }
+    val sentItems: SentItems by lazy { SentItems(this) }
+    val repository: DatabaseRepository by lazy { DatabaseRepository(this, editQueues, sentItems) }
     val googleAuth: GoogleAuth by lazy { GoogleAuth(this) }
     val notifier: Notifier by lazy { Notifier(this) }
-    val notes: Notes by lazy { Notes(this) }
+    val notes: Notes by lazy { Notes(this, sentItems) }
 
     /** Work that belongs to the whole process rather than to one screen. */
     private val processScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

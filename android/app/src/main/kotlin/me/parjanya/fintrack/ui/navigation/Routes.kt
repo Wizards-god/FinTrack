@@ -129,6 +129,13 @@ fun routeForWebsiteLink(href: String?): Route? {
     }
 }
 
+/** True for fintrack://open/note, the "Note for tonight" shortcut: it opens Review's Write a note rather than a page of its own. */
+fun isNoteLink(link: Uri?): Boolean {
+    if (link == null || link.scheme != LINK_SCHEME) return false
+    val page = (if (link.host == LINK_HOST) link.pathSegments.firstOrNull() else link.host)
+    return page == "note"
+}
+
 /**
  * The page a link asks for, or null when the link isn't one of FinTrack's.
  * App shortcuts, widgets, notifications and Samsung Routines open the app with these links, in two

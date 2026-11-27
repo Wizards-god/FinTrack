@@ -33,9 +33,13 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.parjanya.fintrack.ui.navigation.AppFrame
 import me.parjanya.fintrack.ui.navigation.Route
+import me.parjanya.fintrack.ui.navigation.isNoteLink
 import me.parjanya.fintrack.ui.navigation.routeForLink
 import me.parjanya.fintrack.ui.screens.welcome.WelcomeScreen
 import me.parjanya.fintrack.ui.theme.FinTrackTheme
+
+/** A note is a few lines; this only stops a huge share from filling the box (the website's MOST_TO_TYPE). */
+private const val MOST_SHARED_TEXT_KEPT = 4000
 
 // A FragmentActivity (a ComponentActivity with fragments) because Android's fingerprint prompt needs one.
 class MainActivity : FragmentActivity() {
@@ -50,6 +54,12 @@ class MainActivity : FragmentActivity() {
     /** A page a shortcut, widget or notification asked for (fintrack://open/…), until it has been opened. */
     private var pendingLink by mutableStateOf<Route?>(null)
 
+    /**
+     * Write a note was asked for ("Note for tonight" shortcut, or text shared to FinTrack), until Review has
+     * opened it: the text to start the note with, "" for an empty note, null when nobody asked.
+     */
+    private var noteRequest by mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // The splash screen stays up until the app knows what to show and how (theme, data), so the
         // first thing you see is the real first screen, never a blank flash.
@@ -59,7 +69,7 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
 
         // Only a link that started the app counts; after a rotation the page is already open.
-        if (savedInstanceState == null) pendingLink = routeForLink(intent?.data)
+        if (savedInstanceState == null) askedFor(intent)
 
         setContent {
             val state by viewModel.state.collectAsStateWithLifecycle()
@@ -176,6 +186,8 @@ class MainActivity : FragmentActivity() {
                         syncStatus = syncStatus,
                         pendingLink = pendingLink,
                         onLinkOpened = { pendingLink = null },
+                        noteRequest = noteRequest,
+                        onNoteRequestHandled = { noteRequest = null },
                         onSetNotificationsEnabled = setNotificationsEnabled,
                         onSetAppLockEnabled = setAppLockEnabled,
                     )
@@ -188,7 +200,28 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        routeForLink(intent.data)?.let { route -> pendingLink = route }
+        askedFor(intent)
+    }
+
+    /**
+     * Works out what a link, shortcut or share asked for. Text shared to FinTrack (ACTION_SEND) and the
+     * "Note for tonight" shortcut (fintrack://open/note) open Review with Write a note.
+     */
+    private fun askedFor(intent: Intent?) {
+        val sharedText = if (intent?.action == Intent.ACTION_SEND) intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() else null
+        if (sharedText != null) {
+            pendingLink = Route.Review
+            noteRequest = sharedText.take(MOST_SHARED_TEXT_KEPT)
+            return
+        }
+
+        val link = intent?.data
+        if (isNoteLink(link)) {
+            pendingLink = Route.Review
+            noteRequest = ""
+            return
+        }
+        routeForLink(link)?.let { route -> pendingLink = route }
     }
 
     override fun onStart() {

@@ -79,6 +79,16 @@
                 <data android:host="ask" />
             </intent-filter>
 
+            <!--
+                Text shared to FinTrack (from a browser, a message, Google Keep…) opens Review's Write a note with
+                that text filled in, so a thought can be sent to tonight's sync in two taps (MainActivity.askedFor).
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+
             <!-- The shortcuts shown when you press and hold the app icon. -->
             <meta-data
                 android:name="android.app.shortcuts"

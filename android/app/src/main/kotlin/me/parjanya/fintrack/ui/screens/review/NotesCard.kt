@@ -62,12 +62,15 @@ private const val EXAMPLE_LINES = "The cash deposit on Aug 17 was money from hom
     "Always put Walmart under Groceries and don't ask for a receipt\n" +
     "The campus shop charge on Aug 24 was school supplies (Education)"
 
+/**
+ * @param onWriteNote opens the Write a note sheet. Review owns the sheet, because a refused note's Redo and
+ *   the "Note for tonight" shortcut open it too, with their own text.
+ */
 @Composable
-fun NotesCard(page: PageContext) {
+fun NotesCard(page: PageContext, onWriteNote: () -> Unit) {
     val colors = FinTrackTheme.colors
     val type = FinTrackTheme.type
     val isDemo = page.database.source == DataSource.DEMO
-    var isWriting by rememberSaveable { mutableStateOf(false) }
 
     Card(
         title = "Notes for tonight's sync",
@@ -83,7 +86,7 @@ fun NotesCard(page: PageContext) {
             text = "Write a note",
             icon = FinTrackIcons.Edit,
             style = ButtonStyle.PRIMARY,
-            onClick = { isWriting = true },
+            onClick = onWriteNote,
             modifier = Modifier.fillMaxWidth(),
         )
         if (isDemo) {
@@ -94,16 +97,6 @@ fun NotesCard(page: PageContext) {
                 modifier = Modifier.padding(top = 8.dp),
             )
         }
-    }
-
-    if (isWriting) {
-        NoteSheet(
-            onSave = { text ->
-                page.actions.addNote(text)
-                isWriting = false
-            },
-            onDismiss = { isWriting = false },
-        )
     }
 }
 
@@ -129,13 +122,13 @@ private fun WaitingNote(note: PendingNote, isDemo: Boolean, onUndo: () -> Unit) 
     }
 }
 
-/** The sheet a note is written in: a big text box, examples, and Save. */
+/** The sheet a note is written in: a big text box, examples, and Save. [startingText] fills the box (Redo, or text shared to FinTrack). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NoteSheet(onSave: (String) -> Unit, onDismiss: () -> Unit) {
+internal fun NoteSheet(startingText: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
     val colors = FinTrackTheme.colors
     val type = FinTrackTheme.type
-    var text by rememberSaveable { mutableStateOf("") }
+    var text by rememberSaveable { mutableStateOf(startingText) }
     val focus = remember { FocusRequester() }
 
     ModalBottomSheet(

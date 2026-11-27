@@ -27,6 +27,7 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import me.parjanya.fintrack.core.finance.BudgetStatus
 import me.parjanya.fintrack.core.finance.budgetProgress
+import me.parjanya.fintrack.core.format.DataFreshness
 import me.parjanya.fintrack.core.format.formatMoney
 import me.parjanya.fintrack.core.format.formatMonthName
 import java.time.YearMonth
@@ -67,10 +68,10 @@ class BudgetsWidget : GlanceAppWidget() {
                     when {
                         lines == null -> NotConnectedYet(palette)
                         lines.isEmpty() -> {
-                            WidgetLabel("Budgets", palette)
+                            WidgetLabel("Budgets", palette, freshness = input.freshness)
                             Text(text = "Set budgets on the FinTrack website", style = noteStyle(palette.muted))
                         }
-                        else -> BudgetsContent(lines, "Budgets · ${formatMonthName(month)}", palette, portraitHeight)
+                        else -> BudgetsContent(lines, "Budgets · ${formatMonthName(month)}", palette, portraitHeight, input.freshness)
                     }
                 }
             }
@@ -79,12 +80,12 @@ class BudgetsWidget : GlanceAppWidget() {
 }
 
 @Composable
-private fun BudgetsContent(lines: List<BudgetLine>, label: String, palette: WidgetPalette, portraitHeight: Int?) {
+private fun BudgetsContent(lines: List<BudgetLine>, label: String, palette: WidgetPalette, portraitHeight: Int?, freshness: DataFreshness?) {
     // As many budgets as the widget's height has room for (its portrait height when the launcher says it); at least one.
     val height = portraitHeight?.dp ?: LocalSize.current.height
     val room = ((height - HEIGHT_FOR_LABEL_AND_PADDING) / HEIGHT_PER_BUDGET).toInt().coerceAtLeast(1)
 
-    WidgetLabel(label, palette)
+    WidgetLabel(label, palette, freshness = freshness)
     // Each budget is one container: a Glance column shows at most 10 children, so four loose pieces
     // per budget would quietly cut the list off after the second.
     for (line in lines.take(room)) {

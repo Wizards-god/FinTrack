@@ -27,6 +27,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import me.parjanya.fintrack.core.data.SENT_KIND_NOTE
+import me.parjanya.fintrack.core.data.SentItem
+import me.parjanya.fintrack.core.data.titleOfNote
 import me.parjanya.fintrack.data.drive.DriveClient
 import java.io.File
 import java.time.LocalDateTime
@@ -56,7 +59,11 @@ data class PendingNote(
 
 private val notesJson = Json { ignoreUnknownKeys = true }
 
-class Notes(context: Context) {
+/**
+ * @param sentItems where what was sent is remembered by Drive id, so a note the nightly sync refuses can be
+ *   named on Review and redone
+ */
+class Notes(context: Context, private val sentItems: SentItems) {
     private val file = File(context.filesDir, "notes.json")
 
     /** Only one change to the list at a time (a sync and an Undo could otherwise cross). */
@@ -101,6 +108,13 @@ class Notes(context: Context) {
             // A sent note that's no longer in the FinTrack folder has been applied and moved to Processed.
             val stillWaiting = drive.listAppFiles(inboxFolderId, NOTE_FILE_KIND).map { driveFile -> driveFile.id }.toSet()
             save(mutableAll.value.filter { note -> !note.isSent || note.fileId in stillWaiting })
+
+            // Remember the ones waiting in the folder, so a refusal from tonight's run can say which note it was.
+            sentItems.remember(
+                mutableAll.value.filter { note -> note.isSent }.map { note ->
+                    SentItem(fileId = note.fileId, kind = SENT_KIND_NOTE, title = titleOfNote(note.text), text = note.text)
+                },
+            )
         }
     }
 

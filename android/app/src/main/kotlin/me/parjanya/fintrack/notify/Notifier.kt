@@ -16,6 +16,10 @@
 // Besides the morning summary there are the heads-ups the website sends after a sync: new unusual
 // activity, a budget over or heading over, and money getting tight. They are posted the same way
 // (see postHeadsUp); notify/HeadsUps.kt decides which ones are due.
+//
+// Two are about the sync itself and never carry anything private: "Open FinTrack to sign in again" and
+// "FinTrack's nightly sync didn't run". Both are posted whatever the morning summary switch says
+// (DailySync decides when), because a missed night or an expired sign-in is worth knowing either way.
 
 package me.parjanya.fintrack.notify
 
@@ -36,9 +40,11 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import me.parjanya.fintrack.MainActivity
 import me.parjanya.fintrack.R
+import me.parjanya.fintrack.core.data.DataSource
 import me.parjanya.fintrack.core.notify.MorningMessage
 import me.parjanya.fintrack.core.notify.morningMessage
 import me.parjanya.fintrack.data.LoadedData
+import java.time.Instant
 import java.time.LocalDate
 
 /** The channel the daily summary arrives on. You can silence or restyle it in the phone's settings. */
@@ -69,6 +75,7 @@ enum class HeadsUpChannel(val id: String, val displayName: String, val descripti
     UNUSUAL_ACTIVITY("unusual-activity", "Unusual activity", "When something new looks unusual", "insights"),
     BUDGETS("budgets", "Budgets", "When a budget is over, or heading over", "overview"),
     FORECAST("forecast", "Money getting tight", "When spendable money looks like it will run short", "spendable"),
+    SYNC_LATE("sync-late", "Late sync", "When the nightly sync didn't run", "overview"),
 }
 
 /** What one notification says. */
@@ -137,8 +144,11 @@ class Notifier(private val context: Context) {
 
         // Amounts only when they're safe: the lock screen will hide them, and Hide amounts is off.
         val amountsAreSafe = lockScreenHidesContent() == true && !amountsHidden
-        val discreet = morningMessage(data.database, data.settings.budgets, today, showAmounts = false)
-        val detailed = if (amountsAreSafe) morningMessage(data.database, data.settings.budgets, today, showAmounts = true) else discreet
+        // Whether the data is old is judged at this moment. The demo's data is always old, so it is judged
+        // as of the morning the message is for.
+        val judgedAt = if (data.database.source == DataSource.DRIVE) Instant.now() else null
+        val discreet = morningMessage(data.database, data.settings.budgets, today, showAmounts = false, now = judgedAt)
+        val detailed = if (amountsAreSafe) morningMessage(data.database, data.settings.budgets, today, showAmounts = true, now = judgedAt) else discreet
 
         val lockScreenVersion = summaryBuilder(discreet).build()
         val notification = summaryBuilder(detailed)
@@ -167,6 +177,18 @@ class Notifier(private val context: Context) {
             .build()
 
         return post(HEADS_UP_NOTIFICATION_ID, notification, tag)
+    }
+
+    /**
+     * "FinTrack's nightly sync didn't run": the data is more than 27 hours old when the daily sync downloads it.
+     * Nothing private in it, so the lock screen shows the same words.
+     *
+     * @return true when it was posted; false when Android won't show notifications (the caller then tries
+     *   again at the next sync rather than remembering it as sent)
+     */
+    fun postSyncDidntRun(): Boolean {
+        val text = NotificationText(title = "FinTrack's nightly sync didn't run", body = "Your numbers may be out of date.")
+        return postHeadsUp(HeadsUpChannel.SYNC_LATE, tag = "sync-late", full = text, lockScreen = text)
     }
 
     /** The daily sync couldn't run because Google wants you to sign in again. */
