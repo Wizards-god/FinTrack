@@ -38,8 +38,8 @@ the phone.
 - **Edge to edge, predictive back, haptics**: the content runs under the status and gesture bars, the
   back gesture previews where it goes, and taps, tab switches and switches give the light tick One UI's own controls do.
 - **Splash screen**: Android's own, held until the first real screen is ready (no blank flash).
-- **App shortcuts**: press and hold the icon for Spendable, Activity, Review and Insights. Each can be
-  dragged onto the home screen.
+- **App shortcuts**: press and hold the icon for Note for tonight, Spendable, Review and Insights (a launcher shows
+  at most four, so Activity, one tap away on the tab bar, has none). Each can be dragged onto the home screen.
 - **Widgets** (all stretchable, all hide their amounts with Hide amounts, all redraw after every sync):
   - *Spendable* (3×1): what you can spend, and this month's spending.
   - *Spent this month* (3×2): the total, "+ $389.00 one-time" under it when there is any (and the widget is
@@ -67,7 +67,7 @@ the phone.
   `fintrack://compare?a=2026-09&b=2026-10`, `fintrack://year?y=2025`, `fintrack://streaks?cat=Dining Out`.
 - **Notices at the top of every page**, as on the website: *You're offline* (with how old the saved
   copy is), *Heads up.* for each problem the nightly sync reported, *The nightly sync last ran ...*
-  when that was over 36 hours ago, and *Showing your saved copy from ...* with a Refresh button until a
+  when that was over 27 hours ago (with a *Nothing new, hide for a day* button), and *Showing your saved copy from ...* with a Refresh button until a
   sync works after the app opens. Amounts in a notice blur under Hide amounts. None in the demo.
 
 ## Editing from the app

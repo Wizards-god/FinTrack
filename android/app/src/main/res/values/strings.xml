@@ -5,8 +5,6 @@
     <!-- App shortcuts: press and hold the app icon. The short labels fit under a home-screen pin. -->
     <string name="shortcut_spendable_short">Spendable</string>
     <string name="shortcut_spendable_long">What I can spend</string>
-    <string name="shortcut_activity_short">Activity</string>
-    <string name="shortcut_activity_long">Recent activity</string>
     <string name="shortcut_review_short">Review</string>
     <string name="shortcut_review_long">Things to review</string>
     <string name="shortcut_insights_short">Insights</string>

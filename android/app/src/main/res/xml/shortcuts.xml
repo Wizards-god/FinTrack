@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Press and hold the FinTrack icon to jump straight to a page. Each one opens a fintrack://open/...
      link, which MainActivity turns into a page (see ui/navigation/DeepLinks.kt). Any of them can be
-     dragged onto the home screen, and a Samsung Routine can open them too. -->
+     dragged onto the home screen, and a Samsung Routine can open them too. A launcher shows at most four
+     of these, so there are four: Activity is left out because it is one tap away on the tab bar. -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- "Note for tonight" opens Review with Write a note already open (fintrack://open/note). -->
     <shortcut
@@ -25,18 +26,6 @@
         <intent
             android:action="android.intent.action.VIEW"
             android:data="fintrack://open/spendable"
-            android:targetClass="me.parjanya.fintrack.MainActivity"
-            android:targetPackage="me.parjanya.fintrack" />
-    </shortcut>
-    <shortcut
-        android:enabled="true"
-        android:icon="@drawable/ic_shortcut_activity"
-        android:shortcutId="activity"
-        android:shortcutLongLabel="@string/shortcut_activity_long"
-        android:shortcutShortLabel="@string/shortcut_activity_short">
-        <intent
-            android:action="android.intent.action.VIEW"
-            android:data="fintrack://open/activity"
             android:targetClass="me.parjanya.fintrack.MainActivity"
             android:targetPackage="me.parjanya.fintrack" />
     </shortcut>
