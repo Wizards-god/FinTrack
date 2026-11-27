@@ -28,4 +28,13 @@ jobs:
         run: python sync/validate.py public/demo --strict
 
       - name: Every script in public/js parses
-        run: find public/js -name '*.js' -print0 | xargs -0 -n1 node --check
+        # Each file is checked as a module (.mjs): "node --check" on a plain .js file can miss a real
+        # syntax error, such as a stray apostrophe inside a string.
+        run: |
+          scratch=$(mktemp -d)
+          status=0
+          for file in $(find public/js -name '*.js'); do
+            cp "$file" "$scratch/check.mjs"
+            node --check "$scratch/check.mjs" || { echo "::error file=$file::$file does not parse"; status=1; }
+          done
+          exit $status
