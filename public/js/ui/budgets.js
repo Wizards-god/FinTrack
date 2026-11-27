@@ -40,7 +40,7 @@ export function budgetsCardHtml(database, settings, period) {
         <div><h2 class="card-title">Budgets</h2><p class="card-sub">${escapeHtml(subtitleFor(progress))}</p></div>
         <button type="button" class="btn small" data-action="edit-budgets">${ICONS.edit}Edit budgets</button>
       </div>
-      <div class="budget-rows">${rows.map((row) => budgetRowHtml(row, progress)).join('')}</div>
+      <div class="budget-rows">${rows.map((row) => budgetRowHtml(row, progress) + (row === progress.total ? oneTimeNoteHtml(progress) : '')).join('')}${progress.total ? '' : oneTimeNoteHtml(progress)}</div>
       ${unbudgetedNoteHtml(progress)}
     </section>`;
 }
@@ -103,6 +103,15 @@ function leftOrOverHtml(row) {
   const left = `<span class="num">${formatMoney(row.left)}</span> left`;
   if (row.projected === null) return left;
   return `${left} · on pace for <span class="num">${formatMoney(row.projected)}</span>`;
+}
+
+/**
+ * "+ $389.00 one-time, not counted": one-time purchases are not counted against budgets, so this says
+ * where they went. It sits right under "All spending" (or at the end when there is no overall budget).
+ */
+function oneTimeNoteHtml(progress) {
+  if (!(progress.oneTime > 0.004)) return '';
+  return `<p class="small-print budget-one-time">+ <span class="num">${formatMoney(progress.oneTime)}</span> one-time, not counted</p>`;
 }
 
 /** A line under the bars saying how much went to categories nobody set a budget for (only when some have one). */

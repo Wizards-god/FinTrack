@@ -16,12 +16,14 @@ import re
 import sys
 from collections import Counter, defaultdict
 
-KINDS = {"spend", "refund", "family", "income", "tuition", "transfer", "card_payment", "invest", "void"}
+KINDS = {"spend", "refund", "family", "income", "tuition", "transfer", "card_payment", "invest", "void", "one_off"}
 
-# The kind of category each transaction kind may use. Refunds use spending categories.
+# The kind of category each transaction kind may use. Refunds use spending categories. A one-time purchase
+# (one_off) uses the One-time category and is kept out of regular spending; it may go either way (a refund of
+# one is money in), so it has no required sign below.
 CATEGORY_KIND_FOR = {"spend": "spend", "refund": "spend", "family": "family", "income": "income",
                      "tuition": "tuition", "transfer": "transfer", "card_payment": "card_payment",
-                     "invest": "invest", "void": "void"}
+                     "invest": "invest", "void": "void", "one_off": "one_off"}
 
 # Which way the money must move, seen from the transaction's own account. Other kinds can go either way.
 REQUIRED_SIGN = {"spend": -1, "refund": +1, "family": +1, "income": +1}
@@ -141,6 +143,15 @@ def check_transaction(transaction, where, month, accounts, categories, external_
     elif category_kind != CATEGORY_KIND_FOR[kind]:
         report.error(f"{where}: category {transaction.get('cat')} is a {category_kind} category but kind is {kind}")
 
+    # "was" remembers the spending category a one-time purchase came from. It means nothing on any other kind.
+    if "was" in transaction:
+        if kind != "one_off":
+            report.error(f"{where}: was is only for kind one_off")
+        elif not isinstance(transaction["was"], str) or not transaction["was"]:
+            report.error(f"{where}: was must be a category name")
+        elif categories.get(transaction["was"]) != "spend":
+            report.warn(f"{where}: was {transaction['was']!r} is not a spending category")
+
     if transaction.get("status") and transaction["status"] not in STATUSES:
         report.error(f"{where}: bad status {transaction['status']}")
     if transaction.get("src") and transaction["src"] not in SOURCES:
@@ -211,7 +222,9 @@ def print_report(report, totals_by_month, transactions_by_id):
         totals = totals_by_month[month]
         spent = -totals.get("spend", 0) - totals.get("refund", 0)
         money_in = totals.get("family", 0) + totals.get("income", 0)
-        print(f"{month}: spent ${spent:,.2f} | money in ${money_in:,.2f} (family ${totals.get('family', 0):,.2f})"
+        one_time = -totals.get("one_off", 0)
+        one_time_text = f" | one-time ${one_time:,.2f}" if one_time else ""
+        print(f"{month}: spent ${spent:,.2f}{one_time_text} | money in ${money_in:,.2f} (family ${totals.get('family', 0):,.2f})"
               f" | net ${money_in - spent:,.2f} | invested ${-totals.get('invest', 0):,.2f}")
     flagged = sum(1 for transaction in transactions_by_id.values() if transaction.get("flag"))
     print(f"{len(transactions_by_id)} transactions, {flagged} flagged, {len(report.errors)} errors, {len(report.warnings)} warnings")

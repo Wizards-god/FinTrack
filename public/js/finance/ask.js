@@ -38,11 +38,11 @@ import { median, roundToCents, sumBy } from '../core/math.js';
 import { matchesSearch, parseSearch } from '../data/search-query.js';
 import { budgetProgress } from './budgets.js';
 import { compareHref, percentChange } from './compare.js';
-import { isSpendingKind } from './kinds.js';
+import { isSpendingKind, ONE_TIME_KIND } from './kinds.js';
 import { merchantHref } from './merchants.js';
 import { findRecurring } from './recurring.js';
 import { spendableMoney } from './spendable.js';
-import { firstTransactionDate, merchantKey, referenceDate, spendingByMerchant } from './spending.js';
+import { firstTransactionDate, hasOneTimePart, merchantKey, oneTimeIn, referenceDate, spendingByMerchant } from './spending.js';
 import { summarizeTransactions } from './totals.js';
 
 /* -------------------------------------------------------------------------- */
@@ -152,6 +152,7 @@ const INTENT_LABELS = {
   top: 'Top spending',
   last: 'Latest purchase',
   moneyIn: 'Money in',
+  oneTime: 'One-time purchases',
   invested: 'Money invested',
   saved: 'Money in minus spending',
   spendable: 'What you can spend',
@@ -354,6 +355,8 @@ function phrasesToProtect(catalog) {
   }
 
   for (const category of catalog.categories) {
+    // "One-time" is read as a question of its own (see detectIntent), so its name must stay in the text.
+    if (category.kind === ONE_TIME_KIND) continue;
     const hasAnd = category.words.includes('and');
     const hasQuestionWord = category.words.some((word) => RESERVED_WORDS.has(word));
     if (category.words.length > 1 && (hasAnd || hasQuestionWord)) addIfUsable(category.words);
@@ -851,6 +854,13 @@ function detectIntent(state) {
   // "Where did I buy coffee?" asks for places. "Where did my money go?" is handled with the top lists below.
   const asksWhereBought = peek(state, WHERE_BOUGHT);
 
+  // One-time purchases ("how much one-time this month", "one-time purchases", "how much on One-time"). They are
+  // not part of regular spending, so they have a question of their own rather than being a subject of "total".
+  if (peek(state, /\bone time\b/)) {
+    takeAll(state, /\bone time\b/g);
+    return done('oneTime');
+  }
+
   // "Did I spend more than I made?" is about saving, not about comparing two things.
   if (take(state, /\bmore than (?:i|we) (?:made|make|earned|earn|got|get|received|receive|bring in|brought in)\b/)) {
     options.yesNo = true;
@@ -1209,6 +1219,7 @@ export function parseQuestion(text, database, { today = referenceDate(database) 
 
 /** What to tell someone who adds a subject to a question that can't take one. */
 const EXPLAIN_NO_SUBJECT = {
+  oneTime: 'I can only total all your one-time purchases for a period.',
   spendable: 'This one is about your balance right now.',
   subscriptions: 'I can list all your subscriptions, but not narrow them down.',
   invested: 'I can only total everything you moved to investments.',
@@ -1628,7 +1639,7 @@ export function answerQuestion(text, database, { today = referenceDate(database)
   const answerers = {
     total: answerTotal, compare: answerCompare, count: answerCount, average: answerAverage, biggest: answerBiggest,
     top: answerTop, last: answerLast, moneyIn: answerMoneyIn, invested: answerInvested, saved: answerSaved,
-    budget: answerBudget, show: answerShow,
+    budget: answerBudget, show: answerShow, oneTime: answerOneTime,
   };
   return finish(context, answerers[parsed.intent](context));
 }
@@ -1695,6 +1706,7 @@ function answerTotal(context) {
   if (spent < 0) headline = `Refunds came to ${formatMoney(-spent)} more than purchases${where}${when}.`;
   else if (scope.underWay) headline = `You’ve spent ${formatMoney(spent)}${where} so far${when}.`;
   else headline = `You spent ${formatMoney(spent)}${where}${when}.`;
+  headline += plusOneTime(context, scope);
 
   const extra = transactions.length ? [] : ['Nothing matched in that time.'];
   return {
@@ -1703,6 +1715,65 @@ function answerTotal(context) {
     note: notesFor(context, scope, extra),
     ...spendingEvidence(context, scope, transactions),
   };
+}
+
+/**
+ * " Plus $389.00 one-time, not counted." for a question about all regular spending in a period that
+ * also had one-time purchases. Nothing when the question is narrowed to a subject or to some weekdays
+ * (the one-time purchases wouldn't be part of that anyway), or when there were none.
+ */
+function plusOneTime(context, scope) {
+  const { database, parsed } = context;
+  if (parsed.subjects.length || parsed.weekdayFilter) return '';
+  const inPeriod = database.transactions.filter((transaction) => transaction.date >= scope.from && transaction.date <= scope.to);
+  const oneTime = summarizeTransactions(database, inPeriod).oneTime;
+  return oneTime > 0.004 ? ` Plus ${formatMoney(oneTime)} one-time, not counted.` : '';
+}
+
+/* ---------- one-time: "how much one-time this month?" ---------- */
+
+function answerOneTime(context) {
+  const { database } = context;
+  const { scope, failure } = singleScope(context);
+  if (failure) return failure;
+
+  const transactions = database.transactions.filter((transaction) => (
+    transaction.date >= scope.from && transaction.date <= scope.to && hasOneTimePart(transaction)
+  ));
+  const oneTime = summarizeTransactions(database, transactions).oneTime;
+  const purchases = transactions.filter((transaction) => oneTimeIn(transaction) > 0 && transaction.status !== 'reversed');
+  const when = whenWords(scope.period, null);
+  const understood = [INTENT_LABELS.oneTime, scope.period.chip];
+
+  if (!purchases.length) {
+    return { headline: `You had no one-time purchases${when}.`, understood, note: notesFor(context, scope) };
+  }
+
+  const verb = scope.underWay ? 'You’ve had' : 'You had';
+  const rows = purchases.slice(0, MOST_TOP_ROWS).map((transaction) => ({
+    label: `${transaction.merchant}, ${formatShortDate(transaction.date)}`,
+    value: transaction.wasCategory ? `${formatMoney(oneTimeIn(transaction))} · was ${transaction.wasCategory}` : formatMoney(oneTimeIn(transaction)),
+  }));
+  return {
+    headline: `${verb} ${formatMoney(oneTime)} in one-time purchases${when}, ${countOf(purchases.length, 'purchase')}. They are not counted in your regular spending.`,
+    rows,
+    understood,
+    note: notesFor(context, scope, purchases.length > rows.length ? [`Showing ${rows.length} of ${purchases.length}.`] : []),
+    transactionIds: purchases.map((transaction) => transaction.id),
+    matchCount: purchases.length,
+    activityHref: oneTimeActivityHref(database, scope, purchases),
+  };
+}
+
+/** The Activity link for the one-time purchases in a range, only when its search finds exactly those. */
+function oneTimeActivityHref(database, scope, purchases) {
+  const query = `cat:"one-time" from:${scope.from} to:${scope.to}`;
+  const search = parseSearch(query);
+  if (search.problems.length) return null;
+  const found = database.transactions.filter((transaction) => matchesSearch(transaction, search, database));
+  const expected = new Set(purchases.map((transaction) => transaction.id));
+  const isTheSame = found.length === expected.size && found.every((transaction) => expected.has(transaction.id));
+  return isTheSame ? `/activity?q=${encodeURIComponent(query)}` : null;
 }
 
 /* ---------- show: "show me coffee last month" ---------- */
@@ -2036,7 +2107,7 @@ function answerTop(context) {
   }));
   const extraNote = parsed.options.topKind ? '' : ' Ask for “top merchants” to see places instead.';
   return {
-    headline: `${verb} the most ${preposition} ${leader.label}${where}${soFar(scope)}${when}: ${formatMoney(leader.amount)}, ${share}% of the ${formatMoney(total)} in all.`,
+    headline: `${verb} the most ${preposition} ${leader.label}${where}${soFar(scope)}${when}: ${formatMoney(leader.amount)}, ${share}% of the ${formatMoney(total)} in all.${plusOneTime(context, scope)}`,
     rows,
     understood,
     note: `${notesFor(context, scope)}${entries.length > rowCount ? ` Showing the top ${rowCount} of ${entries.length}.` : ''}${extraNote}`.trim(),

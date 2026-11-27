@@ -54,7 +54,7 @@ Type words to find them anywhere in a transaction (merchant, bank text, note, ca
 | `cat:food` | a category, or a whole group: `cat:food` finds Dining Out and Groceries |
 | `m:target` or `merchant:target` | a merchant |
 | `acct:card` | an account |
-| `type:refund` | a kind: spend, refund, in, family, income, transfer, card, tuition, invest, void |
+| `type:refund` | a kind: spend, refund, in, family, income, transfer, card, tuition, invest, void, onetime |
 | `is:flagged` | also `is:pending`, `is:excluded`, `is:in` (money arrived) and `is:out` (money left) |
 | `has:receipt` | also `has:note` and `has:time` |
 | `on:2026-09-05` | that day (`on:2026-09` is the whole month) |
@@ -79,6 +79,12 @@ What it saves:
 - **Settings:** budgets, items marked as fine, and saved searches, in one file, `FinTrack/Database/app-settings.json`. The nightly job never edits it.
 
 If I'm offline, haven't allowed saving yet, or I'm in the demo, the change is still applied on this device and sent the next time it can be. In the demo nothing is ever sent.
+
+## One-time purchases
+
+A one-off spend (a plane ticket, say) would distort the month, so it goes in its own **One-time** category with its own kind, `one_off`. It stays out of spent this month, per day, pace, projection, budgets, the forecast, streaks and the unusual-activity baselines, but it still shows beside them wherever totals appear: "$851.18 + $389.00 one-time" on Overview, the One-time row (hatched, "Not in the totals above") under spending by category, Flow, Compare, the year in review, a merchant's page, the PDF and Ask ("how much one-time this month"). It still counts as money that left my accounts, so the card check and Spendable stay right, and a flight charged twice is still flagged as a possible duplicate.
+
+A one-time purchase remembers the category it came from ("One-time · was Travel", stored as `was` in the database), and moving it back to a spending category restores it. **Edit** can move any purchase in or out, and an *Unusually large* item has a one-tap **Mark as one-time**. Either way it is the usual category change, so nothing new is sent to Drive.
 
 ## Budgets
 
@@ -148,6 +154,7 @@ To be honest about when they arrive: FinTrack has no server, so nothing can wake
 | `transfer`, `card_payment` | left out | moves between my own accounts, paying the card |
 | `invest` | left out, shown as *invested* | a brokerage |
 | `void` | left out | reversals, account-verification micro-deposits |
+| `one_off` | its own **One-time** total, outside regular spending | a plane ticket |
 
 A wire that's partly tuition gets split. Say $27,000 arrives and $26,491 goes to the university. The $26,491 is tuition pass-through, and only the $509 left over counts as Family Support.
 

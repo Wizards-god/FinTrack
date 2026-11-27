@@ -121,6 +121,8 @@ export function unusualItemHtml(database, anomaly, { showTransactions = false, m
  *   - a category running high links to that category's purchases this month in Activity (there's no
  *     one transaction to open);
  *   - any other item opens its (first) transaction, unless the transactions are listed already;
+ *   - an unusually large purchase also gets "Mark as one-time" (changes the purchase's category to
+ *     One-time; data/changes.js), for a trip or a big one-off buy that isn't part of your normal spending;
  *   - "Looks fine" hides it from now on, and "Restore" brings a hidden one back.
  */
 function unusualItemButtons(anomaly, { showTransactions, markedFine }) {
@@ -138,6 +140,9 @@ function unusualItemButtons(anomaly, { showTransactions, markedFine }) {
     buttons.push(`<a class="btn small" href="${escapeHtml(searchHref)}" aria-label="See ${escapeHtml(anomaly.category)} purchases">See purchases</a>`);
   } else if (!showTransactions) {
     buttons.push(`<button type="button" class="btn small" data-transaction-id="${escapeHtml(anomaly.transactionIds[0])}" aria-label="Details: ${about}">Details</button>`);
+  }
+  if (anomaly.type === 'large') {
+    buttons.push(`<button type="button" class="btn small" data-action="mark-one-time" data-for-transaction="${escapeHtml(anomaly.transactionIds[0])}" aria-label="Mark as one-time: ${about}">Mark as one-time</button>`);
   }
   buttons.push(`<button type="button" class="btn small" data-action="dismiss-insight" data-insight-id="${id}" aria-label="Looks fine: ${about}">Looks fine</button>`);
   return buttons.join('');

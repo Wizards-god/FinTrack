@@ -4,7 +4,7 @@
 
 import { todayIsoDate } from '../core/format.js';
 import { roundToCents } from '../core/math.js';
-import { isSpendingKind } from './kinds.js';
+import { isOneTimeKind, isSpendingKind } from './kinds.js';
 
 /**
  * What one transaction added to spending. A $12 charge adds 12, a $5 refund takes 5 off (−5),
@@ -19,6 +19,23 @@ export function spendingIn(transaction) {
   return roundToCents(spent);
 }
 
+/**
+ * What one transaction added to the one-time total: same signs as spendingIn (a charge adds, a refund
+ * takes off), but only for the parts of kind one_off. These are kept out of regular spending.
+ */
+export function oneTimeIn(transaction) {
+  let oneTime = 0;
+  for (const part of transaction.parts) {
+    if (isOneTimeKind(part.kind)) oneTime += -part.amount;
+  }
+  return roundToCents(oneTime);
+}
+
+/** True when at least part of the transaction is a one-time purchase (or a refund of one). */
+export function hasOneTimePart(transaction) {
+  return transaction.parts.some((part) => isOneTimeKind(part.kind));
+}
+
 /** True when at least part of the transaction is a purchase or a refund. */
 export function countsAsSpending(transaction) {
   return transaction.parts.some((part) => isSpendingKind(part.kind));
@@ -27,14 +44,16 @@ export function countsAsSpending(transaction) {
 /**
  * Every purchase up to `today`, oldest first, as [{ transaction, amount }] with `amount` in positive dollars.
  * Refunds, money in, transfers and cancelled (reversed) charges aren't purchases, so they're left out.
+ * One-time purchases are left out too (they're outside regular spending), unless `includeOneTime` is set:
+ * the duplicate check wants them, since a flight charged twice matters.
  */
-export function purchasesUpTo(database, today) {
+export function purchasesUpTo(database, today, { includeOneTime = false } = {}) {
   const purchases = [];
 
   // database.transactions is newest first; walk it backwards so the list comes out oldest first.
   for (let index = database.transactions.length - 1; index >= 0; index--) {
     const transaction = database.transactions[index];
-    const amount = spendingIn(transaction);
+    const amount = includeOneTime ? roundToCents(spendingIn(transaction) + oneTimeIn(transaction)) : spendingIn(transaction);
     const isPurchase = amount > 0 && transaction.status !== 'reversed';
     if (isPurchase && transaction.date <= today) purchases.push({ transaction, amount });
   }

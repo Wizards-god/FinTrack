@@ -99,7 +99,7 @@ export function budgetProgress(database, budgets, month, { today = referenceDate
   for (const name of Object.keys(categoryLimits)) budgetedSpending += monthTotals.spentByCategory.get(name) || 0;
   const unbudgetedSpending = roundToCents(Math.max(0, monthTotals.spent - budgetedSpending));
 
-  return { month, isCurrentMonth, dayOfMonth, daysInMonth: dayCount, paceShare, total, categories: categoryRows, unbudgetedSpending };
+  return { month, isCurrentMonth, dayOfMonth, daysInMonth: dayCount, paceShare, total, categories: categoryRows, unbudgetedSpending, oneTime: monthTotals.oneTime };
 }
 
 /** The category limits that are real budgets (above zero), as a plain { name: dollars } object. */

@@ -8,7 +8,7 @@
 // −45.00 on Demo Checking means money left checking; +45.00 on the card means the card got paid.
 
 import { roundToCents } from '../core/math.js';
-import { EXCLUDED_KINDS } from '../finance/kinds.js';
+import { EXCLUDED_KINDS, ONE_TIME_CATEGORY, ONE_TIME_GROUP, ONE_TIME_KIND } from '../finance/kinds.js';
 
 /**
  * Turns the raw files (as assembled by database.js) into the database every page works with.
@@ -16,7 +16,7 @@ import { EXCLUDED_KINDS } from '../finance/kinds.js';
  */
 export function buildDatabase(raw) {
   const meta = raw.meta;
-  const categories = new Map((meta.categories || []).map((category) => [category.name, category]));
+  const categories = new Map(categoriesWithOneTime(meta.categories).map((category) => [category.name, category]));
   const accounts = new Map((meta.accounts || []).map((rawAccount) => [rawAccount.id, toAccount(rawAccount)]));
 
   const transactions = raw.txns.map((rawTransaction) => toTransaction(rawTransaction, categories, accounts));
@@ -46,6 +46,17 @@ export function buildDatabase(raw) {
   };
 }
 
+/**
+ * The category list with a "One-time" category in it. The nightly sync adds that category itself once it
+ * knows about one-time purchases; until then (or if a list never had it) this adds it, so it can still be
+ * chosen and shown. A list that already has a category of kind one_off is returned as it is.
+ */
+export function categoriesWithOneTime(categoryList) {
+  const categories = categoryList || [];
+  if (categories.some((category) => category.kind === ONE_TIME_KIND)) return categories;
+  return [...categories, { name: ONE_TIME_CATEGORY, kind: ONE_TIME_KIND, group: ONE_TIME_GROUP }];
+}
+
 /** An account's name, or the name of an outside place like a brokerage, or at worst its raw id. */
 export function accountName(database, accountId) {
   return database.accounts.get(accountId)?.name || database.externalAccounts[accountId] || accountId;
@@ -55,15 +66,15 @@ export function accountName(database, accountId) {
  * Which kinds of category a transaction may be moved to, as a list of category kinds (see finance/kinds.js).
  * Empty means its category can't be changed in the app: transfers, card payments, investing and tuition
  * are about moving money, not spending it, and a split already names its own categories.
- *   a purchase (money out)             → spending categories only
- *   money in (income, Family Support or a refund) → Family Support, income categories or spending (it becomes a refund)
+ *   a purchase (money out)             → spending categories, or One-time
+ *   money in (income, Family Support or a refund) → Family Support, income categories, spending (it becomes a refund) or One-time
  * Works on a built transaction ({ kind, amount, split }) and on a raw one ({ kind, amt, split }) alike.
  */
 export function allowedCategoryKinds(transaction) {
   const amount = transaction.amount ?? transaction.amt;
   if (transaction.split) return [];
-  if (amount < 0 && transaction.kind === 'spend') return ['spend'];
-  if (amount > 0 && ['spend', 'refund', 'family', 'income'].includes(transaction.kind)) return ['family', 'income', 'spend'];
+  if (amount < 0 && ['spend', ONE_TIME_KIND].includes(transaction.kind)) return ['spend', ONE_TIME_KIND];
+  if (amount > 0 && ['spend', 'refund', 'family', 'income', ONE_TIME_KIND].includes(transaction.kind)) return ['family', 'income', 'spend', ONE_TIME_KIND];
   return [];
 }
 
@@ -78,6 +89,7 @@ function toTransaction(raw, categories, accounts) {
     bankText: raw.desc || '', // the description exactly as the bank or card app wrote it
     kind: raw.kind, // see finance/kinds.js
     category: raw.cat,
+    wasCategory: raw.was || '', // the spending category it had before it became one-time ('' when none)
     status: raw.status || '', // '', 'pending' or 'reversed'
     note: raw.note || '',
     receipt: raw.receipt ? { fileId: raw.receipt.file, fileName: raw.receipt.name || '', summary: raw.receipt.summary || '' } : null,
@@ -109,6 +121,7 @@ function toTransaction(raw, categories, accounts) {
     transaction.bankText,
     transaction.note,
     transaction.category,
+    transaction.wasCategory,
     transaction.receipt?.summary,
     accounts.get(transaction.accountId)?.name,
   ].filter(Boolean).join(' ').toLowerCase();

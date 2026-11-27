@@ -197,30 +197,34 @@ function changeHtml(change, { goodDirection, formatChange = moneyHtml, percent =
 
 /**
  * One total for both periods: period B's figure big, then the change and period A's figure underneath.
- * `extraNote` is an optional second line of small print (HTML).
+ * `extraNotes` is a list of optional extra lines of small print (HTML), one line each.
  */
-function totalTile(label, valueB, change, valueA, periodA, extraNote = '') {
+function totalTile(label, valueB, change, valueA, periodA, extraNotes = []) {
   return `<section class="card stat">
         <div class="stat-label">${label}</div>
         <div class="stat-value">${valueB}</div>
         <div class="stat-note">${change} vs ${valueA} in ${escapeHtml(periodA.shortLabel)}</div>
-        ${extraNote ? `<div class="stat-note">${extraNote}</div>` : ''}
+        ${extraNotes.map((note) => `<div class="stat-note">${note}</div>`).join('')}
       </section>`;
 }
 
 /**
  * Spent, with the change. When the two periods aren't the same length (a range of 10 days against a
  * whole month, or this month so far), the totals alone mislead, so spending per day is shown for both too.
+ * One-time purchases are not in "Spent", so when either period has any, each period's total is shown under it.
  */
 function spentTile({ a, b }) {
   const change = b.totals.spent - a.totals.spent;
   const changeText = changeHtml(change, { goodDirection: 'down', percent: percentChange(a.totals.spent, change) });
 
-  let perDayNote = '';
+  const notes = [];
   if (a.dayCount !== b.dayCount && a.dayCount > 0 && b.dayCount > 0) {
-    perDayNote = `${moneyHtml(b.spentPerDay)} a day over ${b.dayCount} days, vs ${moneyHtml(a.spentPerDay)} over ${a.dayCount}`;
+    notes.push(`${moneyHtml(b.spentPerDay)} a day over ${b.dayCount} days, vs ${moneyHtml(a.spentPerDay)} over ${a.dayCount}`);
   }
-  return totalTile('Spent', moneyHtml(b.totals.spent), changeText, moneyHtml(a.totals.spent), a, perDayNote);
+  if (a.totals.oneTime > 0.004 || b.totals.oneTime > 0.004) {
+    notes.push(`+ ${moneyHtml(b.totals.oneTime)} one-time, vs + ${moneyHtml(a.totals.oneTime)} in ${escapeHtml(a.shortLabel)}`);
+  }
+  return totalTile('Spent', moneyHtml(b.totals.spent), changeText, moneyHtml(a.totals.spent), a, notes);
 }
 
 function moneyInTile({ a, b }) {

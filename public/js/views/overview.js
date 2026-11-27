@@ -7,7 +7,7 @@ import {
   formatShortDate, formatShortMonthName, formatSignedMoney, formatWholeDollars, lastDayOfMonth, splitMoney,
 } from '../core/format.js';
 import { currentSettings } from '../data/settings.js';
-import { groupColor } from '../finance/kinds.js';
+import { groupColor, ONE_TIME_CATEGORY } from '../finance/kinds.js';
 import { projectMonthEnd } from '../finance/projection.js';
 import { spendableMoney } from '../finance/spendable.js';
 import { referenceDate } from '../finance/spending.js';
@@ -69,7 +69,7 @@ export function overviewPage({ database, period, setPeriod }) {
 
     <section class="card span-7">
       <div class="card-head"><div><h2 class="card-title">Where it went</h2><p class="card-sub">Spending by category${isMonth ? '' : ', all time'}</p></div><a class="card-link" href="/activity">All activity →</a></div>
-      ${categoryBars(categoryRows(database, totals), { total: totals.spent })}
+      ${categoryBars(categoryRows(database, totals), { total: totals.spent, oneTime: oneTimeRow(totals) })}
     </section>
 
     <section class="card span-5">
@@ -115,9 +115,25 @@ function spentHero(database, period, totals, { today, projection }) {
       <div>
         <div class="hero-label">Spent ${label}</div>
         <div class="hero-value num">${escapeHtml(amount.whole)}<span class="cents">${escapeHtml(amount.cents)}</span></div>
+        ${oneTimeLineHtml(totals)}
       </div>
       <div class="hero-meta">${comparison}${purchases}${perDay}${onPaceHtml(projection)}</div>
     </section>`;
+}
+
+/**
+ * "+ $389.00 one-time" under the big number, when there is any: one-time purchases are left out of the
+ * number above, so this says they exist. It links to Activity filtered to the One-time category (for the period shown).
+ */
+function oneTimeLineHtml(totals) {
+  if (!(totals.oneTime > 0.004)) return '';
+  return `<a class="one-time-line" href="/activity?cat=${encodeURIComponent(ONE_TIME_CATEGORY)}">+ <span class="num">${formatMoney(totals.oneTime)}</span> one-time</a>`;
+}
+
+/** The separate One-time row under "Where it went" (null when there is nothing one-time). */
+function oneTimeRow(totals) {
+  if (!(totals.oneTime > 0.004)) return null;
+  return { label: ONE_TIME_CATEGORY, value: totals.oneTime, href: `/activity?cat=${encodeURIComponent(ONE_TIME_CATEGORY)}` };
 }
 
 /** "↓ $42.10 (18%) vs September by day 16": green when you've spent less than last month had by now. */

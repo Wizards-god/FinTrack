@@ -13,6 +13,27 @@ export const EXCLUDED_KINDS = new Set(['tuition', 'transfer', 'card_payment', 'i
 /** Spending, counting a refund as negative spending in its category. */
 export const isSpendingKind = (kind) => kind === 'spend' || kind === 'refund';
 
+/**
+ * A one-time purchase (a plane ticket, say) is real money out, but it is kept apart from regular
+ * spending so it doesn't distort the monthly numbers. It is deliberately NOT a spending kind
+ * (so per-day, pace, budgets and the like ignore it) and NOT an excluded kind (so it still counts
+ * as money that left your accounts and gets a color).
+ */
+export const ONE_TIME_KIND = 'one_off';
+export const ONE_TIME_CATEGORY = 'One-time';
+export const ONE_TIME_GROUP = 'One-time';
+
+export const isOneTimeKind = (kind) => kind === ONE_TIME_KIND;
+
+/**
+ * The category as shown on a row or in the detail sheet. A one-time purchase says where it came from:
+ * "One-time · was Travel" (or just "One-time" when that isn't known).
+ */
+export function categoryLabel(transaction) {
+  if (transaction.kind === ONE_TIME_KIND && transaction.wasCategory) return `${transaction.category} · was ${transaction.wasCategory}`;
+  return transaction.category;
+}
+
 /** The short label for each kind, and the line that explains it in the detail sheet (it may hold <b>). */
 export const KIND_DESCRIPTIONS = {
   spend: { label: 'Spending', explain: 'Counts as <b>spending</b>.' },
@@ -23,6 +44,7 @@ export const KIND_DESCRIPTIONS = {
   transfer: { label: 'Transfer', explain: '<b>Transfer between your own accounts.</b> Left out of money in and spending.' },
   card_payment: { label: 'Card payment', explain: '<b>Credit card payment.</b> The card charges themselves are the spending, so the payment is left out.' },
   invest: { label: 'Invested', explain: '<b>Moved to investments.</b> Not spending; shown separately as invested.' },
+  one_off: { label: 'One-time', explain: 'A <b>one-time</b> purchase: left out of your regular spending and shown on its own.' },
   void: { label: 'Cancelled', explain: '<b>Cancelled out.</b> A reversal, decline or verification deposit, so it doesn’t count.' },
 };
 
@@ -31,10 +53,10 @@ export const KIND_DESCRIPTIONS = {
  * so Food is the same orange on every chart and every page. The order was checked so neighbouring
  * colors stay easy to tell apart. Anything unknown gets the neutral --palette-0.
  */
-const GROUP_PALETTE_SLOT = { Shopping: 1, Food: 2, Living: 3, 'Getting Around': 4, Fun: 5, Health: 6, Education: 7, Fees: 8, Other: 0 };
+const GROUP_PALETTE_SLOT = { Shopping: 1, Food: 2, Living: 3, 'Getting Around': 4, Fun: 5, Health: 6, Education: 7, Fees: 8, Other: 0, [ONE_TIME_GROUP]: 0 };
 
-/** The order groups appear in legends and stacked columns. */
-export const GROUP_ORDER = Object.keys(GROUP_PALETTE_SLOT);
+/** The order groups appear in legends and stacked columns. One-time is never part of those (it is shown apart), so it is left out. */
+export const GROUP_ORDER = Object.keys(GROUP_PALETTE_SLOT).filter((group) => group !== ONE_TIME_GROUP);
 
 const NEUTRAL_COLOR = 'var(--palette-0)';
 

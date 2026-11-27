@@ -2,7 +2,7 @@
 
 import { toIsoDate, todayIsoDate } from '../core/format.js';
 import { roundToCents, sumBy } from '../core/math.js';
-import { isSpendingKind } from './kinds.js';
+import { isOneTimeKind, isSpendingKind } from './kinds.js';
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -45,7 +45,8 @@ export function recentBurnRate(database, days = 30) {
     if (account && isCreditCard(account)) continue;
 
     for (const part of transaction.parts) {
-      if (isSpendingKind(part.kind)) leftYourAccounts += -part.amount;
+      // One-time purchases left your account just like any other purchase.
+      if (isSpendingKind(part.kind) || isOneTimeKind(part.kind)) leftYourAccounts += -part.amount;
       else if (part.kind === 'card_payment' && part.amount < 0) leftYourAccounts += -part.amount;
     }
   }

@@ -3,7 +3,7 @@
 import { escapeHtml, escapeHtmlMarkingAmounts } from '../core/dom.js';
 import { formatClockTime, formatShortDate, formatSignedMoney, merchantInitials } from '../core/format.js';
 import { accountName } from '../data/records.js';
-import { KIND_DESCRIPTIONS, transactionColor } from '../finance/kinds.js';
+import { categoryLabel, KIND_DESCRIPTIONS, transactionColor } from '../finance/kinds.js';
 import { ICONS, iconWith } from '../icons.js';
 import { flagShortLabel } from './flag-types.js';
 
@@ -15,10 +15,10 @@ export function transactionRow(database, transaction, { showDate = false, showFl
   const isMoneyIn = transaction.amount > 0;
   const amountText = escapeHtml(formatSignedMoney(transaction.amount));
 
-  // The grey line under the merchant: "Oct 14 · Dining Out · Demo Card".
+  // The grey line under the merchant: "Oct 14 · Dining Out · Demo Card" (a one-time purchase says "One-time · was Travel").
   const details = [
     showDate ? formatShortDate(transaction.date) : null,
-    transaction.isExcluded ? KIND_DESCRIPTIONS[transaction.kind]?.label : transaction.category,
+    transaction.isExcluded ? KIND_DESCRIPTIONS[transaction.kind]?.label : categoryLabel(transaction),
     accountName(database, transaction.accountId),
   ].filter(Boolean).join(' · ');
 

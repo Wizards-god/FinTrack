@@ -5,9 +5,9 @@
 import { escapeHtml, escapeHtmlMarkingAmounts, findElement } from '../core/dom.js';
 import { formatClockTime, formatLongDate, formatMoney, formatSignedMoney } from '../core/format.js';
 import { accountName, allowedCategoryKinds } from '../data/records.js';
-import { KIND_DESCRIPTIONS, transactionColor } from '../finance/kinds.js';
+import { categoryLabel, isOneTimeKind, KIND_DESCRIPTIONS, ONE_TIME_KIND, transactionColor } from '../finance/kinds.js';
 import { merchantHref } from '../finance/merchants.js';
-import { countsAsSpending } from '../finance/spending.js';
+import { countsAsSpending, hasOneTimePart } from '../finance/spending.js';
 import { currentAccessToken } from '../google/auth.js';
 import { downloadFile, driveFileLink } from '../google/drive.js';
 import { ICONS, iconWith } from '../icons.js';
@@ -140,7 +140,7 @@ function detailsSection(database, transaction) {
   const counterpartyLabel = transaction.amount < 0 ? 'To' : 'From';
 
   return `<div class="detail-section"><h4>Details</h4><dl class="detail-list">
-        <dt>Category</dt><dd><span class="dot" style="display:inline-block;margin-right:6px;background:${transactionColor(transaction)}"></span>${escapeHtml(transaction.category)}</dd>
+        <dt>Category</dt><dd><span class="dot" style="display:inline-block;margin-right:6px;background:${transactionColor(transaction)}"></span>${escapeHtml(categoryLabel(transaction))}</dd>
         <dt>Account</dt><dd>${escapeHtml(account?.name || transaction.accountId)}${account?.mask ? ` ··${escapeHtml(account.mask)}` : ''}</dd>
         ${transaction.counterpartyId ? `<dt>${counterpartyLabel}</dt><dd>${escapeHtml(accountName(database, transaction.counterpartyId))}</dd>` : ''}
         ${transaction.bankText ? `<dt>Bank text</dt><dd class="small-print">${escapeHtmlMarkingAmounts(transaction.bankText)}</dd>` : ''}
@@ -151,11 +151,11 @@ function detailsSection(database, transaction) {
 }
 
 /**
- * For purchases and refunds: a link to the merchant's page, with everything you've bought there.
- * It's a plain link; app.js closes the sheet when the address changes.
+ * For purchases and refunds (one-time ones too): a link to the merchant's page, with everything you've
+ * bought there. It's a plain link; app.js closes the sheet when the address changes.
  */
 function allPurchasesLink(transaction) {
-  if (!countsAsSpending(transaction)) return '';
+  if (!countsAsSpending(transaction) && !hasOneTimePart(transaction)) return '';
   // A long merchant name is cut short with "…" rather than pushing the button past the sheet's edge.
   return `<a class="btn small" href="${escapeHtml(merchantHref(transaction.merchant))}" style="margin-top:14px;max-width:100%">`
     + `<span style="overflow:hidden;text-overflow:ellipsis">All purchases at ${escapeHtml(transaction.merchant)}</span>${ICONS.arrowRight}</a>`;
@@ -229,8 +229,15 @@ function categoryChoices(database, transaction) {
     const isCurrentCategory = category.name === transaction.category;
     if (!allowedKinds.includes(category.kind) && !isCurrentCategory) continue;
 
+    // A one-time purchase suggests the category it came from, so moving it back is one tap.
+    const isSuggestion = isOneTimeKind(transaction.kind) && category.name === transaction.wasCategory;
+
     if (!optionsByGroup.has(category.group)) optionsByGroup.set(category.group, []);
-    optionsByGroup.get(category.group).push({ value: `category-${names.length}`, label: category.name });
+    optionsByGroup.get(category.group).push({
+      value: `category-${names.length}`,
+      label: isSuggestion ? `${category.name} (was)` : category.name,
+      buttonLabel: category.name,
+    });
     names.push(category.name);
   }
 
@@ -245,7 +252,23 @@ export function showEditForm(database, transactionId) {
 
   openSheet(editFormHtml(database, transaction));
   const categoryMenu = findElement('#sheet-content #edit-category');
-  if (categoryMenu) attachSelectMenu(categoryMenu);
+  if (!categoryMenu) return;
+
+  // "Also for every purchase at …" is a standing rule, and those are for spending categories only,
+  // so it disappears while One-time is the chosen category.
+  attachSelectMenu(categoryMenu, {
+    onChange: (value) => {
+      const chosenName = categoryChoices(database, transaction).names[Number(value.replace('category-', ''))];
+      const alwaysOption = findElement('#sheet-content #edit-always-option');
+      if (alwaysOption) alwaysOption.hidden = database.categories.get(chosenName)?.kind === ONE_TIME_KIND;
+    },
+  });
+
+  // "Move back to Travel": picks the category the purchase had before, the same as choosing it in the list.
+  findElement('#sheet-content #edit-move-back')?.addEventListener('click', () => {
+    const backIndex = categoryChoices(database, transaction).names.indexOf(transaction.wasCategory);
+    categoryMenu.querySelector(`[data-value="category-${backIndex}"]`)?.click();
+  });
 }
 
 /**
@@ -263,6 +286,7 @@ function editFormHtml(database, transaction) {
       <p class="export-intro">${escapeHtmlMarkingAmounts(transaction.merchant)} · <span class="num">${formatSignedMoney(transaction.amount)}</span> · ${escapeHtml(formatLongDate(transaction.date))}</p>
       <div class="export-form">
         ${categoryField(database, transaction, canChangeCategory)}
+        ${moveBackOption(database, transaction, canChangeCategory)}
         <label class="form-field"><span class="form-label">Note</span>
           <input class="form-input" type="text" id="edit-note" maxlength="300" placeholder="Add a note" value="${escapeHtml(transaction.note)}">
         </label>
@@ -287,10 +311,18 @@ function categoryField(database, transaction, canChangeCategory) {
   return `<div class="form-field"><span class="form-label" id="edit-category-label">Category</span>${selectMenuHtml({ id: 'edit-category', labelId: 'edit-category-label', groups, selectedValue: currentValue })}</div>`;
 }
 
+/** For a one-time purchase that remembers where it came from: "Was Travel" and a button to move it back. */
+function moveBackOption(database, transaction, canChangeCategory) {
+  const wasCategory = transaction.wasCategory;
+  if (!canChangeCategory || !isOneTimeKind(transaction.kind) || !database.categories.has(wasCategory)) return '';
+  return `<div class="form-field"><span class="small-print">Was ${escapeHtml(wasCategory)}</span>`
+    + `<button type="button" class="btn small" id="edit-move-back">Move back to ${escapeHtml(wasCategory)}</button></div>`;
+}
+
 /** "Also for every purchase at …": a standing rule, offered for purchases and refunds only. */
 function alwaysForMerchantOption(transaction, canChangeCategory) {
   if (!canChangeCategory || !countsAsSpending(transaction)) return '';
-  return `<label class="export-option">
+  return `<label class="export-option" id="edit-always-option">
       <input type="checkbox" id="edit-always">
       <span>
         <span class="export-option-title">Also for every purchase at ${escapeHtml(transaction.merchant)}, now and from now on</span>

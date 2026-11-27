@@ -10,7 +10,7 @@ import { escapeHtml, escapeHtmlMarkingAmounts } from '../core/dom.js';
 import {
   countOf, formatDateRange, formatMoney, formatMonthAndYear, formatShortDate, formatShortMonthName, formatSignedMoney, splitMoney,
 } from '../core/format.js';
-import { groupColor } from '../finance/kinds.js';
+import { groupColor, ONE_TIME_CATEGORY } from '../finance/kinds.js';
 import { merchantHref } from '../finance/merchants.js';
 import { referenceDate } from '../finance/spending.js';
 import { yearInReview, yearsWithData } from '../finance/year.js';
@@ -46,6 +46,7 @@ export function yearPage({ database, params }) {
     ${monthsCard(review)}
     ${categoriesCard(review)}
     ${merchantsCard(review)}
+    ${oneTimeCard(review)}
     ${yearComparisonHtml(database, year)}
     ${highlightsCard(review)}
     ${subscriptionsCard(review)}
@@ -130,6 +131,7 @@ function heroCard(review) {
       <div>
         <div class="hero-label">${escapeHtml(label)}</div>
         <div class="hero-value num">${escapeHtml(amount.whole)}<span class="cents">${escapeHtml(amount.cents)}</span></div>
+        ${review.oneTime > 0.004 ? `<span class="one-time-line">+ <span class="num">${formatMoney(review.oneTime)}</span> one-time</span>` : ''}
       </div>
       <div class="hero-meta">${parts.join('')}</div>
     </section>`;
@@ -232,6 +234,25 @@ function merchantsCard(review) {
     </a>`);
 
   return `<section class="card span-6">${head}<div class="list">${rows.join('')}</div></section>`;
+}
+
+/**
+ * The year's one-time purchases, listed apart because they are not in the numbers above:
+ * date, merchant, the category each came from and the amount. Nothing at all when there are none.
+ */
+function oneTimeCard(review) {
+  if (!review.oneTimePurchases.length) return '';
+
+  const rows = review.oneTimePurchases.map((purchase) => `<a class="recurring-row" href="#" data-transaction-id="${escapeHtml(purchase.id)}">
+      <span class="recurring-name"><span>${escapeHtml(purchase.merchant)}</span></span>
+      <span class="recurring-meta">${escapeHtml(formatShortDate(purchase.date))}${purchase.wasCategory ? ` · was ${escapeHtml(purchase.wasCategory)}` : ''}</span>
+      <span class="recurring-cost num">${formatMoney(purchase.amount)}</span>
+    </a>`);
+
+  return `<section class="card span-6">
+      <div class="card-head"><div><h2 class="card-title">${escapeHtml(ONE_TIME_CATEGORY)}</h2><p class="card-sub">Not in the totals above</p></div></div>
+      <div class="list">${rows.join('')}</div>
+    </section>`;
 }
 
 /* -------------------------------------------------------------------------- */

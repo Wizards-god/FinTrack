@@ -71,6 +71,7 @@ function unknownMerchantPage() {
 
 /** "Dining Out · 14 visits since Jul 22" */
 function subtitleHtml(detail, today) {
+  if (!detail.count && detail.oneTime) return `${escapeHtml(detail.category)} · one-time purchases only`;
   if (!detail.count) return `${escapeHtml(detail.category)} · refunds only`;
   return `${escapeHtml(detail.category)} · ${countOf(detail.count, 'visit')} since ${escapeHtml(shortDateWithYear(detail.firstDate, today))}`;
 }
@@ -96,10 +97,14 @@ function spentHero(detail, today) {
     ? `<a href="#" data-transaction-id="${escapeHtml(largest.id)}" style="text-decoration:none">Biggest <b class="num" style="color:var(--text)">${formatMoney(spendingIn(largest))}</b> on ${escapeHtml(formatShortDate(largest.date))} →</a>`
     : '';
 
+  // One-time purchases are not in "Spent here"; they're named under it when there are any.
+  const oneTimePart = detail.oneTime > 0.004 ? `<span class="one-time-line">+ <span class="num">${formatMoney(detail.oneTime)}</span> one-time</span>` : '';
+
   return `<section class="card hero span-6" aria-label="Spent here">
       <div>
         <div class="hero-label">Spent here, all time</div>
         <div class="hero-value num">${escapeHtml(amount.whole)}<span class="cents">${escapeHtml(amount.cents)}</span></div>
+        ${oneTimePart}
       </div>
       <div class="hero-meta">${thisMonthPart}${largestPart}</div>
     </section>`;
@@ -114,14 +119,20 @@ function statTile(label, value, note) {
       </section>`;
 }
 
+/** Why a place has no regular purchases to average: only one-time ones, or just a refund. */
+function noPurchasesNote(detail) {
+  return detail.oneTime ? 'Only one-time purchases' : 'No purchases yet';
+}
+
 function visitsTile(detail) {
   // A place with only a refund on record has no visits; its date is the refund's.
+  if (!detail.count && detail.oneTime) return statTile('Visits', '0', `One-time purchase on ${escapeHtml(formatShortDate(detail.lastDate))}`);
   if (!detail.count) return statTile('Visits', '0', `Refund on ${escapeHtml(formatShortDate(detail.lastDate))}`);
   return statTile('Visits', String(detail.count), `Latest on ${escapeHtml(formatShortDate(detail.lastDate))}`);
 }
 
 function averageTile(detail) {
-  if (!detail.count) return statTile('Average', '—', 'No purchases yet');
+  if (!detail.count) return statTile('Average', '—', noPurchasesNote(detail));
   return statTile(
     'Average',
     `<span class="num">${formatMoney(detail.averageTicket)}</span>`,
@@ -134,7 +145,7 @@ function averageTile(detail) {
  * Both lines come from the average gap between visits, so they always agree.
  */
 function howOftenTile(detail) {
-  if (!detail.count) return statTile('How often', '—', 'No purchases yet');
+  if (!detail.count) return statTile('How often', '—', noPurchasesNote(detail));
   if (detail.averageDaysBetween == null) {
     return statTile('How often', 'Once so far', `On ${escapeHtml(formatShortDate(detail.firstDate))}`);
   }
@@ -161,6 +172,7 @@ function visitsPerMonthText(visitsPerMonth) {
 
 /** This merchant's part of all your spending, and where it ranks: "12%", "#2 of 23 places". */
 function shareTile(detail) {
+  if (!detail.rank) return statTile('Share of spending', '—', 'Not in regular spending');
   return statTile(
     'Share of spending',
     `<span class="num">${escapeHtml(formatShare(detail.shareOfSpending))}</span>`,
@@ -257,7 +269,7 @@ function transactionsCard(database, detail) {
   const activityLink = `/activity?q=${encodeURIComponent(`merchant:"${detail.merchant}" from:${detail.firstDate}`)}`;
 
   return `<section class="card span-12">
-      <div class="card-head"><div><h2 class="card-title">Every purchase</h2><p class="card-sub">Newest first · refunds and cancelled charges included</p></div><a class="card-link" href="${escapeHtml(activityLink)}">Search in Activity →</a></div>
+      <div class="card-head"><div><h2 class="card-title">Every purchase</h2><p class="card-sub">Newest first · refunds, one-time and cancelled charges included</p></div><a class="card-link" href="${escapeHtml(activityLink)}">Search in Activity →</a></div>
       <div class="list">${rows}</div>
     </section>`;
 }

@@ -2,7 +2,7 @@
 
 import { addMonths, daysInMonth } from '../core/format.js';
 import { roundToCents } from '../core/math.js';
-import { isSpendingKind } from './kinds.js';
+import { isOneTimeKind, isSpendingKind } from './kinds.js';
 import { referenceDate } from './spending.js';
 
 /** A period is one calendar month ({ mode: 'month', month: '2026-10' }) or everything ({ mode: 'all' }). */
@@ -18,10 +18,14 @@ function addTo(map, key, amount) {
 /**
  * Totals for a list of transactions. Spending is positive: a $12 charge adds 12, a $5 refund takes 5 off.
  * Tuition, transfers, card payments, investing and cancelled items stay out of spending and money in.
+ * One-time purchases are added up apart, in `oneTime` (money out is positive, a refund takes off), and
+ * `oneTimeCount` counts the purchases (not the refunds). They are never part of `spent`.
  */
 export function summarizeTransactions(database, transactions) {
   const totals = {
     spent: 0,
+    oneTime: 0,
+    oneTimeCount: 0,
     moneyIn: 0,
     familySupport: 0,
     invested: 0,
@@ -43,6 +47,9 @@ export function summarizeTransactions(database, transactions) {
         addTo(totals.spentByCategory, part.category, spent);
         addTo(totals.spentByGroup, group, spent);
         totals.purchaseCount++;
+      } else if (isOneTimeKind(part.kind)) {
+        totals.oneTime += -part.amount;
+        if (part.amount < 0) totals.oneTimeCount++;
       } else if (part.kind === 'family') {
         totals.familySupport += part.amount;
         totals.moneyIn += part.amount;
@@ -59,7 +66,7 @@ export function summarizeTransactions(database, transactions) {
     }
   }
 
-  for (const key of ['spent', 'moneyIn', 'familySupport', 'invested', 'tuitionIn', 'tuitionOut']) {
+  for (const key of ['spent', 'oneTime', 'moneyIn', 'familySupport', 'invested', 'tuitionIn', 'tuitionOut']) {
     totals[key] = roundToCents(totals[key]);
   }
   totals.net = roundToCents(totals.moneyIn - totals.spent);

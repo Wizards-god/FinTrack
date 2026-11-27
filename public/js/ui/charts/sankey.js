@@ -38,7 +38,14 @@ function spreadLabels(nodes, minimumGap, lowestAllowedY) {
   return labelYs;
 }
 
-/** sources / uses: [{ label, value, color?, muted? }] from finance/flow.js. total: the larger side's sum. */
+/**
+ * The diagonal stripes drawn on a hatched node (One-time), so it reads as apart from the regular groups.
+ * The stripes take the node's own color; the id is used as fill="url(#…)".
+ */
+const hatchPattern = (color) => `<defs><pattern id="sankey-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">`
+  + `<rect width="6" height="6" fill="${color}" fill-opacity="0.25"/><rect width="3" height="6" fill="${color}"/></pattern></defs>`;
+
+/** sources / uses: [{ label, value, color?, muted?, hatched? }] from finance/flow.js. total: the larger side's sum. */
 export function drawSankey(container, { sources, uses, total }) {
   const rowCount = Math.max(sources.length, uses.length);
   const height = Math.max(240, 48 + rowCount * 46);
@@ -74,7 +81,7 @@ export function drawSankey(container, { sources, uses, total }) {
     const centerHeight = total * pixelsPerDollar;
     const centerTop = top + (innerHeight - centerHeight) / 2;
     nodePositions = [];
-    let svg = '';
+    let svg = hatchPattern('var(--palette-0)');
 
     // Ribbons from each source into the middle bar, filling it from the top…
     let centerY = centerTop;
@@ -98,7 +105,7 @@ export function drawSankey(container, { sources, uses, total }) {
     });
     svg += `<rect x="${centerX}" y="${centerTop}" width="${NODE_WIDTH}" height="${centerHeight}" rx="2" fill="var(--text)" opacity="0.85"/>`;
     rightNodes.forEach((node, index) => {
-      svg += `<rect x="${rightX}" y="${node.y}" width="${NODE_WIDTH}" height="${node.height}" rx="2" fill="${node.color}"/>`;
+      svg += `<rect x="${rightX}" y="${node.y}" width="${NODE_WIDTH}" height="${node.height}" rx="2" fill="${node.hatched ? 'url(#sankey-hatch)' : node.color}"/>`;
       nodePositions.push({ id: `R${index}`, x: rightX, y: node.y, height: node.height, label: node.label, value: node.value, side: 'out' });
     });
 
