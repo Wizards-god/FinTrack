@@ -164,8 +164,10 @@ Each processed file moves to `FinTrack/Processed`, so it's never read twice. The
 
 The nightly job is a Claude scheduled task that runs in Anthropic's cloud, so **your PC can be off**.
 - Its instructions are `sync/NIGHTLY_SYNC.md`. That file names your accounts, family and Drive folders, so `.gitignore` keeps it off GitHub.
-- To change what the job does, edit that file, then ask Claude to update the "FinTrack nightly sync" scheduled task with it.
-- `sync/validate.py` checks the database before every upload. The runbook carries an exact copy of it.
+- To change what the job does, edit that file, build the prompt (next point) and paste it into the "FinTrack nightly sync" routine yourself. Updating the routine any other way replaces its whole setup.
+- `sync/validate.py` checks the database before every upload. The runbook carries an exact copy of it. Given `--previous <folder>` (last night's untouched copy) it also stops a run that quietly lost data: a month that shrank by more than 3, a note or receipt that vanished, a balance that moved with nothing to explain it. `python sync/test_validate.py` tests it.
+- After editing the runbook or any script in `sync/`, run `python tools/build_nightly_prompt.py`. It pastes the current `restore.py`, `validate.py` and `morning_notification.py` into the runbook's code blocks, fills in their sha256 lines, stamps a `Runbook version` line, and writes `.claude/nightly-sync-prompt.md` for you to paste into the routine (the runbook itself is left alone). The runbook asks the routine to put that version in its log entry.
+- If the nightly sync didn't run, the morning summary says so ("FinTrack's data is from Tue and may be out of date.") once the data is more than 27 hours old.
 
 ## Restoring from a backup
 
