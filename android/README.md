@@ -70,6 +70,13 @@ the phone.
   when that was over 27 hours ago (with a *Nothing new, hide for a day* button), and *Showing your saved copy from ...* with a Refresh button until a
   sync works after the app opens. Amounts in a notice blur under Hide amounts. None in the demo.
 
+## About, privacy and terms
+
+**Accounts → About** has three rows, *About FinTrack*, *Privacy policy* and *Terms of service*, which open
+the website's `/about`, `/privacy` and `/terms` pages in the browser (`AccountsScreen.kt`, `AboutCard`). The
+pages live on `main`, in `public/`; when the app changes what it reads, keeps or sends, the privacy policy
+there has to change with it.
+
 ## Editing from the app
 
 The detail sheet's **Edit** changes a transaction's category or note, and for a purchase can make it a
@@ -263,7 +270,7 @@ distributed through Play, so it doesn't help a sideloaded app either.
 ## Connecting Google Drive (once)
 
 The app asks Google for read-only access to Drive (`drive.readonly`), through Google Play services on
-the phone, and for `drive.file` once you save a note. Google needs to know the app first: in the **FinTrack** project in Google Cloud:
+the phone, and for `drive.file` once you save a note or an edit. Google needs to know the app first: in the **FinTrack** project in Google Cloud:
 
 1. **Google Auth Platform → Clients → Create client**, type **Android**.
 2. Package name: `me.parjanya.fintrack`.
