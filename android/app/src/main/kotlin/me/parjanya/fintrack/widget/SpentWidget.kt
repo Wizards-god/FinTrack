@@ -37,8 +37,14 @@ import kotlin.math.roundToInt
 /** Within this percent of last month reads as "about the same". */
 private const val ABOUT_THE_SAME_PERCENT = 5
 
-/** A widget at least this tall has room for the "+ $389.00 one-time" line under the total. */
-private val TALL_ENOUGH_FOR_ONE_TIME_LINE = 100.dp
+/**
+ * How tall the widget must be to fit the "+ $389.00 one-time" line under the total. These are estimated from
+ * font sizes and padding, so check them on a real 2-cell widget. Without a budget the stack is the label, the
+ * total and two note lines (about 120dp); with one it also holds the bar and the "left of" line (about 160dp).
+ * The one-time line is the optional extra, so it gives way before the budget block gets pushed off the bottom.
+ */
+private val TALL_ENOUGH_FOR_ONE_TIME_LINE = 120.dp
+private val TALL_ENOUGH_FOR_ONE_TIME_LINE_WITH_BUDGET = 160.dp
 
 /** The figures the widget shows, worked out before drawing. */
 private data class SpentFigures(
@@ -86,7 +92,7 @@ class SpentWidget : GlanceAppWidget() {
             SpentFigures(
                 label = "Spent in ${formatMonthName(month)}",
                 spent = input.amount(formatMoney(spent)),
-                oneTime = if (totals.oneTime > 0.004) input.amount("+ ${formatMoney(totals.oneTime)} one-time") else "",
+                oneTime = if (totals.oneTime > 0.004) "+ ${input.amount(formatMoney(totals.oneTime))} one-time" else "",
                 comparison = comparison,
                 budgetShare = totalBudget?.share?.toFloat()?.coerceIn(0f, 1f),
                 budgetLine = totalBudget?.let { row ->
@@ -116,7 +122,9 @@ private fun SpentContent(figures: SpentFigures, palette: WidgetPalette) {
     WidgetLabel(figures.label, palette)
     Text(text = figures.spent, style = bigFigureStyle(palette.text), maxLines = 1)
     // Only when there is room: a short widget keeps to the total and how it compares.
-    if (figures.oneTime.isNotEmpty() && LocalSize.current.height >= TALL_ENOUGH_FOR_ONE_TIME_LINE) {
+    val heightNeeded =
+        if (figures.budgetShare != null) TALL_ENOUGH_FOR_ONE_TIME_LINE_WITH_BUDGET else TALL_ENOUGH_FOR_ONE_TIME_LINE
+    if (figures.oneTime.isNotEmpty() && LocalSize.current.height >= heightNeeded) {
         Text(text = figures.oneTime, style = noteStyle(palette.muted), maxLines = 1)
     }
     if (figures.comparison.isNotEmpty()) {
