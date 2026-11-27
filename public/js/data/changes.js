@@ -22,14 +22,14 @@
 
 import { formatShortDate } from '../core/format.js';
 import { localStore, sessionStore, STORAGE_KEYS } from '../core/storage.js';
-import { isSpendingKind } from '../finance/kinds.js';
+import { isOneTimeKind, isSpendingKind, ONE_TIME_CATEGORY, ONE_TIME_KIND } from '../finance/kinds.js';
 import { merchantKey } from '../finance/spending.js';
 import { currentAccessToken, hasWriteAccess, requestWriteAccess, wantsWriteAccess } from '../google/auth.js';
 import { createTextFile, findInboxFolder, trashFile, WriteAccessNeeded } from '../google/drive.js';
 import { openTransactionSheet, readEditForm, shownTransactionId, showEditForm } from '../ui/transaction-sheet.js';
 import { transactionSummary } from '../ui/override-note.js';
 import { updateSavedCopy } from './database.js';
-import { allowedCategoryKinds } from './records.js';
+import { allowedCategoryKinds, categoriesWithOneTime } from './records.js';
 
 const CHANGE_FORMAT_VERSION = 1;
 const FILE_NAME_START = 'FinTrack app - '; // the nightly sync recognizes the app's files by this
@@ -151,7 +151,7 @@ export function pendingChangesFor(raw) {
  * removed, a split transaction (its categories can't be changed in the app).
  */
 export function withPendingChanges(raw, pendingChanges) {
-  const categoryKinds = new Map((raw.meta.categories || []).map((category) => [category.name, category.kind]));
+  const categoryKinds = new Map(categoriesWithOneTime(raw.meta.categories).map((category) => [category.name, category.kind]));
   const transactions = raw.txns.slice();
   const indexById = new Map(transactions.map((transaction, index) => [transaction.id, index]));
   const alreadyCopied = new Set(); // indexes of transactions we've made our own copy of
@@ -272,11 +272,20 @@ function applyEditToTransaction(transaction, edit, categoryKinds) {
  * Moves a transaction (a copy of the raw record) to another category and sets its kind to match:
  * a spending category makes it spending, or a refund when the money came in; the other categories
  * (Family Support, income…) carry their own kind. True when something changed.
+ *
+ * One-time works in both directions. Moving a purchase INTO One-time remembers the spending category it
+ * came from (`was`), so it can show "One-time · was Travel". Moving it OUT again drops that note, and the
+ * category you pick decides the kind (spend, or refund when the money came in).
  */
 function applyCategory(transaction, categoryName, categoryKinds) {
   const categoryKind = categoryKinds.get(categoryName);
   if (!categoryKind || transaction.cat === categoryName) return false;
   if (!allowedCategoryKinds(transaction).includes(categoryKind)) return false;
+
+  const wasOneTime = isOneTimeKind(transaction.kind);
+  const becomesOneTime = categoryKind === ONE_TIME_KIND;
+  if (becomesOneTime && !wasOneTime && categoryKinds.get(transaction.cat) === 'spend') transaction.was = transaction.cat;
+  if (!becomesOneTime) delete transaction.was;
 
   transaction.cat = categoryName;
   transaction.kind = categoryKind === 'spend' && transaction.amt > 0 ? 'refund' : categoryKind;
@@ -664,7 +673,9 @@ async function saveEditForm(app) {
   const note = cleanNote(form.note);
   if (categoryChanged) edits.push({ type: 'category', transactionId: transaction.id, category: form.category });
   if (note !== transaction.note) edits.push({ type: 'note', transactionId: transaction.id, note });
-  if (form.alwaysForMerchant) edits.push({ type: 'merchant-category', merchant: transaction.merchant, category: form.category || transaction.category });
+  // A standing rule is for spending categories only, so it is never saved while One-time is chosen.
+  const chosenCategoryKind = app.database.categories.get(form.category || transaction.category)?.kind;
+  if (form.alwaysForMerchant && chosenCategoryKind === 'spend') edits.push({ type: 'merchant-category', merchant: transaction.merchant, category: form.category || transaction.category });
   if (categoryChanged && transaction.flag) edits.push({ type: 'looks-right', transactionId: transaction.id });
 
   if (!edits.length) {
@@ -687,6 +698,13 @@ export function editActions(app) {
     'edit-transaction': (button) => showEditForm(app.database, button.dataset.forTransaction),
 
     'save-edit': () => saveEditForm(app),
+
+    // "Mark as one-time" on an unusually large purchase: the same category change the edit form makes.
+    'mark-one-time': async (button) => {
+      const saving = saveChange({ edits: [{ type: 'category', transactionId: button.dataset.forTransaction, category: ONE_TIME_CATEGORY }] }, app);
+      app.showToast('Marked as one-time'); // after saveChange's own first toast, so this is the one you see; Undo is in the pending notice
+      await saving;
+    },
 
     'cancel-edit': (button) => openTransactionSheet(app.database, button.dataset.forTransaction),
 

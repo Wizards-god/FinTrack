@@ -7,11 +7,14 @@ import { formatMoney } from '../../core/format.js';
 /**
  * rows: [{ label, value, color, href? }]. A row with an href becomes a link (to that category's activity).
  * The longest bar fills the track; the percentages are of `total` (or of the rows' sum).
+ *
+ * `oneTime` ({ label, value, href? }), when given, adds a separate row below the others: hatched bar, no
+ * percentage, and "Not in the totals above", because one-time purchases are not part of regular spending.
  */
-export function categoryBars(rows, { total } = {}) {
-  if (!rows.length) return '<div class="empty"><b>No spending here yet</b>Nothing in this period.</div>';
+export function categoryBars(rows, { total, oneTime = null } = {}) {
+  if (!rows.length && !oneTime) return '<div class="empty"><b>No spending here yet</b>Nothing in this period.</div>';
 
-  const largestValue = Math.max(...rows.map((row) => row.value), 0.01);
+  const largestValue = Math.max(...rows.map((row) => row.value), oneTime?.value ?? 0, 0.01);
   const grandTotal = total ?? rows.reduce((sum, row) => sum + Math.max(row.value, 0), 0);
 
   const rowHtml = rows.map((row) => {
@@ -25,5 +28,17 @@ export function categoryBars(rows, { total } = {}) {
     </${tag}>`;
   });
 
-  return `<div class="bars" role="table">${rowHtml.join('')}</div>`;
+  const oneTimeHtml = oneTime ? oneTimeRowHtml(oneTime, largestValue) : '';
+  return `<div class="bars" role="table">${rowHtml.join('')}</div>${oneTimeHtml}`;
+}
+
+/** The apart-from-the-rest row for one-time purchases. */
+function oneTimeRowHtml(oneTime, largestValue) {
+  const barLengthPercent = Math.max(0, (oneTime.value / largestValue) * 100);
+  const tag = oneTime.href ? 'a' : 'div';
+  return `<div class="bars-apart"><${tag} class="bar-row" ${oneTime.href ? `href="${escapeHtml(oneTime.href)}"` : ''}>
+      <span class="bar-name"><span class="dot hatched"></span><span>${escapeHtml(oneTime.label)}</span></span>
+      <span class="bar-track" aria-hidden="true"><span class="bar-fill hatched" style="width:${barLengthPercent}%"></span></span>
+      <span class="bar-value num">${formatMoney(oneTime.value)}</span>
+    </${tag}><p class="bar-note">Not in the totals above</p></div>`;
 }

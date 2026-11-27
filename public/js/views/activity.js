@@ -27,6 +27,7 @@ const TYPE_FILTERS = {
   tuition: { label: 'Tuition', kinds: ['tuition'] },
   invest: { label: 'Invested', kinds: ['invest'] },
   void: { label: 'Cancelled', kinds: ['void'] },
+  onetime: { label: 'One-time', kinds: ['one_off'] },
 };
 
 /** The filters and the short names they use in the address bar, in the order they appear there. */
@@ -149,6 +150,7 @@ function transactionListHtml(database, transactions) {
 function summaryLine(database, transactions, period, parsedSearch) {
   const totals = summarizeTransactions(database, transactions);
   let line = `${countOf(transactions.length, 'transaction')} · <span class="num">${formatMoney(totals.spent)}</span> spent · <span class="num">${formatMoney(totals.moneyIn)}</span> in`;
+  if (totals.oneTime > 0.004) line += ` · <span class="num">${formatMoney(totals.oneTime)}</span> one-time`;
 
   // The list reaches outside the month shown at the top, so say why.
   const dateTerm = parsedSearch.terms.find((term) => term.field === 'date');

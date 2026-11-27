@@ -12,7 +12,7 @@ import { addMonths, countOf, daysBetween, formatMoney, formatMonthName, formatSh
 import { roundToCents, sumBy } from '../core/math.js';
 import { dailySpending, spendingByWeekday } from './patterns.js';
 import { findRecurring } from './recurring.js';
-import { firstTransactionDate, merchantKey, referenceDate, spendingByMerchant, spendingIn } from './spending.js';
+import { firstTransactionDate, hasOneTimePart, merchantKey, oneTimeIn, referenceDate, spendingByMerchant, spendingIn } from './spending.js';
 import { summarizeTransactions } from './totals.js';
 
 const TOP_CATEGORY_COUNT = 8;
@@ -54,6 +54,8 @@ export function yearsWithData(database) {
  *
  *   spent, moneyIn, net           the year's totals (net is money in minus spending); spending is the app's usual
  *                                 definition, so transfers, card payments, investing and tuition stay out
+ *   oneTime, oneTimePurchases     one-time purchases are not in `spent`: their total (refunds taken off), and each one as
+ *                                 [{ id, date, merchant, amount, wasCategory }] newest first
  *   purchaseCount, averagePerDay  how many purchases, and spending per day over the days covered
  *   months                        [{ month, spent, moneyIn, isFull }], every month from the first to the last day covered
  *   biggestMonth, quietestMonth   { month, spent } among the full months, or null (quietest also needs 2+ full months)
@@ -97,6 +99,8 @@ export function yearInReview(database, year) {
     net: totals.net,
     purchaseCount: totals.purchaseCount,
     averagePerDay,
+    oneTime: totals.oneTime,
+    oneTimePurchases: oneTimePurchasesIn(transactions),
 
     months: monthByMonth(database, transactions, { coveredFrom, coveredTo, today }),
     topCategories: topCategoriesIn(database, totals),
@@ -120,6 +124,19 @@ export function yearInReview(database, year) {
 /* -------------------------------------------------------------------------- */
 /* Pieces of the year                                                         */
 /* -------------------------------------------------------------------------- */
+
+/** The one-time purchases (not their refunds) in the list, newest first, for the "One-time" section. */
+function oneTimePurchasesIn(transactions) {
+  return transactions
+    .filter((transaction) => hasOneTimePart(transaction) && oneTimeIn(transaction) > 0)
+    .map((transaction) => ({
+      id: transaction.id,
+      date: transaction.date,
+      merchant: transaction.merchant,
+      amount: oneTimeIn(transaction),
+      wasCategory: transaction.wasCategory,
+    }));
+}
 
 /**
  * One row for every month from the first to the last day covered (a month with nothing in it is a row

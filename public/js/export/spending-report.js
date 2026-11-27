@@ -8,7 +8,7 @@ import {
 } from '../core/format.js';
 import { groupBy } from '../core/math.js';
 import { accountName } from '../data/records.js';
-import { groupPaletteSlot, KIND_DESCRIPTIONS } from '../finance/kinds.js';
+import { categoryLabel, groupPaletteSlot, KIND_DESCRIPTIONS, ONE_TIME_GROUP, ONE_TIME_KIND } from '../finance/kinds.js';
 import { MOVE_KINDS } from '../finance/moves.js';
 import { firstTransactionDate, referenceDate, spendingByMerchant } from '../finance/spending.js';
 import { isInPeriod, summarizeTransactions } from '../finance/totals.js';
@@ -127,6 +127,14 @@ const MERCHANT_COLUMNS = [
   { key: 'share', title: 'Share', left: CONTENT_LEFT + 464, width: 32, align: 'right' },
 ];
 
+// The one-time purchases: when, where, the category each came from, and the amount.
+const ONE_TIME_COLUMNS = [
+  { key: 'date', title: 'Date', left: CONTENT_LEFT + TABLE_CELL_PADDING, width: 52 },
+  { key: 'merchant', title: 'Merchant', left: CONTENT_LEFT + 66, width: 220 },
+  { key: 'was', title: 'Was', left: CONTENT_LEFT + 296, width: 130 },
+  { key: 'amount', title: 'Amount', left: CONTENT_LEFT + 428, width: 68, align: 'right' },
+];
+
 const HISTORY_COLUMNS = [
   { key: 'date', title: 'Date', left: CONTENT_LEFT + TABLE_CELL_PADDING, width: 40 },
   { key: 'merchant', title: 'Merchant', left: CONTENT_LEFT + 52, width: 170, secondLineWidth: 280 }, // the note runs on under Category
@@ -167,6 +175,7 @@ export function createSpendingReport(database, { period, includeTransactions = f
   drawSummaryBoxes(layout, totals, dayCountOf(database, period));
   drawCategorySection(layout, database, totals);
   drawMerchantSection(layout, merchants, totals);
+  drawOneTimeSection(layout, transactions);
   if (includeTransactions) drawTransactionHistory(layout, database, transactions);
   drawFooters(pdf, period);
 
@@ -377,7 +386,8 @@ function drawSummaryBoxes(layout, totals, dayCount) {
   const familySupport = totals.familySupport > 0 ? `${formatMoney(totals.familySupport)} Family Support` : 'No Family Support';
 
   const boxes = [
-    { label: 'Spent', value: formatMoney(totals.spent), note: spentPerDay },
+    // One-time purchases are not in "Spent"; a second small line says how much there was.
+    { label: 'Spent', value: formatMoney(totals.spent), note: spentPerDay, note2: totals.oneTime > 0.004 ? `+ ${formatMoney(totals.oneTime)} one-time` : '' },
     { label: 'Money in', value: formatMoney(totals.moneyIn), note: familySupport },
     { label: 'Net', value: formatSignedMoney(totals.net), note: 'Money in minus spending', color: totals.net > 0 ? colors.positive : colors.text },
     { label: 'Purchases', value: String(totals.purchaseCount), note: purchasesPerDay },
@@ -385,7 +395,8 @@ function drawSummaryBoxes(layout, totals, dayCount) {
 
   const gap = 12;
   const boxWidth = (CONTENT_WIDTH - gap * (boxes.length - 1)) / boxes.length;
-  const boxHeight = 70;
+  const hasSecondNote = boxes.some((box) => box.note2);
+  const boxHeight = hasSecondNote ? 82 : 70;
   const padding = 12;
   const innerWidth = boxWidth - padding * 2;
 
@@ -398,6 +409,7 @@ function drawSummaryBoxes(layout, totals, dayCount) {
     const valueSize = fontSizeToFit(pdf, box.value, 'bold', 17, innerWidth);
     pdf.text(textLeft, layout.y + 44, box.value, { font: 'bold', size: valueSize, color: box.color || colors.text });
     pdf.text(textLeft, layout.y + 59, pdf.fitText(box.note, 'regular', 7.5, innerWidth), { size: 7.5, color: colors.faint });
+    if (box.note2) pdf.text(textLeft, layout.y + 71, pdf.fitText(box.note2, 'regular', 7.5, innerWidth), { size: 7.5, color: colors.text });
   });
 
   layout.y += boxHeight + 34;
@@ -410,7 +422,8 @@ function drawSummaryBoxes(layout, totals, dayCount) {
 /**
  * A horizontal bar chart, one row per item: "● Dining Out  ██████░░░░  $86.20  31%".
  * rows: [{ label, value, color }], biggest first. The biggest bar fills the track, and the
- * percentages are of `total`.
+ * percentages are of `total`. A row with `hatched: true` (One-time) is drawn with diagonal stripes
+ * and gets no percentage, because it isn't part of the total.
  */
 function drawBarChart(layout, rows, total) {
   const { pdf } = layout;
@@ -428,12 +441,29 @@ function drawBarChart(layout, rows, total) {
     const barTop = middle - BAR_THICKNESS / 2;
     const barLength = Math.max(2, (row.value / largestValue) * trackWidth); // even a tiny amount shows a sliver
     pdf.rect(BAR_CHART.barLeft, barTop, trackWidth, BAR_THICKNESS, { fill: colors.track, radius: 2 });
-    pdf.rect(BAR_CHART.barLeft, barTop, barLength, BAR_THICKNESS, { fill: row.color, radius: 2 });
+    if (row.hatched) drawHatchedBar(pdf, BAR_CHART.barLeft, barTop, barLength, BAR_THICKNESS, row.color);
+    else pdf.rect(BAR_CHART.barLeft, barTop, barLength, BAR_THICKNESS, { fill: row.color, radius: 2 });
 
     pdf.text(BAR_CHART.amountRight, baseline, formatMoney(row.value), { size: BAR_TEXT_SIZE, color: colors.text, align: 'right' });
-    pdf.text(BAR_CHART.shareRight, baseline, formatShare(row.value, total), { size: 8, color: colors.faint, align: 'right' });
+    if (!row.hatched) pdf.text(BAR_CHART.shareRight, baseline, formatShare(row.value, total), { size: 8, color: colors.faint, align: 'right' });
 
     layout.y += BAR_ROW_HEIGHT;
+  }
+}
+
+/**
+ * A bar drawn as diagonal stripes, the way the app draws One-time. The PDF has no clipping, so each
+ * stripe is trimmed by hand to stay between the bar's left and right ends.
+ */
+function drawHatchedBar(pdf, left, top, length, thickness, color) {
+  const right = left + length;
+  const stripeGap = 4; // distance between stripes along the bar
+  for (let startX = left - thickness; startX < right; startX += stripeGap) {
+    // A stripe rises from (startX, bottom) to (startX + thickness, top). Cut off whatever sticks out.
+    const cutLeft = Math.max(0, left - startX);
+    const cutRight = Math.min(thickness, right - startX);
+    if (cutRight <= cutLeft) continue;
+    pdf.line(startX + cutLeft, top + thickness - cutLeft, startX + cutRight, top + thickness - cutRight, { color, width: 1 });
   }
 }
 
@@ -457,10 +487,23 @@ function drawCategorySection(layout, database, totals) {
   const categoryWord = rows.length === 1 ? 'category' : 'categories';
   const subtitle = rows.length ? `${formatMoney(totals.spent)} across ${rows.length} ${categoryWord}, biggest first` : '';
 
-  keepChartTogether(layout, sectionHeadingHeight(subtitle), Math.max(rows.length, 1));
+  // One-time purchases get a row of their own after the regular categories, apart from their shares.
+  const hasOneTime = totals.oneTime > 0.004;
+  const chartRowCount = rows.length + (hasOneTime ? 1 : 0);
+
+  keepChartTogether(layout, sectionHeadingHeight(subtitle), Math.max(chartRowCount, 1));
   drawSectionHeading(layout, 'Spending by category', subtitle);
-  if (!rows.length) drawNothingHere(layout, 'No spending in this period.');
-  else drawBarChart(layout, rows, totals.spent);
+  if (!chartRowCount) {
+    drawNothingHere(layout, 'No spending in this period.');
+  } else {
+    if (rows.length) drawBarChart(layout, rows, totals.spent);
+    if (hasOneTime) {
+      drawBarChart(layout, [{ label: ONE_TIME_GROUP, value: totals.oneTime, color: groupHexColor(ONE_TIME_GROUP), hatched: true }], totals.spent);
+      makeRoomFor(layout, 12);
+      layout.pdf.text(BAR_CHART.nameLeft, layout.y + 8, 'Not in the totals above', { size: 7.5, color: colors.faint });
+      layout.y += 12;
+    }
+  }
 
   layout.y += 26;
 }
@@ -484,6 +527,30 @@ function drawMerchantSection(layout, merchants, totals) {
   layout.y += 26;
 
   drawMerchantTable(layout, merchants, totals);
+}
+
+/** The one-time purchases (not their refunds) in the period: date, merchant, the category each came from, amount. */
+function drawOneTimeSection(layout, transactions) {
+  const purchases = transactions
+    .filter((transaction) => transaction.parts.some((part) => part.kind === ONE_TIME_KIND && part.amount < 0))
+    .sort(oldestFirst);
+  if (!purchases.length) return;
+
+  const subtitle = 'Left out of the regular spending above';
+  makeRoomFor(layout, sectionHeadingHeight(subtitle) + TABLE_HEADER_HEIGHT + 2 * TABLE_ROW_HEIGHT);
+  drawSectionHeading(layout, 'One-time purchases', subtitle);
+  drawTableHeader(layout, ONE_TIME_COLUMNS);
+
+  purchases.forEach((transaction, index) => {
+    if (makeRoomFor(layout, TABLE_ROW_HEIGHT)) drawTableHeader(layout, ONE_TIME_COLUMNS);
+    drawTableRow(layout, ONE_TIME_COLUMNS, {
+      date: { text: formatShortDate(transaction.date), color: colors.muted },
+      merchant: { text: transaction.merchant },
+      was: { text: transaction.wasCategory, color: colors.muted },
+      amount: { text: formatMoney(-transaction.amount), font: 'bold' },
+    }, { height: TABLE_ROW_HEIGHT, shaded: index % 2 === 1 });
+  });
+  layout.y += 26;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -599,9 +666,10 @@ function drawMonthHeading(layout, month, monthSummary, { continued = false } = {
 
 /** "23 transactions · $412.30 spent" */
 function monthSummaryLine(database, transactionsThatMonth) {
-  const spent = summarizeTransactions(database, transactionsThatMonth).spent;
+  const totals = summarizeTransactions(database, transactionsThatMonth);
   const count = transactionsThatMonth.length;
-  return `${count} ${count === 1 ? 'transaction' : 'transactions'} · ${formatMoney(spent)} spent`;
+  const oneTime = totals.oneTime > 0.004 ? ` · ${formatMoney(totals.oneTime)} one-time` : '';
+  return `${count} ${count === 1 ? 'transaction' : 'transactions'} · ${formatMoney(totals.spent)} spent${oneTime}`;
 }
 
 /** The cells for one transaction, in the style of the app's transaction rows (ui/transaction-row.js). */
@@ -611,7 +679,7 @@ function historyCells(database, transaction) {
   if (transaction.isExcluded) amountColor = colors.faint;
   else if (transaction.amount > 0) amountColor = colors.positive;
 
-  const categoryText = transaction.isExcluded ? (KIND_DESCRIPTIONS[transaction.kind]?.label || transaction.category) : transaction.category;
+  const categoryText = transaction.isExcluded ? (KIND_DESCRIPTIONS[transaction.kind]?.label || transaction.category) : categoryLabel(transaction);
   const note = transaction.note || transaction.receipt?.summary || '';
 
   return {

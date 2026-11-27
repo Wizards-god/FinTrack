@@ -25,8 +25,9 @@ export function flowPage({ database, period, setPeriod }) {
   <div class="grid">
     <section class="card span-12">
       <div class="card-head"><div><h2 class="card-title">Where money came from, and where it went</h2>
-      <p class="card-sub">${escapeHtml(periodName)} · money in on the left, spending by group, investing${kept ? ' and what you kept' : ''} on the right. Transfers, card payments and tuition pass-through are left out.</p></div></div>
+      <p class="card-sub">${escapeHtml(periodName)} · money in on the left, spending by group, one-time purchases, investing${kept ? ' and what you kept' : ''} on the right. Transfers, card payments and tuition pass-through are left out.</p></div></div>
       ${hasFlow ? '<div id="sankey"></div>' : '<div class="empty"><b>Nothing moved</b>No money in or spending in this period.</div>'}
+      ${flow.oneTime > 0.004 ? `<p class="card-sub" style="margin-top:10px">Spending <b class="num" style="color:var(--text)">${formatMoney(flow.spent)}</b> + <b class="num" style="color:var(--text)">${formatMoney(flow.oneTime)}</b> one-time.</p>` : ''}
       ${kept ? `<p class="card-sub" style="margin-top:10px">You kept <b class="num" style="color:var(--text)">${formatMoney(kept.value)}</b> of what came in.</p>` : ''}
       ${drawnFromBalances ? `<p class="card-sub" style="margin-top:10px">Spending and investing ran <b class="num" style="color:var(--text)">${formatMoney(drawnFromBalances.value)}</b> ahead of money in, covered from your balances.</p>` : ''}
     </section>

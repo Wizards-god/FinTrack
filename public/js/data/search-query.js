@@ -25,7 +25,8 @@
 //   acct:card  account:card        the account's name contains the text, or it is the account's exact id
 //   type:spend  kind:spend         spend (refunds included, like the Spending dropdown), refund,
 //                                  in (family or income), family, income, transfer, card (card payments),
-//                                  tuition, invest, void (cancelled). type:spend -type:refund is charges only
+//                                  tuition, invest, void (cancelled), onetime (one-time purchases, which
+//                                  are not part of spend). type:spend -type:refund is charges only
 //   is:flagged  is:pending  is:excluded  is:in  is:out
 //                                  in = money arrived in the account, out = money left it
 //   has:receipt  has:note  has:time
@@ -87,6 +88,7 @@ const TYPE_VALUES = {
   tuition: { kinds: ['tuition'], label: 'tuition' },
   invest: { kinds: ['invest'], label: 'invested' },
   void: { kinds: ['void'], label: 'cancelled' },
+  onetime: { kinds: ['one_off'], label: 'one-time' }, // type:onetime or type:one-time (the hyphen is dropped below)
 };
 
 /** is: values: a yes-or-no question about the transaction. */
@@ -358,10 +360,10 @@ function readFilterValue(operator, value, lowerValue, body) {
 
 function readType(value) {
   // "type:refunds" and "type:transfers" read naturally too, so a plural is fine.
-  const typeName = lookUp(TYPE_VALUES, value) ? value : value.replace(/s$/, '');
+  const typeName = lookUp(TYPE_VALUES, value) ? value : value.replace(/s$/, '').replace(/[-_ ]/g, '');
   const type = lookUp(TYPE_VALUES, typeName);
   if (!type) {
-    throw new SearchProblem(`"type:${value}" isn’t a type. Try spend, refund, in, family, income, transfer, card, tuition, invest or void`);
+    throw new SearchProblem(`"type:${value}" isn’t a type. Try spend, refund, in, family, income, transfer, card, tuition, invest, void or onetime`);
   }
   return { field: 'type', kinds: type.kinds, label: type.label };
 }

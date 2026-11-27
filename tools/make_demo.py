@@ -240,11 +240,17 @@ def add_extension():
     add(CARD, EXTENDED_TO, -5.25, "Brew Lab Coffee", "spend", "Coffee & Snacks", time="08:14")
     add(CHECKING, EXTENDED_TO, -2, "Bus Day Pass", "spend", "Transport")
 
+    # A one-time purchase, kept out of the regular monthly numbers. It is added last, so every id above
+    # stays the same. It came from Travel, which is what "was" remembers.
+    add(CARD, date(2026, 11, 9), -389.00, "SkyLine Airlines", "one_off", "One-time", time="21:40", was="Travel",
+        note="Flight home for winter break, Dec 18")
+
 
 def all_categories():
     categories = [{"name": name, "kind": "spend", "group": group} for group, names in SPENDING_GROUPS for name in names]
     categories += [{"name": "Family Support", "kind": "family", "group": "Money In"}]
     categories += [{"name": name, "kind": "income", "group": "Money In"} for name in ["Paybacks", "Interest", "Bonuses & Rewards", "Cash Deposit", "Other Income"]]
+    categories += [{"name": "One-time", "kind": "one_off", "group": "One-time"}]
     categories += [{"name": name, "kind": kind, "group": "Excluded"} for name, kind in
                    [("Tuition", "tuition"), ("Transfer", "transfer"), ("Card Payment", "card_payment"), ("Investing", "invest"), ("Void", "void")]]
     return categories
