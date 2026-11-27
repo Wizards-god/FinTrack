@@ -16,9 +16,15 @@ import me.parjanya.fintrack.core.data.Database
 import me.parjanya.fintrack.core.data.Transaction
 import me.parjanya.fintrack.core.data.TransactionStatus
 import me.parjanya.fintrack.core.finance.isSpending
+import me.parjanya.fintrack.core.format.HOURS_BEFORE_SYNC_COUNTS_AS_LATE
+import me.parjanya.fintrack.core.format.parseTimestamp
 import me.parjanya.fintrack.core.roundToCents
 import java.time.DayOfWeek
+import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
@@ -32,7 +38,14 @@ private const val MIN_DAYS_TO_PREDICT = 7
 /** The name the whole-month budget goes by in the message. */
 private const val TOTAL_BUDGET_NAME = "Total spending"
 
+/** The script works in Chicago time, and says "from Tue" by that clock. */
+private val CHICAGO: ZoneId = ZoneId.of("America/Chicago")
+
+/** When the script delivers the message, and so the moment it judges the data's age at when it is not told. */
+private val DELIVER_AT: LocalTime = LocalTime.of(6, 0)
+
 private val MONTH_NAME = DateTimeFormatter.ofPattern("MMMM", Locale.US)
+private val WEEKDAY_NAME = DateTimeFormatter.ofPattern("EEE", Locale.US)
 private val TITLE_DATE = DateTimeFormatter.ofPattern("EEEE, MMM d", Locale.US)
 
 data class MorningMessage(
@@ -46,13 +59,20 @@ data class MorningMessage(
  * The message for the morning of [today].
  *
  * @param showAmounts name the amounts, not just percentages and counts
+ * @param now only used to tell whether the data is old; without it the message is judged as of 6 am on
+ *   [today] in Chicago, when the script delivers it (what the parity tests and the demo's sample use)
  */
-fun morningMessage(database: Database, budgets: Budgets, today: LocalDate, showAmounts: Boolean): MorningMessage {
+fun morningMessage(database: Database, budgets: Budgets, today: LocalDate, showAmounts: Boolean, now: Instant? = null): MorningMessage {
     val yesterday = today.minusDays(1)
     val transactions = database.transactions
     val lines = mutableListOf<String>()
 
-    if (showAmounts) {
+    // A missed nightly sync comes first, in place of "Nothing spent yesterday": that line would be a claim about stale data.
+    val judgedAt = now ?: today.atTime(DELIVER_AT).atZone(CHICAGO).toInstant()
+    val staleLine = staleDataLine(database.lastSyncAt, judgedAt)
+    if (staleLine != null) {
+        lines.add(staleLine)
+    } else if (showAmounts) {
         val spentYesterday = spentBetween(transactions, yesterday, yesterday)
         lines.add(if (spentYesterday > 0.004) "Spent ${money(spentYesterday)} yesterday" else "Nothing spent yesterday")
     }
@@ -74,6 +94,16 @@ fun morningMessage(database: Database, budgets: Budgets, today: LocalDate, showA
 
     val body = lines.filter { line -> line.isNotEmpty() }.joinToString(" · ").ifEmpty { "All quiet. Nothing new needs you today." }
     return MorningMessage(title = "FinTrack · ${today.format(TITLE_DATE)}", body = body)
+}
+
+/**
+ * "FinTrack's data is from Tue and may be out of date." when the data was last written more than 27 hours
+ * before [now], else null. Null too when the time can't be read: better to say nothing than to cry wolf.
+ */
+private fun staleDataLine(lastSyncAt: String, now: Instant): String? {
+    val updated = parseTimestamp(lastSyncAt, CHICAGO) ?: return null
+    if (Duration.between(updated, now) <= Duration.ofHours(HOURS_BEFORE_SYNC_COUNTS_AS_LATE.toLong())) return null
+    return "FinTrack's data is from ${WEEKDAY_NAME.format(updated.atZone(CHICAGO))} and may be out of date."
 }
 
 /* -------------------------------------------------------------------------- */

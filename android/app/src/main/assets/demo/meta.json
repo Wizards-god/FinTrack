@@ -218,7 +218,15 @@
    "since": "2026-11-23"
   }
  ],
- "processed": [],
+ "processed": [
+  {
+   "file": "demo-change-1",
+   "name": "FinTrack app - Nov 23 Main Street Noodles.txt",
+   "type": "app_change",
+   "at": "2026-11-24T02:55:00-06:00",
+   "result": "couldn't apply: [id demo-0174] Nov 23 · Main Street Noodles · −$12.21 → category: Tuition (a purchase can't be moved to Tuition)"
+  }
+ ],
  "log": [
   {
    "at": "2026-11-24T02:55:00-06:00",

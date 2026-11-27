@@ -39,6 +39,8 @@ data class Database(
     val alerts: List<String>,
     /** Changes you made in the app that the nightly sync hasn't applied yet, for the Review page (see Changes.kt). */
     val pendingChangeList: List<PendingChangeListEntry> = emptyList(),
+    /** The inbox files the nightly sync has handled and how each went; the refused ones become "Couldn't apply" (FailedEdits.kt). */
+    val processed: List<ProcessedFile> = emptyList(),
 ) {
     /** An account's name, or the name of an outside place like a brokerage, or at worst its raw id. */
     fun accountName(accountId: String): String {
@@ -254,4 +256,18 @@ data class SyncLogEntry(
     val at: String,
     val by: String,
     val summary: String,
+)
+
+/**
+ * One inbox file the nightly sync has handled (meta.json's "processed").
+ * [result] is "applied" or "couldn't apply: <the line> (<why>)"; older entries may hold other free text.
+ */
+data class ProcessedFile(
+    /** The file's Drive id. */
+    val fileId: String,
+    val name: String,
+    /** "app_change", "override"… */
+    val type: String,
+    val at: String,
+    val result: String,
 )

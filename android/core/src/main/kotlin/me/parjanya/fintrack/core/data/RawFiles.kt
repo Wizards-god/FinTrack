@@ -35,6 +35,8 @@ data class RawMeta(
     @SerialName("receipts_pending") val receiptsPending: List<RawPendingReceipt> = emptyList(),
     val log: List<RawLogEntry> = emptyList(),
     val alerts: List<RawAlert> = emptyList(),
+    /** Every inbox file the nightly sync has handled, and how it went (see [RawProcessed]). */
+    val processed: List<RawProcessed> = emptyList(),
 )
 
 @Serializable
@@ -113,11 +115,27 @@ data class RawAlert(
     val msg: String = "",
 )
 
-/** One txns-YYYY-MM.json file. */
+/**
+ * One inbox file the nightly sync has handled (a change from the app, a note, a receipt…).
+ * The Drive id of the file is in "file" (not "id"). "result" is "applied" or "couldn't apply: <the line>
+ * (<why>)"; older entries hold other free text, so it is read as whatever JSON it is and turned into text
+ * when the database is built.
+ */
+@Serializable
+data class RawProcessed(
+    val file: String = "",
+    val name: String = "",
+    val type: String = "",
+    val at: String = "",
+    val result: JsonElement? = null,
+)
+
+/** One txns-YYYY-MM.json file. [n] is the number of transactions its header says it holds (checked by DownloadCheck.kt). */
 @Serializable
 data class RawMonthFile(
     val month: String = "",
     val txns: List<RawTransaction> = emptyList(),
+    val n: Int? = null,
 )
 
 @Serializable
