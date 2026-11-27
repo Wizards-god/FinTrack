@@ -10,7 +10,7 @@ import { groupBy } from '../core/math.js';
 import { accountName } from '../data/records.js';
 import { categoryLabel, groupPaletteSlot, KIND_DESCRIPTIONS, ONE_TIME_GROUP, ONE_TIME_KIND } from '../finance/kinds.js';
 import { MOVE_KINDS } from '../finance/moves.js';
-import { firstTransactionDate, referenceDate, spendingByMerchant } from '../finance/spending.js';
+import { firstTransactionDate, oneTimeIn, referenceDate, spendingByMerchant } from '../finance/spending.js';
 import { isInPeriod, summarizeTransactions } from '../finance/totals.js';
 import { createPdfDocument, PAGE_HEIGHT, PAGE_WIDTH } from './pdf-document.js';
 
@@ -547,7 +547,7 @@ function drawOneTimeSection(layout, transactions) {
       date: { text: formatShortDate(transaction.date), color: colors.muted },
       merchant: { text: transaction.merchant },
       was: { text: transaction.wasCategory, color: colors.muted },
-      amount: { text: formatMoney(-transaction.amount), font: 'bold' },
+      amount: { text: formatMoney(oneTimeIn(transaction)), font: 'bold' }, // just the one-time parts of a split
     }, { height: TABLE_ROW_HEIGHT, shaded: index % 2 === 1 });
   });
   layout.y += 26;

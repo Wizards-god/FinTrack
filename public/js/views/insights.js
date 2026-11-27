@@ -12,7 +12,8 @@ import { sumBy } from '../core/math.js';
 import { findAnomalies, UNUSUAL_WINDOW_DAYS } from '../finance/anomalies.js';
 import { compareHref } from '../finance/compare.js';
 import { weeklyDigest } from '../finance/digest.js';
-import { groupColor } from '../finance/kinds.js';
+import { allowedCategoryKinds } from '../data/records.js';
+import { groupColor, ONE_TIME_KIND } from '../finance/kinds.js';
 import { merchantHref } from '../finance/merchants.js';
 import { dailySpending, spendingByWeekday, spendingByWeekdayAndTime } from '../finance/patterns.js';
 import { projectMonthEnd } from '../finance/projection.js';
@@ -112,7 +113,7 @@ export function unusualItemHtml(database, anomaly, { showTransactions = false, m
       <div class="num" style="font-weight:500">${formatMoney(anomaly.amount)}</div>
       <div class="review-why">${escapeHtmlMarkingAmounts(anomaly.message)}</div>
       ${showTransactions && !markedFine ? involvedTransactionsHtml(database, anomaly) : ''}
-      <div class="review-actions">${unusualItemButtons(anomaly, { showTransactions, markedFine })}</div>
+      <div class="review-actions">${unusualItemButtons(database, anomaly, { showTransactions, markedFine })}</div>
     </div>`;
 }
 
@@ -125,7 +126,7 @@ export function unusualItemHtml(database, anomaly, { showTransactions = false, m
  *     One-time; data/changes.js), for a trip or a big one-off buy that isn't part of your normal spending;
  *   - "Looks fine" hides it from now on, and "Restore" brings a hidden one back.
  */
-function unusualItemButtons(anomaly, { showTransactions, markedFine }) {
+function unusualItemButtons(database, anomaly, { showTransactions, markedFine }) {
   const id = escapeHtml(anomaly.id);
   // Every item has the same buttons, so each one's accessible name says which item it's for:
   // "Looks fine: Possible duplicate, Dining Out, Oct 12" rather than five buttons all called "Looks fine".
@@ -141,7 +142,9 @@ function unusualItemButtons(anomaly, { showTransactions, markedFine }) {
   } else if (!showTransactions) {
     buttons.push(`<button type="button" class="btn small" data-transaction-id="${escapeHtml(anomaly.transactionIds[0])}" aria-label="Details: ${about}">Details</button>`);
   }
-  if (anomaly.type === 'large') {
+  // Only when the purchase can be moved: a split has its own categories, so it has no One-time to pick.
+  const transaction = database.transactionsById.get(anomaly.transactionIds[0]);
+  if (anomaly.type === 'large' && transaction && allowedCategoryKinds(transaction).includes(ONE_TIME_KIND)) {
     buttons.push(`<button type="button" class="btn small" data-action="mark-one-time" data-for-transaction="${escapeHtml(anomaly.transactionIds[0])}" aria-label="Mark as one-time: ${about}">Mark as one-time</button>`);
   }
   buttons.push(`<button type="button" class="btn small" data-action="dismiss-insight" data-insight-id="${id}" aria-label="Looks fine: ${about}">Looks fine</button>`);
