@@ -1,11 +1,18 @@
 #!/usr/bin/env python3
 """FinTrack database validator.
 
-Usage:  python3 validate.py <folder with meta.json and txns-YYYY-MM.json files> [--strict]
+Usage:  python3 validate.py <folder with meta.json and txns-YYYY-MM.json files> [--strict] [--previous <folder>]
 
 Checks every rule the web app relies on before anything is uploaded to Drive.
 Exit code 0 means safe to upload; 1 means errors, so do NOT upload.
 Warnings are printed but never block, unless --strict is given.
+
+--previous <folder> also compares the database with last night's copy (a pristine copy of what the run
+downloaded) and catches a run that quietly lost data: a month whose count dropped by more than 3, a
+transaction carrying a note, receipt or your own sorting that disappeared, an account balance that moved
+by more than $1 with nothing to explain it. Each of those is an error unless the run's own log line says it
+removed or merged things on purpose. Two rows that look identical under different ids are only a warning.
+Without --previous nothing about the checks changes.
 
 The nightly sync writes this file out and runs it before every upload. The copy in the
 FinTrack repo (sync/validate.py) is the original; the runbook embeds it word for word.
@@ -38,6 +45,11 @@ REQUIRED_FIELDS = ("id", "acct", "date", "amt", "merchant", "kind", "cat")
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 TIME = re.compile(r"^\d{2}:\d{2}$")
 MONTH_FILE = re.compile(r"^txns-\d{4}-\d{2}\.json$")
+
+# --previous: how much change counts as suspicious, and the words in a log line that explain a removal.
+MONTH_COUNT_DROP_ALLOWED = 3
+BALANCE_MOVE_ALLOWED = 1.00
+REMOVAL_WORDS = re.compile(r"remov|delet|dedup|duplicate|merg|drop|clean", re.IGNORECASE)
 
 
 class Report:
@@ -212,6 +224,94 @@ def check_pairs(transactions_by_id, report):
             report.warn(f"{transaction['id']}: pair is not mutual ({pair} points to {transactions_by_id[pair].get('pair')})")
 
 
+def read_database(folder):
+    """(meta, {month: [transactions]}) for a folder, or (None, {}) when it has no readable meta.json. Broken month files are skipped:
+    the main checks already report those for the folder being validated."""
+    try:
+        with open(os.path.join(folder, "meta.json"), encoding="utf-8") as meta_file:
+            meta = json.load(meta_file)
+    except Exception:
+        return None, {}
+    months = {}
+    for file_name in sorted(name for name in os.listdir(folder) if MONTH_FILE.match(name)):
+        try:
+            with open(os.path.join(folder, file_name), encoding="utf-8") as month_file:
+                months[file_name[5:12]] = json.load(month_file).get("txns", [])
+        except Exception:
+            continue
+    return meta, months
+
+
+def run_explains_removals(meta, previous_meta):
+    """True when a log entry added by this run says it removed, merged or cleaned something up on purpose."""
+    old_entries = {json.dumps(entry, sort_keys=True) for entry in previous_meta.get("log", []) or []}
+    for entry in meta.get("log", []) or []:
+        if json.dumps(entry, sort_keys=True) not in old_entries and REMOVAL_WORDS.search(str(entry.get("summary", ""))):
+            return True
+    return False
+
+
+def has_human_touch(transaction):
+    """A note, a receipt, or a category the owner chose: work a nightly run must never lose."""
+    return bool(transaction.get("note") or transaction.get("receipt") or transaction.get("by") in ("user", "override"))
+
+
+def check_against_previous(meta, months, previous_meta, previous_months, report):
+    """What changed since last night, and whether it looks like lost data."""
+    explained = run_explains_removals(meta, previous_meta)
+    # When the log says it was on purpose we still say so, but as a warning a person can read.
+    complain = report.warn if explained else report.error
+    why_ok = " (the run's log says it removed things on purpose)" if explained else ""
+
+    # 1. A month shrinking, or a whole month file going missing.
+    for month, old_transactions in sorted(previous_months.items()):
+        drop = len(old_transactions) - len(months.get(month, []))
+        if drop > MONTH_COUNT_DROP_ALLOWED:
+            complain(f"{month}: {len(old_transactions)} transactions last night, {len(months.get(month, []))} now (-{drop}){why_ok}")
+
+    # 2. Transactions you touched that vanished.
+    current_ids = {transaction.get("id") for transactions in months.values() for transaction in transactions}
+    for month, old_transactions in sorted(previous_months.items()):
+        for old in old_transactions:
+            if old.get("id") not in current_ids and has_human_touch(old):
+                complain(f"{old.get('id')} ({old.get('merchant')}, {old.get('date')}) had a note, receipt or your own sorting and is gone{why_ok}")
+
+    # 3. Account balances that moved without transactions to explain it.
+    old_by_id = {old.get("id"): old for transactions in previous_months.values() for old in transactions}
+    new_by_id = {new.get("id"): new for transactions in months.values() for new in transactions}
+    previous_accounts = {account.get("id"): account for account in previous_meta.get("accounts", [])}
+    for account in meta.get("accounts", []):
+        old_account = previous_accounts.get(account.get("id"))
+        if not old_account or not is_number(account.get("bal")) or not is_number(old_account.get("bal")):
+            continue
+        moved = round(account["bal"] - old_account["bal"], 2)
+        if abs(moved) <= BALANCE_MOVE_ALLOWED:
+            continue
+        added = sum(new["amt"] for tid, new in new_by_id.items() if tid not in old_by_id and new.get("acct") == account["id"] and is_number(new.get("amt")))
+        removed = sum(old["amt"] for tid, old in old_by_id.items() if tid not in new_by_id and old.get("acct") == account["id"] and is_number(old.get("amt")))
+        explained_by_transactions = round(added - removed, 2)
+        nothing_changed = added == 0 and removed == 0
+        refreshed = account.get("as_of") != old_account.get("as_of") or account.get("synced") != old_account.get("synced")
+        name = account.get("name") or account.get("id")
+        if abs(moved - explained_by_transactions) <= BALANCE_MOVE_ALLOWED:
+            continue
+        if nothing_changed and not refreshed:
+            report.error(f"account {name}: balance moved ${moved:+,.2f} with no new transactions and no fresh as_of")
+        else:
+            # A refreshed balance with unmatched transactions is common (pending items, timing), so only warn.
+            report.warn(f"account {name}: balance moved ${moved:+,.2f} but its transaction changes add up to ${explained_by_transactions:+,.2f}")
+
+    # 4. Look-alike rows under different ids: usually a transaction imported twice.
+    seen = defaultdict(list)
+    for transactions in months.values():
+        for transaction in transactions:
+            key = (transaction.get("acct"), transaction.get("date"), transaction.get("amt"), str(transaction.get("merchant", "")).strip().lower())
+            seen[key].append(transaction.get("id"))
+    for (account, day, amount, merchant), ids in sorted(seen.items(), key=lambda item: str(item[0])):
+        if len(set(ids)) > 1:
+            report.warn(f"possible duplicate: {merchant!r} {amount} on {day} ({account}) under ids {', '.join(map(str, ids))}")
+
+
 def print_report(report, totals_by_month, transactions_by_id):
     for warning in report.warnings:
         print("WARN ", warning)
@@ -230,7 +330,7 @@ def print_report(report, totals_by_month, transactions_by_id):
     print(f"{len(transactions_by_id)} transactions, {flagged} flagged, {len(report.errors)} errors, {len(report.warnings)} warnings")
 
 
-def main(folder, strict=False):
+def main(folder, strict=False, previous=None):
     report = Report()
 
     meta_path = os.path.join(folder, "meta.json")
@@ -253,6 +353,7 @@ def main(folder, strict=False):
 
     id_counts = Counter()
     transactions_by_id = {}
+    months_read = {}
     totals_by_month = defaultdict(lambda: defaultdict(float))
 
     for file_name in month_files:
@@ -267,6 +368,7 @@ def main(folder, strict=False):
         if document.get("month") != month:
             report.error(f"{file_name}: month field {document.get('month')} != {month}")
         transactions = document.get("txns", [])
+        months_read[month] = transactions
         if document.get("n") != len(transactions):
             report.error(f"{file_name}: n={document.get('n')} but {len(transactions)} txns")
 
@@ -282,10 +384,26 @@ def main(folder, strict=False):
             report.error(f"duplicate transaction id {transaction_id} ({count}x)")
     check_pairs(transactions_by_id, report)
 
+    if previous:
+        previous_meta, previous_months = read_database(previous)
+        if previous_meta is None:
+            report.warn(f"--previous {previous}: no readable meta.json there, so nothing was compared")
+        else:
+            check_against_previous(meta, months_read, previous_meta, previous_months, report)
+
     print_report(report, totals_by_month, transactions_by_id)
     return 1 if report.errors or (strict and report.warnings) else 0
 
 
 if __name__ == "__main__":
-    folders = [argument for argument in sys.argv[1:] if not argument.startswith("--")]
-    sys.exit(main(folders[0] if folders else ".", strict="--strict" in sys.argv))
+    arguments = sys.argv[1:]
+    previous_folder = None
+    for position, argument in enumerate(arguments):
+        if argument == "--previous" and position + 1 < len(arguments):
+            previous_folder = arguments.pop(position + 1)  # the folder after the flag is its value, not the database folder
+            break
+        if argument.startswith("--previous="):
+            previous_folder = argument.split("=", 1)[1]
+            break
+    folders = [argument for argument in arguments if not argument.startswith("--")]
+    sys.exit(main(folders[0] if folders else ".", strict="--strict" in arguments, previous=previous_folder))

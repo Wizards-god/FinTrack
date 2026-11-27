@@ -240,10 +240,13 @@ public/                    everything the browser loads (this folder is what Ver
 tools/
   serve.py                 the local server behind serve.cmd / serve.sh
   make_demo.py             regenerates public/demo
+  build_nightly_prompt.py  builds the prompt to paste into the nightly routine (see SETUP.md)
 sync/
-  validate.py              checks the database before the nightly job uploads it
+  validate.py              checks the database before the nightly job uploads it (--previous also compares with last night's copy)
+  test_validate.py         tests for validate.py; run with `python sync/test_validate.py`
   morning_notification.py  the 6 am summary the nightly job sends to the ntfy app
   NIGHTLY_SYNC.md          the nightly job's instructions (git-ignored: it names my accounts, family and Drive folders)
+.github/workflows/         check.yml runs the tests, the demo check and a syntax check of public/js on every push
 vercel.json                hosting settings: serve public/, security headers
 android/                   the native Android app, on the `android` branch (its own README explains it)
 ```
