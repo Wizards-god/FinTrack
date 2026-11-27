@@ -395,7 +395,7 @@ async function syncWithDrive({ interactive = false } = {}) {
  */
 function keepSavedCopyAfterIncompleteDownload(savedCopy) {
   if (!savedCopy) {
-    showToast('Tonight's data looks incomplete, and there is no saved copy to show. Try again later.');
+    showToast('Tonight’s data looks incomplete, and there is no saved copy to show. Try again later.');
     return;
   }
   state.downloadLooksIncomplete = true;
