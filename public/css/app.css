@@ -1291,3 +1291,10 @@ a.ask-row-link { color: inherit; text-decoration: none; transition: background 2
 
 /* A verse is not something to print or export. */
 @media print { .verse { display: none; } }
+
+/* ---------- links to About, Privacy and Terms ---------- */
+
+/* Under the welcome screen and at the foot of Accounts: quiet, but easy to find. */
+.welcome-links a,
+.page-links a { color: var(--muted); }
+.page-links { margin: 4px 0 0; text-align: center; font-size: 13px; color: var(--faint); }

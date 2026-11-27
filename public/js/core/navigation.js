@@ -27,6 +27,9 @@ export function goTo(address, { replace = false } = {}) {
  * Left alone: links to other sites, links that open a new tab or download a file, and clicks with
  * Ctrl, ⌘, Shift or Alt held or with the middle button (those open a new tab or window on purpose).
  */
+/** Plain pages that sit beside the app rather than inside it: a link to one loads it normally. */
+const PAGES_OUTSIDE_THE_APP = new Set(['/about', '/privacy', '/terms']);
+
 export function inAppAddressOf(clickEvent) {
   const link = clickEvent.target.closest('a[href]');
   if (!link) return null;
@@ -37,6 +40,7 @@ export function inAppAddressOf(clickEvent) {
 
   const href = link.getAttribute('href');
   if (!href.startsWith('/') || href.startsWith('//')) return null; // only the app's own pages start with one "/"
+  if (PAGES_OUTSIDE_THE_APP.has(href.split(/[?#]/)[0])) return null; // About, Privacy and Terms load as pages of their own
   return href;
 }
 

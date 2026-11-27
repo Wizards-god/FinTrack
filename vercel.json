@@ -3,7 +3,11 @@
   "framework": null,
   "outputDirectory": "public",
   "rewrites": [
-    { "source": "/:page(overview|spendable|activity|insights|flow|accounts|ask|review|merchant|compare|year|streaks|subscriptions)", "destination": "/index.html" }
+    { "source": "/:page(overview|spendable|activity|insights|flow|accounts|ask|review|merchant|compare|year|streaks|subscriptions)", "destination": "/index.html" },
+    { "source": "/about", "destination": "/about.html" },
+    { "source": "/privacy", "destination": "/privacy.html" },
+    { "source": "/terms", "destination": "/terms.html" },
+    { "source": "/429", "destination": "/429.html" }
   ],
   "headers": [
     {

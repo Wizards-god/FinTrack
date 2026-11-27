@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Privacy policy · FinTrack</title>
+  <meta name="description" content="How FinTrack handles your data: it stays in your Google Drive and on your devices.">
+  <meta name="theme-color" content="#1c1c1b">
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <!-- The same font and theme scripts as the app, so these pages look like it in light and dark. -->
+  <script src="/js/fonts.js"></script>
+  <script src="/js/theme.js"></script>
+  <link rel="stylesheet" href="/css/app.css">
+  <link rel="stylesheet" href="/css/pages.css">
+</head>
+<body class="pages">
+  <header class="pages-header">
+    <a class="pages-brand" href="/about"><svg class="pages-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--surface)" stroke="var(--border)"/><path d="M7 21.5l5.5-5.5 4 3.5L25 10.5" fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="25" cy="10.5" r="2.2" fill="var(--accent)"/></svg><span>Fin<b>Track</b></span></a>
+    <nav class="pages-nav" aria-label="FinTrack pages"><a href="/about">About</a><a href="/privacy" aria-current="page">Privacy</a><a href="/terms">Terms</a><a class="pages-open" href="/">Open FinTrack</a></nav>
+  </header>
+  <main class="pages-main">
+    <h1>Privacy policy</h1>
+    <p class="pages-updated">Last updated November 27, 2026</p>
+    <p class="pages-lede">FinTrack is built so that your financial data stays in your own Google Drive and on your own devices. There is no FinTrack server, no FinTrack account, and nothing to sell.</p>
+
+    <h2>Who this covers</h2>
+    <p>This policy covers the FinTrack website at fintrack.parjanya.me and the FinTrack Android app. FinTrack is a personal project by Parjanya (<a href="https://parjanya.me">parjanya.me</a>), made for personal use.</p>
+
+    <h2>What FinTrack reads from your Google account</h2>
+    <p>When you connect Google Drive, FinTrack asks Google for:</p>
+    <ul>
+      <li><b>Read-only access to your Drive</b> (<code>drive.readonly</code>), to find the <code>FinTrack</code> folder and read the files in it: the database of your transactions, your settings, and receipt images when you open one.</li>
+      <li><b>Access to files FinTrack creates</b> (<code>drive.file</code>), only once you allow saving. FinTrack uses it to save your edits, notes and settings as small files in the <code>FinTrack</code> folder, and to move a file you undo to Drive’s trash. It can’t see or change any other file with it.</li>
+      <li><b>Your Google account’s email address</b>, read from Drive, to show which account you’re signed in with.</li>
+    </ul>
+    <p>FinTrack reads nothing else in your Drive or your Google account.</p>
+
+    <h2>Where your data goes</h2>
+    <ul>
+      <li><b>Your Google Drive.</b> Your database, settings, edits and notes live there, under your Google account.</li>
+      <li><b>Your device.</b> The website keeps a copy of the database in your browser’s storage, so it opens quickly and works offline, along with your preferences, your sign-in token (which expires after about an hour) and anything waiting to be saved. The Android app keeps the same things in its private storage on your phone.</li>
+      <li><b>Nowhere else.</b> FinTrack has no server of its own. It doesn’t collect analytics, use advertising, or sell or share your data. All sums, charts and answers are worked out on your device.</li>
+    </ul>
+
+    <h2>Services FinTrack relies on</h2>
+    <ul>
+      <li><b>Google</b> for sign-in and Drive, under <a href="https://policies.google.com/privacy">Google’s privacy policy</a>. The website also loads its font from Google Fonts, and the Android app gets optional fonts through Google Play services; those requests show Google your IP address, not your data.</li>
+      <li><b>Vercel</b> hosts the website. Like any web host, it may keep standard request logs (such as IP address and browser), under <a href="https://vercel.com/legal/privacy-policy">Vercel’s privacy policy</a>. It never sees your financial data, which goes straight from Google to your browser.</li>
+      <li><b>The nightly job.</b> The job that keeps your database up to date runs under your own accounts: it reads bank data through a bank connection you authorize, and writes only to your Drive. If you turn on the optional morning summary, it sends a short message through ntfy.sh, a push notification service, worded to leave out amounts and merchant names.</li>
+    </ul>
+
+    <h2>Notifications</h2>
+    <p>Notifications from the website and the Android app are created on your device from data already on it. On Android, amounts stay off the lock screen unless your phone shows notification content there.</p>
+
+    <h2>Google API Services User Data Policy</h2>
+    <p>FinTrack’s use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. Data from Google is used only to show you your own finances and save the changes you make. It is never transferred to anyone else, never used for advertising, and never read by a person other than you.</p>
+
+    <h2>Removing your data</h2>
+    <ul>
+      <li><b>Sign out</b> in FinTrack (Accounts) to remove the saved copy and your sign-in from that device.</li>
+      <li><b>Revoke FinTrack’s access</b> to your Google account at any time at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</li>
+      <li><b>Delete the <code>FinTrack</code> folder</b> in your Drive to remove the database itself. It’s your data; FinTrack keeps no other copy.</li>
+    </ul>
+
+    <h2>Children</h2>
+    <p>FinTrack isn’t meant for children under 13.</p>
+
+    <h2>Changes</h2>
+    <p>If this policy changes, the new version will be posted here with a new date.</p>
+
+    <h2>Contact</h2>
+    <p>Questions about privacy: get in touch through <a href="https://parjanya.me">parjanya.me</a>.</p>
+
+  </main>
+  <footer class="pages-footer">
+    <span>FinTrack is a personal project by <a href="https://parjanya.me">Parjanya</a>.</span>
+    <span><a href="/about">About</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></span>
+  </footer>
+</body>
+</html>
