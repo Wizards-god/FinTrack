@@ -11,9 +11,9 @@ The runbook has a title and notes above its first "---" line; everything below t
 three scripts the routine runs (sync/restore.py, sync/validate.py, sync/morning_notification.py) sit in the
 runbook as code blocks under these headings, and this tool pastes the current files into them word for word,
 then writes their sha256 hashes next to the "sha256sum" step so the routine can prove it wrote them out
-unchanged. Finally it stamps a "Runbook version" line at the top (today's date and the first 8 characters of
-the prompt's own sha256), which the runbook asks the routine to put in its log entry: a glance at the log
-then tells you which prompt a night ran with.
+unchanged. Finally it fills in the runbook's "Runbook version: RUNBOOK_VERSION" line with today's date and the
+first 8 characters of the prompt's own sha256, which the routine puts in its log entry: a glance at the log
+then tells you which prompt a night ran with. (A runbook with no such placeholder gets the line on top instead.)
 
 The runbook itself is never changed. Run this after editing the runbook or any of the three scripts, then
 paste the output into the routine by hand.
@@ -36,6 +36,7 @@ SCRIPTS = [
     ("morning_notification.py", "## Morning notification script (`/tmp/fintrack/morning_notification.py`)"),
 ]
 HASH_PLACEHOLDER = "   SCRIPT_HASHES_GO_HERE"
+VERSION_PLACEHOLDER = "RUNBOOK_VERSION"
 HASH_LINES = re.compile(r"(   [0-9a-f]{64}  /tmp/fintrack/restore\.py\n   [0-9a-f]{64}  /tmp/fintrack/validate\.py\n   [0-9a-f]{64}  /tmp/fintrack/morning_notification\.py)")
 
 
@@ -85,9 +86,11 @@ def build(runbook_path, script_paths, today):
     runbook = io.open(runbook_path, encoding="utf-8").read().replace("\r\n", "\n")
     script_texts = [read_lf(path) for path in script_paths]
     prompt, _ = embed_scripts(prompt_below_first_rule(runbook), script_texts)
-    # The version is taken from the prompt before the version line is added, so the line can't change its own hash.
-    version = f"Runbook version: {today.isoformat()} {hashlib.sha256(prompt.encode('utf-8')).hexdigest()[:8]}"
-    return f"{version}\n\n{prompt}"
+    # The version is hashed with the placeholder still in place, so the stamp can't change its own hash.
+    stamp = f"{today.isoformat()} {hashlib.sha256(prompt.encode('utf-8')).hexdigest()[:8]}"
+    if VERSION_PLACEHOLDER in prompt:
+        return prompt.replace(VERSION_PLACEHOLDER, stamp)
+    return f"Runbook version: {stamp}\n\n{prompt}"
 
 
 def main(arguments):
@@ -106,7 +109,7 @@ def main(arguments):
     text = build(runbook_path, script_paths, datetime.date.today())
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
     io.open(out_path, "w", encoding="utf-8", newline="\n").write(text)
-    print(text.splitlines()[0])
+    print(next((line for line in text.splitlines() if line.startswith("Runbook version:")), "Runbook version line not found"))
     print(f"Wrote {out_path}")
     return 0
 
