@@ -26,6 +26,23 @@ fun spendingIn(transaction: Transaction): Double {
     return roundToCents(spent)
 }
 
+/**
+ * What one transaction added to the one-time total: same signs as [spendingIn] (a charge adds, a refund
+ * takes off), but only for the parts of kind one_off. These are kept out of regular spending.
+ */
+fun oneTimeIn(transaction: Transaction): Double {
+    var oneTime = 0.0
+    for (part in transaction.parts) {
+        if (part.kind.isOneTime) oneTime += -part.amount
+    }
+    return roundToCents(oneTime)
+}
+
+/** True when at least part of the transaction is a one-time purchase (or a refund of one). */
+fun hasOneTimePart(transaction: Transaction): Boolean {
+    return transaction.parts.any { part -> part.kind.isOneTime }
+}
+
 /** True when at least part of the transaction is a purchase or a refund. */
 fun countsAsSpending(transaction: Transaction): Boolean {
     return transaction.parts.any { part -> part.kind.isSpending }
@@ -40,13 +57,15 @@ data class Purchase(
 /**
  * Every purchase up to `today`, oldest first.
  * Refunds, money in, transfers and cancelled (reversed) charges aren't purchases, so they're left out.
+ * One-time purchases are left out too (they're outside regular spending), unless [includeOneTime] is set:
+ * the duplicate check wants them, since a flight charged twice matters.
  */
-fun purchasesUpTo(database: Database, today: LocalDate): List<Purchase> {
+fun purchasesUpTo(database: Database, today: LocalDate, includeOneTime: Boolean = false): List<Purchase> {
     val purchases = mutableListOf<Purchase>()
 
     // database.transactions is newest first; walk it backwards so the list comes out oldest first.
     for (transaction in database.transactions.asReversed()) {
-        val amount = spendingIn(transaction)
+        val amount = if (includeOneTime) roundToCents(spendingIn(transaction) + oneTimeIn(transaction)) else spendingIn(transaction)
         val isPurchase = amount > 0 && transaction.status != TransactionStatus.REVERSED
         if (isPurchase && transaction.date <= today) purchases.add(Purchase(transaction, amount))
     }

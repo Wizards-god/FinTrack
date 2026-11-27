@@ -2,7 +2,7 @@
 // for small made-up databases. Checked by MerchantsAnswersTest.kt.
 
 import { importWebModule, loadDemoDatabase, save } from '../lib.mjs';
-import { madeUpDatabase, madeUpInput, moneyIn, otherTransaction, purchase, refund } from '../made-up-databases.mjs';
+import { madeUpDatabase, madeUpInput, moneyIn, oneTimePurchase, otherTransaction, purchase, refund } from '../made-up-databases.mjs';
 
 /** A merchant's detail as plain data: the transactions become their ids, in the order they come. */
 function describeDetail(detail) {
@@ -110,6 +110,17 @@ function scenarioTransactions() {
   transactions.push(purchase(id(), '2026-09-19', 'Café Ünïcode ☕', 9.5, 'Coffee & Snacks'));
   transactions.push(purchase(id(), '2026-09-19', '100% Juice / More?', 4.5, 'Coffee & Snacks'));
 
+  // One-time purchases: a place with only those has no regular spending (rank 0), a refund of one takes it off
+  // the one-time total, and a place with both keeps them apart.
+  transactions.push(oneTimePurchase(id(), '2026-09-06', 'Plane Only Airlines', 300, 'Travel'));
+  transactions.push(oneTimePurchase(id(), '2026-09-27', 'Plane Only Airlines', 120, 'Travel'));
+  transactions.push(otherTransaction(id(), '2026-09-29', 'Plane Only Airlines', 50, 'one_off', 'One-time', { was: 'Travel' }));
+  transactions.push(purchase(id(), '2026-09-08', 'Mixed Store', 25, 'Shopping'));
+  transactions.push(oneTimePurchase(id(), '2026-09-09', 'Mixed Store', 700, 'Shopping'));
+  transactions.push(otherTransaction(id(), '2026-09-11', 'Split Airlines', -150, 'spend', 'Travel', {
+    split: [{ kind: 'one_off', cat: 'One-time', amt: 100 }, { kind: 'spend', cat: 'Travel', amt: 50 }],
+  }));
+
   // An early month with nothing from most places: a month with no visits at a merchant still shows, as 0.
   transactions.push(purchase(id(), '2026-05-05', 'Spring Store', 35, 'Shopping'));
 
@@ -127,12 +138,12 @@ export default async function exportMerchants() {
   const answersFor = (db, keys) => keys.map((key) => ({ key, detail: describeDetail(merchants.merchantDetail(db, key)) }));
 
   // The demo: every merchant, plus the spelled-differently, voided and absent ones.
-  const demoKeys = keysFor(database, ['target.com', 'campus burrito ', 'CAMPUS BURRITO']);
+  const demoKeys = keysFor(database, ['target.com', 'campus burrito ', 'CAMPUS BURRITO', 'skyline airlines']);
 
   // Small made-up databases.
   const madeUp = [];
   for (const [name, transactions, extraKeys] of [
-    ['scenarios', scenarioTransactions(), ['void place', 'paying friend', 'mama z\'s']],
+    ['scenarios', scenarioTransactions(), ['void place', 'paying friend', 'mama z\'s', 'plane only airlines', 'mixed store', 'split airlines']],
     ['single purchase', [purchase('s-1', '2026-10-01', 'Only Store', 12.34, 'Shopping')], []],
     ['only a refund', [refund('r-1', '2026-10-01', 'Return Desk', 20, 'Clothing')], []],
     ['only money in', [moneyIn('i-1', '2026-10-01', 'Paying Friend', 40)], ['paying friend']],

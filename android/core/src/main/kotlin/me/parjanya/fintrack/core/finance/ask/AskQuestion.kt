@@ -38,6 +38,7 @@ enum class AskIntent(
     TOP("top", "Top spending"),
     LAST("last", "Latest purchase"),
     MONEY_IN("moneyIn", "Money in"),
+    ONE_TIME("oneTime", "One-time purchases"),
     INVESTED("invested", "Money invested"),
     SAVED("saved", "Money in minus spending"),
     SPENDABLE("spendable", "What you can spend"),
@@ -201,6 +202,9 @@ private val WHEN_QUESTION = Regex("""\bwhen (?:did|do|does|have|was|were|is)\b""
 /** "where did I buy coffee", "where do I shop": a question about places. */
 private val WHERE_BOUGHT = Regex("""\bwhere (?:did|do|does|have) (?:i|we) (?:last )?(?:buy|bought|get|got|spend|spent|shop|shopped|pay|paid|order|ordered|go|went)\b""")
 
+/** "one-time" (its hyphen is already gone by now, see normalizeText). */
+private val ONE_TIME_WORDS = Regex("""\bone time\b""")
+
 private val MORE_THAN_I_MADE = Regex("""\bmore than (?:i|we) (?:made|make|earned|earn|got|get|received|receive|bring in|brought in)\b""")
 private val MENTIONS_COMPARING = Regex("""\b(?:vs|versus|against|compare[ds]?|comparing|comparison|difference)\b""")
 private val MORE_OR_LESS_WORDS = Regex("""\b(?:more|less|higher|lower|bigger|fewer|greater)\b""")
@@ -300,6 +304,13 @@ internal fun detectIntent(state: QuestionState): DetectedIntent {
     }
     // "Where did I buy coffee?" asks for places. "Where did my money go?" is handled with the top lists below.
     val asksWhereBought = peek(state, WHERE_BOUGHT)
+
+    // One-time purchases ("how much one-time this month", "one-time purchases", "how much on One-time"). They are
+    // not part of regular spending, so they have a question of their own rather than being a subject of "total".
+    if (peek(state, ONE_TIME_WORDS)) {
+        takeAll(state, ONE_TIME_WORDS)
+        return done(AskIntent.ONE_TIME)
+    }
 
     // "Did I spend more than I made?" is about saving, not about comparing two things.
     if (take(state, MORE_THAN_I_MADE) != null) {
@@ -509,6 +520,7 @@ fun parseQuestion(
 
 /** What to tell someone who adds a subject to a question that can't take one. */
 private val EXPLAIN_NO_SUBJECT: Map<AskIntent, String> = mapOf(
+    AskIntent.ONE_TIME to "I can only total all your one-time purchases for a period.",
     AskIntent.SPENDABLE to "This one is about your balance right now.",
     AskIntent.SUBSCRIPTIONS to "I can list all your subscriptions, but not narrow them down.",
     AskIntent.INVESTED to "I can only total everything you moved to investments.",

@@ -25,9 +25,13 @@ fun isInPeriod(transaction: Transaction, period: Period): Boolean = when (period
 /**
  * Totals for a list of transactions. Spending is positive: a $12 charge adds 12, a $5 refund takes 5 off.
  * Tuition, transfers, card payments, investing and cancelled items stay out of spending and money in.
+ * One-time purchases are added up apart, in `oneTime` (money out is positive, a refund takes off), and
+ * `oneTimeCount` counts the purchases (not the refunds). They are never part of `spent`.
  */
 data class Totals(
     val spent: Double,
+    val oneTime: Double,
+    val oneTimeCount: Int,
     val moneyIn: Double,
     val familySupport: Double,
     val invested: Double,
@@ -49,6 +53,8 @@ private fun addTo(totals: MutableMap<String, Double>, key: String, amount: Doubl
 
 fun summarizeTransactions(database: Database, transactions: List<Transaction>): Totals {
     var spent = 0.0
+    var oneTime = 0.0
+    var oneTimeCount = 0
     var moneyIn = 0.0
     var familySupport = 0.0
     var invested = 0.0
@@ -68,6 +74,10 @@ fun summarizeTransactions(database: Database, transactions: List<Transaction>): 
                     addTo(spentByCategory, part.category, partSpent)
                     addTo(spentByGroup, database.groupOf(part.category), partSpent)
                     purchaseCount++
+                }
+                part.kind.isOneTime -> {
+                    oneTime += -part.amount
+                    if (part.amount < 0) oneTimeCount++
                 }
                 part.kind == Kind.FAMILY -> {
                     familySupport += part.amount
@@ -90,6 +100,8 @@ fun summarizeTransactions(database: Database, transactions: List<Transaction>): 
     val roundedMoneyIn = roundToCents(moneyIn)
     return Totals(
         spent = roundedSpent,
+        oneTime = roundToCents(oneTime),
+        oneTimeCount = oneTimeCount,
         moneyIn = roundedMoneyIn,
         familySupport = roundToCents(familySupport),
         invested = roundToCents(invested),

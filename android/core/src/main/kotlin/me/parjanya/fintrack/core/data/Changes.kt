@@ -205,14 +205,16 @@ fun isWellFormedEdit(edit: Edit): Boolean = when (edit.type) {
  * Which kinds of category a transaction may be moved to (see finance/Kinds.kt). Empty means its category
  * can't be changed in the app: transfers, card payments, investing and tuition are about moving money,
  * and a split already names its own categories.
- *   a purchase (money out)                          → spending categories only
- *   money in (income, Family Support or a refund)  → Family Support, income categories, or spending (it becomes a refund)
+ *   a purchase (money out)                          → spending categories, or One-time
+ *   money in (income, Family Support or a refund)  → Family Support, income categories, spending (it becomes a refund) or One-time
  * The same as allowedCategoryKinds in public/js/data/records.js.
  */
 fun allowedCategoryKinds(kind: Kind, amount: Double, isSplit: Boolean): List<Kind> {
     if (isSplit) return emptyList()
-    if (amount < 0 && kind == Kind.SPEND) return listOf(Kind.SPEND)
-    if (amount > 0 && kind in setOf(Kind.SPEND, Kind.REFUND, Kind.FAMILY, Kind.INCOME)) return listOf(Kind.FAMILY, Kind.INCOME, Kind.SPEND)
+    if (amount < 0 && kind in setOf(Kind.SPEND, Kind.ONE_OFF)) return listOf(Kind.SPEND, Kind.ONE_OFF)
+    if (amount > 0 && kind in setOf(Kind.SPEND, Kind.REFUND, Kind.FAMILY, Kind.INCOME, Kind.ONE_OFF)) {
+        return listOf(Kind.FAMILY, Kind.INCOME, Kind.SPEND, Kind.ONE_OFF)
+    }
     return emptyList()
 }
 
@@ -228,7 +230,7 @@ fun allowedCategoryKinds(transaction: Transaction): List<Kind> = allowedCategory
  * @param categories the database's categories (name → its kind on the wire, "spend", "family"…)
  */
 fun withPendingChanges(transactions: List<RawTransaction>, categories: List<RawCategory>, pendingChanges: List<PendingChange>): WithPendingChanges {
-    val categoryKinds = categories.associate { category -> category.name to category.kind }
+    val categoryKinds = categoriesWithOneTime(categories).associate { category -> category.name to category.kind }
     val updated = transactions.toMutableList()
     val indexById = HashMap<String, Int>()
     transactions.forEachIndexed { index, transaction -> indexById[transaction.id] = index }
@@ -314,6 +316,10 @@ private fun applyEditToTransaction(transaction: RawTransaction, edit: Edit, cate
  * Moves a transaction to another category and sets its kind to match: a spending category makes it
  * spending, or a refund when the money came in; the other categories (Family Support, income…) carry
  * their own kind. The changed copy, or null when nothing changed.
+ *
+ * One-time works in both directions. Moving a purchase INTO One-time remembers the spending category it
+ * came from (`was`), so it can show "One-time · was Travel". Moving it OUT again drops that note, and the
+ * category you pick decides the kind (spend, or refund when the money came in).
  */
 private fun applyCategory(transaction: RawTransaction, categoryName: String, categoryKinds: Map<String, String>): RawTransaction? {
     val categoryKind = categoryKinds[categoryName] ?: return null
@@ -322,8 +328,17 @@ private fun applyCategory(transaction: RawTransaction, categoryName: String, cat
     val allowed = allowedCategoryKinds(Kind.fromWireName(transaction.kind), transaction.amt, !transaction.split.isNullOrEmpty())
     if (Kind.fromWireName(categoryKind) !in allowed) return null
 
+    val wasOneTime = Kind.fromWireName(transaction.kind) == Kind.ONE_OFF
+    val becomesOneTime = Kind.fromWireName(categoryKind) == Kind.ONE_OFF
+    val comesFromSpending = categoryKinds[transaction.cat] == "spend"
+    val newWas = when {
+        becomesOneTime && !wasOneTime && comesFromSpending -> transaction.cat
+        becomesOneTime -> transaction.was // already one-time (or came from something that isn't spending): keep what's there
+        else -> "" // leaving One-time (or never was): the note means nothing any more
+    }
+
     val newKind = if (categoryKind == "spend" && transaction.amt > 0) "refund" else categoryKind
-    return transaction.copy(cat = categoryName, kind = newKind, by = "user")
+    return transaction.copy(cat = categoryName, kind = newKind, was = newWas, by = "user")
 }
 
 /** What an edit did, in a few words, for the sheet and the Review page: "Category → Groceries". */
@@ -439,6 +454,14 @@ fun problemWith(change: Change, database: Database): String {
         if (!isWellFormedEdit(edit)) return "That change isn't complete."
         if (edit.category.isNotEmpty() && edit.category !in database.categories) return "That category doesn't exist any more."
         if (edit.transactionId.isNotEmpty() && edit.transactionId !in database.transactionsById) return "That transaction isn't in your data any more."
+
+        // A category change has to be one this transaction is allowed to make (a split, say, can't be moved),
+        // or applying it would skip it silently while the app said it was saved.
+        if (edit.type == "category") {
+            val transaction = database.transactionsById.getValue(edit.transactionId)
+            val kindWanted = database.categories[edit.category]?.kind
+            if (kindWanted !in allowedCategoryKinds(transaction)) return "That purchase can't be moved to that category."
+        }
         if (edit.type == "merchant-category" && database.categories[edit.category]?.kind != Kind.SPEND) {
             return "Only a spending category can be used for every purchase at a place."
         }

@@ -9,6 +9,9 @@ import me.parjanya.fintrack.core.data.Budgets
 import me.parjanya.fintrack.core.data.Database
 import me.parjanya.fintrack.core.data.Kind
 import me.parjanya.fintrack.core.data.Transaction
+import me.parjanya.fintrack.core.data.TransactionStatus
+import me.parjanya.fintrack.core.data.matchesSearch
+import me.parjanya.fintrack.core.data.parseSearch
 import me.parjanya.fintrack.core.finance.BudgetRow
 import me.parjanya.fintrack.core.finance.BudgetStatus
 import me.parjanya.fintrack.core.finance.Purchase
@@ -16,9 +19,11 @@ import me.parjanya.fintrack.core.finance.budgetProgress
 import me.parjanya.fintrack.core.finance.compareHref
 import me.parjanya.fintrack.core.finance.findRecurring
 import me.parjanya.fintrack.core.finance.firstTransactionDate
+import me.parjanya.fintrack.core.finance.hasOneTimePart
 import me.parjanya.fintrack.core.finance.isSpending
 import me.parjanya.fintrack.core.finance.merchantHref
 import me.parjanya.fintrack.core.finance.merchantKey
+import me.parjanya.fintrack.core.finance.oneTimeIn
 import me.parjanya.fintrack.core.finance.percentChange
 import me.parjanya.fintrack.core.finance.spendableMoney
 import me.parjanya.fintrack.core.finance.spendingByMerchant
@@ -94,6 +99,7 @@ fun answerQuestion(
         AskIntent.SAVED -> answerSaved(context)
         AskIntent.BUDGET -> answerBudget(context)
         AskIntent.SHOW -> answerShow(context)
+        AskIntent.ONE_TIME -> answerOneTime(context)
         AskIntent.SPENDABLE, AskIntent.SUBSCRIPTIONS -> error("Answered above.")
     }
 }
@@ -172,11 +178,12 @@ private fun answerTotal(context: AnswerContext): AskAnswer {
     val where = subjectWords(parsed.subjects)
     val whenText = whenWords(scope.period, parsed.weekdayFilter)
 
-    val headline = when {
+    val sentence = when {
         spent < 0 -> "Refunds came to ${formatMoney(-spent)} more than purchases$where$whenText."
         scope.underWay -> "You’ve spent ${formatMoney(spent)}$where so far$whenText."
         else -> "You spent ${formatMoney(spent)}$where$whenText."
     }
+    val headline = sentence + plusOneTime(context, scope)
 
     val extra = if (transactions.isEmpty()) listOf("Nothing matched in that time.") else emptyList()
     val evidence = spendingEvidence(context, scope, transactions)
@@ -187,6 +194,67 @@ private fun answerTotal(context: AnswerContext): AskAnswer {
         note = notesFor(context, scope, extra),
         transactionIds = evidence.transactionIds, matchCount = evidence.matchCount, activityHref = evidence.activityHref,
     )
+}
+
+/**
+ * " Plus $389.00 one-time, not counted." for a question about all regular spending in a period that
+ * also had one-time purchases. Nothing when the question is narrowed to a subject or to some weekdays
+ * (the one-time purchases wouldn't be part of that anyway), or when there were none.
+ */
+private fun plusOneTime(context: AnswerContext, scope: UsableScope): String {
+    val parsed = context.parsed
+    if (parsed.subjects.isNotEmpty() || parsed.weekdayFilter != null) return ""
+    val inPeriod = context.database.transactions.filter { transaction -> transaction.date >= scope.from && transaction.date <= scope.to }
+    val oneTime = summarizeTransactions(context.database, inPeriod).oneTime
+    return if (oneTime > 0.004) " Plus ${formatMoney(oneTime)} one-time, not counted." else ""
+}
+
+/* ---------- one-time: "how much one-time this month?" ---------- */
+
+private fun answerOneTime(context: AnswerContext): AskAnswer {
+    val database = context.database
+    val scope = singleScope(context) { return it }
+
+    val transactions = database.transactions.filter { transaction ->
+        transaction.date >= scope.from && transaction.date <= scope.to && hasOneTimePart(transaction)
+    }
+    val oneTime = summarizeTransactions(database, transactions).oneTime
+    val purchases = transactions.filter { transaction -> oneTimeIn(transaction) > 0 && transaction.status != TransactionStatus.REVERSED }
+    val whenText = whenWords(scope.period, null)
+    val understood = listOf(AskIntent.ONE_TIME.label, scope.period.chip)
+
+    if (purchases.isEmpty()) {
+        return AskAnswered(intent = context.intent, headline = "You had no one-time purchases$whenText.", understood = understood, note = notesFor(context, scope))
+    }
+
+    val verb = if (scope.underWay) "You’ve had" else "You had"
+    val rows = purchases.take(MOST_TOP_ROWS).map { transaction ->
+        val amountText = formatMoney(oneTimeIn(transaction))
+        val value = if (transaction.wasCategory.isNotEmpty()) "$amountText · was ${transaction.wasCategory}" else amountText
+        AskRow("${transaction.merchant}, ${formatShortDate(transaction.date)}", value)
+    }
+    val showingNote = if (purchases.size > rows.size) listOf("Showing ${rows.size} of ${purchases.size}.") else emptyList()
+    return AskAnswered(
+        intent = context.intent,
+        headline = "$verb ${formatMoney(oneTime)} in one-time purchases$whenText, ${countOf(purchases.size, "purchase")}. They are not counted in your regular spending.",
+        rows = rows,
+        understood = understood,
+        note = notesFor(context, scope, showingNote),
+        transactionIds = purchases.map { transaction -> transaction.id },
+        matchCount = purchases.size,
+        activityHref = oneTimeActivityHref(database, scope, purchases),
+    )
+}
+
+/** The Activity link for the one-time purchases in a range, only when its search finds exactly those. */
+private fun oneTimeActivityHref(database: Database, scope: UsableScope, purchases: List<Transaction>): String? {
+    val query = "cat:\"one-time\" from:${scope.from} to:${scope.to}"
+    val search = parseSearch(query)
+    if (search.problems.isNotEmpty()) return null
+    val found = database.transactions.filter { transaction -> matchesSearch(transaction, search, database) }
+    val expected = purchases.map { transaction -> transaction.id }.toSet()
+    val isTheSame = found.size == expected.size && found.all { transaction -> transaction.id in expected }
+    return if (isTheSame) "/activity?q=${encodeUriComponent(query)}" else null
 }
 
 /* ---------- show: "show me coffee last month" ---------- */
@@ -605,7 +673,7 @@ private fun answerTop(context: AnswerContext): AskAnswer {
     val evidence = spendingEvidence(context, scope, transactions)
     return AskAnswered(
         intent = context.intent,
-        headline = "$verb the most $preposition ${leader.label}$where${soFar(scope)}$whenText: ${formatMoney(leader.amount)}, $share% of the ${formatMoney(total)} in all.",
+        headline = "$verb the most $preposition ${leader.label}$where${soFar(scope)}$whenText: ${formatMoney(leader.amount)}, $share% of the ${formatMoney(total)} in all.${plusOneTime(context, scope)}",
         rows = rows,
         understood = understood,
         note = trimLikeJavaScript("${notesFor(context, scope)}$showingNote$extraNote"),

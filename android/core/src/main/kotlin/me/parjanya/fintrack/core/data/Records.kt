@@ -69,6 +69,9 @@ enum class Kind(val wireName: String) {
     INVEST("invest"),
     VOID("void"),
 
+    /** A one-time purchase: real money out, kept apart from regular spending. See finance/Kinds.kt. */
+    ONE_OFF("one_off"),
+
     /** A kind this version of the app doesn't know. It counts toward nothing. */
     UNKNOWN("");
 
@@ -139,6 +142,8 @@ data class Transaction(
     val bankText: String,
     val kind: Kind,
     val category: String,
+    /** The spending category it had before it became one-time ("Travel"), or empty. Only meaningful while kind is ONE_OFF. */
+    val wasCategory: String,
     val status: TransactionStatus,
     val note: String,
     val receipt: Receipt?,

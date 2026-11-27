@@ -11,19 +11,25 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import me.parjanya.fintrack.core.data.AppSettings
+import me.parjanya.fintrack.core.data.Change
 import me.parjanya.fintrack.core.data.Comparison
 import me.parjanya.fintrack.core.data.DataSource
+import me.parjanya.fintrack.core.data.Edit
+import me.parjanya.fintrack.core.data.Kind
 import me.parjanya.fintrack.core.data.PendingChange
 import me.parjanya.fintrack.core.data.TransactionForFile
+import me.parjanya.fintrack.core.data.allowedCategoryKinds
 import me.parjanya.fintrack.core.data.applySettingsChange
 import me.parjanya.fintrack.core.data.changeFileName
 import me.parjanya.fintrack.core.data.changeFileText
 import me.parjanya.fintrack.core.data.changeFromJson
 import me.parjanya.fintrack.core.data.cleanSettings
 import me.parjanya.fintrack.core.data.parseDateOrNull
+import me.parjanya.fintrack.core.data.problemWith
 import me.parjanya.fintrack.core.data.readRawDatabase
 import me.parjanya.fintrack.core.data.setComparisonsChange
 import me.parjanya.fintrack.core.data.withPendingChanges
+import me.parjanya.fintrack.core.finance.ONE_TIME_CATEGORY
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -61,6 +67,7 @@ class ChangesAndSettingsAnswersTest {
             val transaction = byId.getValue(id)
             assertEquals("$id category", expected.text("cat"), transaction.cat)
             assertEquals("$id kind", expected.text("kind"), transaction.kind)
+            assertEquals("$id was", expected.text("was"), transaction.was)
             assertEquals("$id note", expected.text("note"), transaction.note)
             assertEquals("$id flag", expected.flag("hasFlag"), transaction.flag != null)
             assertEquals("$id sorted by", expected.text("by"), transaction.by)
@@ -81,6 +88,47 @@ class ChangesAndSettingsAnswersTest {
             if (transaction.id in expectedIds) continue
             assertEquals("${transaction.id} should be unchanged", originalById.getValue(transaction.id), transaction)
             assertTrue("${transaction.id} should have no pending changes", result.pendingByTransaction[transaction.id].isNullOrEmpty())
+        }
+    }
+
+    @Test
+    fun `one-time moves are applied, refused and undone the same way`() {
+        val changed = web.list("changedTransactions").objects()
+        // The answers must reach the one-time rules: into One-time (with a "was"), out of it, and money in.
+        assertTrue("a purchase moved into One-time", changed.any { it.text("kind") == "one_off" && it.text("was").isNotEmpty() })
+        assertTrue("money in moved into One-time too", changed.count { it.text("kind") == "one_off" } >= 2)
+        assertTrue("a one-time purchase moved back to spending", changed.any { it.text("kind") == "spend" && it.text("was").isEmpty() && it.text("cat") != "One-time" })
+    }
+
+    @Test
+    fun `which kinds of category a transaction may be moved to match`() {
+        for (expected in web.list("allowedKinds").objects()) {
+            val kind = Kind.fromWireName(expected.text("kind"))
+            val label = "${expected.text("kind")} amt ${expected.number("amt")} split ${expected.flag("hasSplit")}"
+            val allowed = allowedCategoryKinds(kind, expected.number("amt"), expected.flag("hasSplit"))
+            assertEquals(label, expected.list("allowed").texts(), allowed.map { it.wireName })
+        }
+    }
+
+    @Test
+    fun `a category change the transaction can't make is refused before it is saved`() {
+        val database = DemoDatabase.database
+        val oneTimePurchase = database.transactions.first { it.kind == Kind.ONE_OFF }
+        val spendCategory = database.categories.values.first { it.kind == Kind.SPEND }.name
+
+        // Moving a one-time purchase back to spending is fine; to Family Support it is not.
+        assertEquals("", problemWith(Change("", listOf(Edit.category(oneTimePurchase.id, spendCategory))), database))
+        assertEquals(
+            "That purchase can't be moved to that category.",
+            problemWith(Change("", listOf(Edit.category(oneTimePurchase.id, "Family Support"))), database),
+        )
+        // A split can't be moved at all.
+        val split = database.transactions.firstOrNull { it.split != null }
+        if (split != null) {
+            assertEquals(
+                "That purchase can't be moved to that category.",
+                problemWith(Change("", listOf(Edit.category(split.id, ONE_TIME_CATEGORY))), database),
+            )
         }
     }
 

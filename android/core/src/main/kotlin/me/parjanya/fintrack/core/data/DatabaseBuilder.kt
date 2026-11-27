@@ -6,6 +6,8 @@
 package me.parjanya.fintrack.core.data
 
 import me.parjanya.fintrack.core.finance.EXCLUDED_KINDS
+import me.parjanya.fintrack.core.finance.ONE_TIME_CATEGORY
+import me.parjanya.fintrack.core.finance.ONE_TIME_GROUP
 import me.parjanya.fintrack.core.roundToCents
 import java.time.LocalDate
 import java.time.LocalTime
@@ -28,7 +30,7 @@ fun buildDatabase(raw: RawDatabase, pendingChanges: List<PendingChange> = emptyL
 
     // LinkedHashMaps, so accounts and categories keep the order meta.json lists them in.
     val categories = LinkedHashMap<String, Category>()
-    for (rawCategory in meta.categories) {
+    for (rawCategory in categoriesWithOneTime(meta.categories)) {
         categories[rawCategory.name] = Category(rawCategory.name, Kind.fromWireName(rawCategory.kind), rawCategory.group)
     }
 
@@ -67,6 +69,17 @@ fun buildDatabase(raw: RawDatabase, pendingChanges: List<PendingChange> = emptyL
 }
 
 /**
+ * The category list with a "One-time" category in it. The nightly sync adds that category itself once it
+ * knows about one-time purchases; until then (or if a list never had it) this adds it, so it can still be
+ * chosen and shown. A list that already has a category of kind one_off is returned as it is.
+ * The same as categoriesWithOneTime in public/js/data/records.js.
+ */
+fun categoriesWithOneTime(categories: List<RawCategory>): List<RawCategory> {
+    if (categories.any { category -> Kind.fromWireName(category.kind) == Kind.ONE_OFF }) return categories
+    return categories + RawCategory(name = ONE_TIME_CATEGORY, kind = Kind.ONE_OFF.wireName, group = ONE_TIME_GROUP)
+}
+
+/**
  * Translates one transaction. Answers null for one whose date can't be read: the nightly sync's
  * validator never lets one through, and a single damaged row shouldn't stop the whole app from opening.
  */
@@ -94,7 +107,7 @@ private fun toTransaction(raw: RawTransaction, categories: Map<String, Category>
     val group = categories[raw.cat]?.group?.ifEmpty { null }
         ?: if (kind in EXCLUDED_KINDS) EXCLUDED_GROUP else OTHER_GROUP
 
-    val searchText = listOf(raw.merchant, raw.desc, raw.note, raw.cat, receipt?.summary.orEmpty(), accounts[raw.acct]?.name.orEmpty())
+    val searchText = listOf(raw.merchant, raw.desc, raw.note, raw.cat, raw.was, receipt?.summary.orEmpty(), accounts[raw.acct]?.name.orEmpty())
         .filter { text -> text.isNotEmpty() }
         .joinToString(" ")
         .lowercase()
@@ -109,6 +122,7 @@ private fun toTransaction(raw: RawTransaction, categories: Map<String, Category>
         bankText = raw.desc,
         kind = kind,
         category = raw.cat,
+        wasCategory = raw.was,
         status = toStatus(raw.status),
         note = raw.note,
         receipt = receipt,

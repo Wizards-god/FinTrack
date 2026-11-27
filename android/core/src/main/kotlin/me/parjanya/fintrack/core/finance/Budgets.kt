@@ -106,6 +106,8 @@ data class BudgetProgress(
     val categories: List<BudgetRow>,
     /** Spending in categories that have no budget of their own. */
     val unbudgetedSpending: Double,
+    /** One-time purchases that month: they are not counted against any budget, so the card shows them beside the total. */
+    val oneTime: Double,
 )
 
 /** How far into the month we are, which decides whether a budget is "ahead of pace". */
@@ -166,6 +168,7 @@ fun budgetProgress(database: Database, budgets: Budgets, month: YearMonth, today
         total = total,
         categories = sortedCategoryRows,
         unbudgetedSpending = unbudgetedSpending,
+        oneTime = monthTotals.oneTime,
     )
 }
 

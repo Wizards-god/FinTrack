@@ -5,11 +5,14 @@ package me.parjanya.fintrack.core
 
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
+import me.parjanya.fintrack.core.data.Database
 import me.parjanya.fintrack.core.data.Kind
 import me.parjanya.fintrack.core.finance.Totals
 import me.parjanya.fintrack.core.finance.cardCoverage
 import me.parjanya.fintrack.core.finance.firstTransactionDate
+import me.parjanya.fintrack.core.finance.hasOneTimePart
 import me.parjanya.fintrack.core.finance.monthlyTotals
+import me.parjanya.fintrack.core.finance.oneTimeIn
 import me.parjanya.fintrack.core.finance.paceAgainstLastMonth
 import me.parjanya.fintrack.core.finance.purchasesUpTo
 import me.parjanya.fintrack.core.finance.recentBurnRate
@@ -55,6 +58,10 @@ class CoreAnswersTest {
             assertEquals("$label group", expected.text("group"), transaction.group)
             assertEquals("$label searchText", expected.text("searchText"), transaction.searchText)
             assertAmount("$label spendingIn", expected.number("spendingIn"), spendingIn(transaction))
+            assertAmount("$label oneTimeIn", expected.number("oneTimeIn"), oneTimeIn(transaction))
+            assertEquals("$label hasOneTimePart", expected.flag("hasOneTimePart"), hasOneTimePart(transaction))
+            assertEquals("$label kind", Kind.fromWireName(expected.text("kind")), transaction.kind)
+            assertEquals("$label wasCategory", expected.text("wasCategory"), transaction.wasCategory)
 
             val expectedParts = expected.list("parts").objects()
             assertEquals("$label part count", expectedParts.size, transaction.parts.size)
@@ -64,6 +71,63 @@ class CoreAnswersTest {
                 assertEquals("$label part $index category", expectedPart.text("category"), part.category)
                 assertAmount("$label part $index amount", expectedPart.number("amount"), part.amount)
             }
+        }
+    }
+
+    @Test
+    fun `the categories include One-time, as the website's do`() {
+        assertCategories("demo", web.list("categories").objects(), database)
+    }
+
+    @Test
+    fun `one-time purchases are kept out of spending and counted on their own`() {
+        val oneTime = web.obj("oneTime")
+        val made = MadeUpDatabase(oneTime.obj("input"))
+
+        // The made-up history's meta has no One-time category of its own once the website adds it; so does the app.
+        assertCategories("one-time database", oneTime.list("categories").objects(), made.database)
+        assertTotals("one-time database", oneTime.obj("totals"), summarizeTransactions(made.database, made.database.transactions))
+
+        for (expected in oneTime.list("transactions").objects()) {
+            val transaction = made.database.transactionsById.getValue(expected.text("id"))
+            val label = "one-time database transaction ${transaction.id}"
+            assertEquals("$label kind", Kind.fromWireName(expected.text("kind")), transaction.kind)
+            assertEquals("$label wasCategory", expected.text("wasCategory"), transaction.wasCategory)
+            assertEquals("$label isExcluded", expected.flag("isExcluded"), transaction.isExcluded)
+            assertEquals("$label group", expected.text("group"), transaction.group)
+            assertEquals("$label searchText", expected.text("searchText"), transaction.searchText)
+            assertAmount("$label spendingIn", expected.number("spendingIn"), spendingIn(transaction))
+            assertAmount("$label oneTimeIn", expected.number("oneTimeIn"), oneTimeIn(transaction))
+            assertEquals("$label hasOneTimePart", expected.flag("hasOneTimePart"), hasOneTimePart(transaction))
+        }
+
+        val farFuture = LocalDate.of(2026, 12, 31)
+        assertEquals("regular purchases", oneTime.list("purchaseIdsRegular").texts(), purchasesUpTo(made.database, farFuture).map { it.transaction.id })
+        assertEquals(
+            "purchases with one-time ones",
+            oneTime.list("purchaseIdsWithOneTime").texts(),
+            purchasesUpTo(made.database, farFuture, includeOneTime = true).map { it.transaction.id },
+        )
+
+        // One-time money still left the account, so the burn rate counts it.
+        val expectedBurn = oneTime.obj("burnRate")
+        val burnRate = recentBurnRate(made.database, today, days = 30)
+        assertAmount("burn total", expectedBurn.number("total"), burnRate.total)
+        assertAmount("burn per day", expectedBurn.number("perDay"), burnRate.perDay)
+    }
+
+    @Test
+    fun `purchases with one-time ones match in the demo`() {
+        assertEquals(web.list("purchaseIdsWithOneTimeOldestFirst").texts(), purchasesUpTo(database, today, includeOneTime = true).map { it.transaction.id })
+    }
+
+    /** Checks the categories (name, kind, group, in order) against the website's. */
+    private fun assertCategories(label: String, expected: List<JsonObject>, database: Database) {
+        val categories = database.categories.values.toList()
+        assertEquals("$label category names in order", expected.map { it.text("name") }, categories.map { it.name })
+        for ((index, expectedCategory) in expected.withIndex()) {
+            assertEquals("$label ${categories[index].name} kind", Kind.fromWireName(expectedCategory.text("kind")), categories[index].kind)
+            assertEquals("$label ${categories[index].name} group", expectedCategory.textOrNull("group").orEmpty(), categories[index].group)
         }
     }
 
@@ -164,6 +228,8 @@ class CoreAnswersTest {
 
     private fun assertTotals(label: String, expected: JsonObject, totals: Totals) {
         assertAmount("$label spent", expected.number("spent"), totals.spent)
+        assertAmount("$label oneTime", expected.number("oneTime"), totals.oneTime)
+        assertEquals("$label oneTimeCount", expected.whole("oneTimeCount"), totals.oneTimeCount)
         assertAmount("$label moneyIn", expected.number("moneyIn"), totals.moneyIn)
         assertAmount("$label familySupport", expected.number("familySupport"), totals.familySupport)
         assertAmount("$label invested", expected.number("invested"), totals.invested)

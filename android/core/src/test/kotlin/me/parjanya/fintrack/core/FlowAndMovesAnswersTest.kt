@@ -30,6 +30,8 @@ class FlowAndMovesAnswersTest {
             val expectedFlow = expected.obj("flow")
 
             assertAmount("$period total", expectedFlow.number("total"), flow.total)
+            assertAmount("$period spent", expectedFlow.number("spent"), flow.spent)
+            assertAmount("$period oneTime", expectedFlow.number("oneTime"), flow.oneTime)
 
             val expectedSources = expectedFlow.list("sources").objects()
             assertEquals("$period source labels", expectedSources.map { it.text("label") }, flow.sources.map { it.label })
@@ -45,6 +47,7 @@ class FlowAndMovesAnswersTest {
                 assertAmount("$period use ${node.label}", expectedNode.number("value"), node.value)
                 assertEquals("$period use ${node.label} muted", expectedNode.flag("muted"), node.muted)
                 assertEquals("$period use ${node.label} kept", expectedNode.flag("kept"), node.kept)
+                assertEquals("$period use ${node.label} hatched", expectedNode.flag("hatched"), node.hatched)
             }
         }
     }

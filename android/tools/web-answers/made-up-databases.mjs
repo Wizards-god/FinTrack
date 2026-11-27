@@ -26,6 +26,14 @@ export function refund(id, date, merchant, dollars, category = 'Dining Out', ext
   return { id, acct: 'demo-checking', date, amt: dollars, merchant, kind: 'refund', cat: category, src: 'manual', by: 'claude', ...extra };
 }
 
+/**
+ * A one-time purchase of `dollars` (a positive number): kept out of regular spending, in the One-time category,
+ * remembering the spending category it came from in `was`.
+ */
+export function oneTimePurchase(id, date, merchant, dollars, wasCategory = 'Travel', extra = {}) {
+  return { id, acct: 'demo-checking', date, amt: -dollars, merchant, kind: 'one_off', cat: 'One-time', was: wasCategory, src: 'manual', by: 'claude', ...extra };
+}
+
 /** Money in (income by default; pass kind 'family' for Family Support). */
 export function moneyIn(id, date, merchant, dollars, category = 'Paybacks', kind = 'income', extra = {}) {
   return { id, acct: 'demo-checking', date, amt: dollars, merchant, kind, cat: category, src: 'manual', by: 'claude', ...extra };
@@ -45,9 +53,12 @@ export function otherTransaction(id, date, merchant, amount, kind, category, ext
  * `today` is the day the database says it was last synced, which is "today" for anything that asks
  * referenceDate (the database is built as a demo one).
  *
+ * `categories` can be given to leave the demo's out, e.g. a list without the One-time category (as the nightly sync's
+ * meta.json still is until it learns about one-time purchases), which the website then adds itself.
+ *
  * Returns { name, today, meta, txns, database }. Use madeUpInput() for the part that is saved with the answers.
  */
-export async function madeUpDatabase(name, txns, { today = DEFAULT_TODAY } = {}) {
+export async function madeUpDatabase(name, txns, { today = DEFAULT_TODAY, categories = DEMO_META.categories } = {}) {
   const { buildDatabase } = await importWebModule('data/records.js');
   const meta = {
     schema: 1,
@@ -55,7 +66,7 @@ export async function madeUpDatabase(name, txns, { today = DEFAULT_TODAY } = {})
     owner: '',
     accounts: DEMO_META.accounts,
     external: DEMO_META.external,
-    categories: DEMO_META.categories,
+    categories,
     months: [],
   };
   const database = buildDatabase({ meta, txns, source: 'demo', fetchedAt: '2026-10-16T08:00:00Z' });

@@ -131,6 +131,8 @@ data class RawTransaction(
     val desc: String = "",
     val kind: String = "",
     val cat: String = "",
+    /** The spending category a one-time purchase came from ("Travel"); empty for everything else. */
+    val was: String = "",
     val status: String = "",
     val note: String = "",
     val receipt: RawReceipt? = null,

@@ -165,6 +165,7 @@ class BudgetsAnswersTest {
         assertEquals("$label daysInMonth", expected.whole("daysInMonth"), progress.daysInMonth)
         assertAmount("$label paceShare", expected.number("paceShare"), progress.paceShare)
         assertAmount("$label unbudgetedSpending", expected.number("unbudgetedSpending"), progress.unbudgetedSpending)
+        assertAmount("$label oneTime", expected.number("oneTime"), progress.oneTime)
 
         val expectedTotal = expected.objOrNull("total")
         if (expectedTotal == null) {
