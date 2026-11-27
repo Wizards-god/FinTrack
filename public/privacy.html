@@ -26,46 +26,64 @@
     <p class="pages-lede">FinTrack is built so that your financial data stays in your own Google Drive and on your own devices. There is no FinTrack server, no FinTrack account, and nothing to sell.</p>
 
     <h2>Who this covers</h2>
-    <p>This policy covers the FinTrack website at fintrack.parjanya.me and the FinTrack Android app. FinTrack is a personal project by Parjanya (<a href="https://parjanya.me">parjanya.me</a>), made for personal use.</p>
+    <p>This policy covers the FinTrack website at fintrack.parjanya.me and the FinTrack Android app. FinTrack is a personal project by Parjanya (<a href="https://parjanya.me">parjanya.me</a>), made for personal use. “FinTrack” here means the website and the app; the nightly job that fills your database is described separately below, because it runs under your own accounts.</p>
 
     <h2>What FinTrack reads from your Google account</h2>
     <p>When you connect Google Drive, FinTrack asks Google for:</p>
     <ul>
-      <li><b>Read-only access to your Drive</b> (<code>drive.readonly</code>), to find the <code>FinTrack</code> folder and read the files in it: the database of your transactions, your settings, and receipt images when you open one.</li>
-      <li><b>Access to files FinTrack creates</b> (<code>drive.file</code>), only once you allow saving. FinTrack uses it to save your edits, notes and settings as small files in the <code>FinTrack</code> folder, and to move a file you undo to Drive’s trash. It can’t see or change any other file with it.</li>
-      <li><b>Your Google account’s email address</b>, read from Drive, to show which account you’re signed in with.</li>
+      <li><b>Read-only access to your Drive</b> (<code>drive.readonly</code>). Google grants this for your whole Drive, but FinTrack uses it only to look up the <code>FinTrack</code> folder by name and read the files in it: the database of your transactions, your settings, edits and notes waiting for the nightly job, and a receipt image when you open one.</li>
+      <li><b>Access to files FinTrack creates</b> (<code>drive.file</code>), only once you allow saving. FinTrack uses it to save your edits, notes and settings as small files in the <code>FinTrack</code> folder, and to move one of those files to Drive’s trash when you undo a change or a newer copy replaces it. Google doesn’t let FinTrack see or change any other file with it.</li>
+      <li><b>Your Google account’s email address</b>, read from Drive, to show which account you’re signed in with and, on the website, to suggest that account the next time you sign in.</li>
     </ul>
-    <p>FinTrack reads nothing else in your Drive or your Google account.</p>
+    <p>FinTrack reads nothing else from your Drive or your Google account.</p>
 
-    <h2>Where your data goes</h2>
+    <h2>Where your data is kept</h2>
     <ul>
       <li><b>Your Google Drive.</b> Your database, settings, edits and notes live there, under your Google account.</li>
-      <li><b>Your device.</b> The website keeps a copy of the database in your browser’s storage, so it opens quickly and works offline, along with your preferences, your sign-in token (which expires after about an hour) and anything waiting to be saved. The Android app keeps the same things in its private storage on your phone.</li>
-      <li><b>Nowhere else.</b> FinTrack has no server of its own. It doesn’t collect analytics, use advertising, or sell or share your data. All sums, charts and answers are worked out on your device.</li>
+      <li><b>The website, in your browser.</b> A copy of the database (in your browser’s storage, so it opens quickly and works offline), your preferences, your sign-in token (which expires after about an hour) and any edits, notes or settings waiting to be saved.</li>
+      <li><b>The Android app, on your phone.</b> The same things in the app’s private storage, where other apps can’t read them, plus one older copy of the database kept as a backup in case the newest one is damaged. The app keeps no sign-in token of its own: Google Play services on your phone holds the permission you gave and hands the app a short-lived token when it needs one. The app’s storage is left out of Android’s cloud backups and device-to-device transfers. A PDF report you share is written to the app’s private cache and deleted about an hour later.</li>
+      <li><b>Nowhere else.</b> FinTrack has no server of its own. It doesn’t collect analytics or crash reports, show advertising, or sell or share your data. All sums, charts and answers are worked out on your device, and the Ask box uses no AI service.</li>
     </ul>
+
+    <h2>How long it’s kept</h2>
+    <p>The copy on a device stays until you sign out there (or clear the site’s data, or uninstall the app). What’s in your Drive stays until you delete it. FinTrack has nowhere else to keep anything.</p>
 
     <h2>Services FinTrack relies on</h2>
     <ul>
-      <li><b>Google</b> for sign-in and Drive, under <a href="https://policies.google.com/privacy">Google’s privacy policy</a>. The website also loads its font from Google Fonts, and the Android app gets optional fonts through Google Play services; those requests show Google your IP address, not your data.</li>
-      <li><b>Vercel</b> hosts the website. Like any web host, it may keep standard request logs (such as IP address and browser), under <a href="https://vercel.com/legal/privacy-policy">Vercel’s privacy policy</a>. It never sees your financial data, which goes straight from Google to your browser.</li>
-      <li><b>The nightly job.</b> The job that keeps your database up to date runs under your own accounts: it reads bank data through a bank connection you authorize, and writes only to your Drive. If you turn on the optional morning summary, it sends a short message through ntfy.sh, a push notification service, worded to leave out amounts and merchant names.</li>
+      <li><b>Google</b> for sign-in and Drive, under <a href="https://policies.google.com/privacy">Google’s privacy policy</a>. The website also loads its fonts from Google Fonts, and the Android app can fetch optional fonts through Google Play services; those requests show Google your IP address, not your data.</li>
+      <li><b>Vercel</b> hosts the website. Like any web host, it may keep standard request logs (such as IP address and browser), under <a href="https://vercel.com/legal/privacy-policy">Vercel’s privacy policy</a>. It never sees your financial data, which goes straight between Google and your browser.</li>
+    </ul>
+
+    <h2>The nightly job</h2>
+    <p>The website and the app only show and edit your database. A separate nightly job keeps it up to date, and it runs under your own accounts, not FinTrack’s:</p>
+    <ul>
+      <li>It is a scheduled task in <b>Claude</b>, Anthropic’s AI assistant, set up under your own Claude account. Each night it reads new transactions and balances from a bank data service you connected, and the card screenshots, receipts, notes and edits in your <code>FinTrack</code> folder. It sorts them into categories and writes the database back to your Drive. Anthropic and the bank data service handle that data under their own terms and privacy policies.</li>
+      <li>If you turn on the optional morning summary, it sends a short message through <b>ntfy.sh</b>, a push notification service, to the ntfy app on your phone, so the message passes through ntfy’s servers. By default the message gives only percentages and counts, with no amounts or merchant names; you can choose a detailed version that names amounts and budget categories. Anyone who knows your ntfy topic can read it, so the topic should be long and random.</li>
     </ul>
 
     <h2>Notifications</h2>
-    <p>Notifications from the website and the Android app are created on your device from data already on it. On Android, amounts stay off the lock screen unless your phone shows notification content there.</p>
+    <p>The website’s and the Android app’s own notifications are created on your device from data already on it; nothing is sent to a server to make them.</p>
+    <ul>
+      <li><b>Website:</b> discreet by default (“2 new things to look at”), with no amount or merchant. You can choose detailed ones in Accounts, and Hide amounts always makes them discreet again.</li>
+      <li><b>Android:</b> amounts and merchants appear only when your phone is set to hide notification content on the lock screen, so the lock screen only ever shows the discreet version. With the phone set to show all content there, FinTrack leaves amounts out of its notifications altogether.</li>
+    </ul>
 
     <h2>Google API Services User Data Policy</h2>
-    <p>FinTrack’s use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. Data from Google is used only to show you your own finances and save the changes you make. It is never transferred to anyone else, never used for advertising, and never read by a person other than you.</p>
+    <p>FinTrack’s use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. Data the website and the app receive from Google is used only to show you your own finances and save the changes you make. It is never transferred to anyone else, never used for advertising, and never read by a person other than you.</p>
 
     <h2>Removing your data</h2>
     <ul>
-      <li><b>Sign out</b> in FinTrack (Accounts) to remove the saved copy and your sign-in from that device.</li>
+      <li><b>Sign out</b> in FinTrack (Accounts) to delete the copy on that device, along with anything waiting there that hasn’t reached Drive yet (the Android app offers to send it first). On the website, signing out also asks Google to revoke that sign-in when Google’s sign-in script is loaded on the page. On Android, Google Play services keeps the permission you gave until you revoke it below.</li>
       <li><b>Revoke FinTrack’s access</b> to your Google account at any time at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</li>
-      <li><b>Delete the <code>FinTrack</code> folder</b> in your Drive to remove the database itself. It’s your data; FinTrack keeps no other copy.</li>
+      <li><b>Delete the <code>FinTrack</code> folder</b> in your Drive to remove the database itself. FinTrack keeps no other copy. What the nightly job’s services keep is covered by their own policies.</li>
     </ul>
+    <p>Because FinTrack keeps none of your data, it has nothing of yours to hand over or delete on request: everything is in your Drive or on your devices, where you control it.</p>
+
+    <h2>Security</h2>
+    <p>Data moves only over encrypted connections between your device and Google. The website runs under a strict Content Security Policy that blocks every outside address except Google’s sign-in, Drive and fonts. The Android app can be locked with your fingerprint or screen lock. No system is perfectly secure, so keep your Google account protected with a strong password and two-step verification.</p>
 
     <h2>Children</h2>
-    <p>FinTrack isn’t meant for children under 13.</p>
+    <p>FinTrack isn’t meant for children under 13, and it doesn’t knowingly handle their data.</p>
 
     <h2>Changes</h2>
     <p>If this policy changes, the new version will be posted here with a new date.</p>
