@@ -66,7 +66,7 @@ it at the end of each step, not only at the end of a session. What the app is an
       owner's report). A sync, a note and an edit end to end against their Drive are still unchecked.
 
 - [ ] The Nov 27 improvements are built and tested, not tried on the phone. Worth a look there: the widgets'
-      "as of" line on the 3x1 widget, the five shortcuts (a launcher may show only four), sharing text to
+      "as of" line on the 3x1 widget, the four shortcuts (Note for tonight, Spendable, Review, Insights; Activity was dropped to fit a launcher's four), sharing text to
       FinTrack, Sign out with something waiting, and the consent screen moved to production (README).
 
 - [x] Releases: `.github/workflows/release.yml` builds and publishes the APK on every push to
