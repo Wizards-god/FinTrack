@@ -21,6 +21,9 @@ jobs:
       - name: Validator tests
         run: python sync/test_validate.py
 
+      - name: Test the nightly prompt builder
+        run: python tools/test_build_nightly_prompt.py
+
       - name: Demo database passes the validator
         run: python sync/validate.py public/demo --strict
 
