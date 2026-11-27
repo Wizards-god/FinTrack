@@ -69,6 +69,16 @@ data class YearMonthRow(
     val isFull: Boolean,
 )
 
+/** One one-time purchase (not a refund of one) for the year's "One-time" section. */
+data class YearOneTimePurchase(
+    val id: String,
+    val date: LocalDate,
+    val merchant: String,
+    val amount: Double,
+    /** The spending category it came from, or empty. */
+    val wasCategory: String,
+)
+
 /** One of the categories you spent the most on. */
 data class YearCategory(
     val category: String,
@@ -187,6 +197,9 @@ data class YearReview(
     val purchaseCount: Int,
     /** Spending per day over the days covered. */
     val averagePerDay: Double,
+    /** One-time purchases are not in `spent`: their total (refunds taken off), and each one, newest first. */
+    val oneTime: Double,
+    val oneTimePurchases: List<YearOneTimePurchase>,
 
     /** Every month from the first to the last day covered. */
     val months: List<YearMonthRow>,
@@ -284,6 +297,8 @@ fun yearInReview(database: Database, year: Year, today: LocalDate): YearReview? 
         net = totals.net,
         purchaseCount = totals.purchaseCount,
         averagePerDay = averagePerDay,
+        oneTime = totals.oneTime,
+        oneTimePurchases = oneTimePurchasesIn(transactions),
 
         months = months,
         biggestMonth = biggestMonth,
@@ -303,6 +318,21 @@ fun yearInReview(database: Database, year: Year, today: LocalDate): YearReview? 
 /* -------------------------------------------------------------------------- */
 /* Pieces of the year                                                         */
 /* -------------------------------------------------------------------------- */
+
+/** The one-time purchases (not their refunds) in the list, newest first, for the "One-time" section. */
+private fun oneTimePurchasesIn(transactions: List<Transaction>): List<YearOneTimePurchase> {
+    return transactions
+        .filter { transaction -> hasOneTimePart(transaction) && oneTimeIn(transaction) > 0 }
+        .map { transaction ->
+            YearOneTimePurchase(
+                id = transaction.id,
+                date = transaction.date,
+                merchant = transaction.merchant,
+                amount = oneTimeIn(transaction),
+                wasCategory = transaction.wasCategory,
+            )
+        }
+}
 
 /**
  * One row for every month from the first to the last day covered (a month with nothing in it is a row

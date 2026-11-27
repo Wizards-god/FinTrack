@@ -77,6 +77,7 @@ class YearAnswersTest {
         assertTrue(reviews.any { it.list("topCategories").size == 8 })
         assertTrue(reviews.any { it.list("topMerchants").size == 10 })
         assertTrue(reviews.any { it.whole("dayCount") == 1 })
+        assertTrue(reviews.any { it.list("oneTimePurchases").isNotEmpty() })
     }
 
     /** Checks one review against the website's, field by field. */
@@ -93,6 +94,17 @@ class YearAnswersTest {
         assertAmount("$label net", expected.number("net"), actual.net)
         assertEquals("$label purchaseCount", expected.whole("purchaseCount"), actual.purchaseCount)
         assertAmount("$label averagePerDay", expected.number("averagePerDay"), actual.averagePerDay)
+
+        assertAmount("$label oneTime", expected.number("oneTime"), actual.oneTime)
+        val expectedOneTime = expected.list("oneTimePurchases").objects()
+        assertEquals("$label one-time purchase ids", expectedOneTime.map { it.text("id") }, actual.oneTimePurchases.map { it.id })
+        for ((index, expectedPurchase) in expectedOneTime.withIndex()) {
+            val oneTimePurchase = actual.oneTimePurchases[index]
+            assertEquals("$label one-time ${oneTimePurchase.id} date", expectedPurchase.text("date"), oneTimePurchase.date.toString())
+            assertEquals("$label one-time ${oneTimePurchase.id} merchant", expectedPurchase.text("merchant"), oneTimePurchase.merchant)
+            assertAmount("$label one-time ${oneTimePurchase.id} amount", expectedPurchase.number("amount"), oneTimePurchase.amount)
+            assertEquals("$label one-time ${oneTimePurchase.id} wasCategory", expectedPurchase.text("wasCategory"), oneTimePurchase.wasCategory)
+        }
 
         yearAssertMonths(label, expected.list("months").objects(), actual.months)
         yearAssertMonthOrNull("$label biggestMonth", expected.objOrNull("biggestMonth"), actual.biggestMonth)

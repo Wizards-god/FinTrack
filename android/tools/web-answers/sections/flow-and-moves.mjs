@@ -23,8 +23,10 @@ export default async function exportFlowAndMoves() {
         // The website's node colors are CSS; the test only checks which nodes there are, in what order, and their sizes.
         flow: {
           total: diagram.total,
+          spent: diagram.spent,
+          oneTime: diagram.oneTime,
           sources: diagram.sources.map((node) => ({ label: node.label, value: node.value, muted: Boolean(node.muted) })),
-          uses: diagram.uses.map((node) => ({ label: node.label, value: node.value, muted: Boolean(node.muted), kept: Boolean(node.kept) })),
+          uses: diagram.uses.map((node) => ({ label: node.label, value: node.value, muted: Boolean(node.muted), kept: Boolean(node.kept), hatched: Boolean(node.hatched) })),
         },
         moves: moves.movesBetweenAccounts(database, transactions),
       };

@@ -14,7 +14,7 @@
 import { importWebModule, loadDemoDatabase, save } from '../lib.mjs';
 import { loadDatasets } from '../finance-scenarios.mjs';
 import { SCENARIOS } from '../recurring-scenarios.mjs';
-import { madeUpDatabase, madeUpInput, moneyIn, otherTransaction, purchase, refund } from '../made-up-databases.mjs';
+import { madeUpDatabase, madeUpInput, moneyIn, oneTimePurchase, otherTransaction, purchase, refund } from '../made-up-databases.mjs';
 
 /* -------------------------------------------------------------------------- */
 /* Building made-up histories                                                 */
@@ -273,6 +273,26 @@ function madeUpHistories() {
       ...regularCharges(newId, 'Weekly Box', 14, '2025-09-01', 7, 56, 'Groceries'),
     ];
     for (const today of ['2026-10-16', '2026-03-31', '2026-12-31', '2027-03-15', '2025-01-31']) add(`three years of days, today ${today}`, today, txns);
+  }
+
+  // One-time purchases: kept out of the year's spending, listed on their own (newest first), a refund of one takes
+  // money off the one-time total but is not listed, a cancelled one is not listed, and a split holds a one-time part.
+  {
+    const newId = idMaker('onetime');
+    const txns = [
+      purchase(newId(), '2025-09-12', 'Corner Shop', 40, 'Groceries'),
+      oneTimePurchase(newId(), '2025-10-02', 'Old Airlines', 310, 'Travel'),
+      purchase(newId(), '2026-07-02', 'Corner Shop', 55, 'Groceries'),
+      oneTimePurchase(newId(), '2026-07-10', 'SkyLine Airlines', 389, 'Travel', { time: '21:40' }),
+      oneTimePurchase(newId(), '2026-08-03', 'Hotel Harbor', 220, 'Travel'),
+      otherTransaction(newId(), '2026-08-05', 'Hotel Harbor', 70, 'one_off', 'One-time', { was: 'Travel' }),
+      oneTimePurchase(newId(), '2026-08-20', 'Cancelled Air', 500, 'Travel', { status: 'reversed' }),
+      oneTimePurchase(newId(), '2026-09-01', 'No Memory Store', 90, ''),
+      otherTransaction(newId(), '2026-09-15', 'Split Airlines', -150, 'spend', 'Travel', {
+        split: [{ kind: 'one_off', cat: 'One-time', amt: 100 }, { kind: 'spend', cat: 'Travel', amt: 50 }],
+      }),
+    ];
+    add('one-time purchases', '2026-10-16', txns);
   }
 
   add('one purchase, today', '2026-10-16', [purchase('one-1', '2026-10-16', 'Lunch Place', 12.5, 'Dining Out')]);

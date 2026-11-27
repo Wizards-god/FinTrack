@@ -65,7 +65,8 @@ fun recentBurnRate(database: Database, today: LocalDate, days: Int = 30): BurnRa
         if (account != null && account.isCreditCard) continue
 
         for (part in transaction.parts) {
-            if (part.kind.isSpending) {
+            // One-time purchases left your account just like any other purchase.
+            if (part.kind.isSpending || part.kind.isOneTime) {
                 leftYourAccounts += -part.amount
             } else if (part.kind == Kind.CARD_PAYMENT && part.amount < 0) {
                 leftYourAccounts += -part.amount

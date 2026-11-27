@@ -135,6 +135,8 @@ private fun phrasesToProtect(merchants: List<CatalogMerchant>, categories: List<
     }
 
     for (category in categories) {
+        // "One-time" is read as a question of its own (see detectIntent), so its name must stay in the text.
+        if (category.kind == Kind.ONE_OFF) continue
         val hasAnd = "and" in category.words
         val hasQuestionWord = category.words.any { word -> word in RESERVED_WORDS }
         if (category.words.size > 1 && (hasAnd || hasQuestionWord)) addIfUsable(category.words)

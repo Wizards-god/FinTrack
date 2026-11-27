@@ -6,7 +6,7 @@
 // the Kotlin test can build the same data (see MadeUpDatabase.kt in android/core/src/test).
 // Everything here is deterministic: the "random" days come from a small seeded generator.
 
-import { madeUpDatabase, purchase, refund, moneyIn, otherTransaction } from './made-up-databases.mjs';
+import { madeUpDatabase, purchase, refund, moneyIn, oneTimePurchase, otherTransaction } from './made-up-databases.mjs';
 import { loadDemoDatabase } from './lib.mjs';
 
 /* -------------------------------------------------------------------------- */
@@ -130,6 +130,15 @@ function richTransactions() {
   // One purchase that is far bigger than anything else, with a refund of part of it.
   txns.push(purchase(nextCode(), '2026-06-02', 'Delta Airlines', 1450, 'Travel', { time: '09:30' }));
   txns.push(refund(nextCode(), '2026-06-09', 'Delta Airlines', 250, 'Travel'));
+  // One-time purchases (kept out of regular spending): a few with the category they came from, a refund of one, one
+  // that was cancelled, one with no memory of its category, and enough in 2025 that a list of them has to be cut.
+  txns.push(oneTimePurchase(nextCode(), '2026-09-12', 'SkyLine Airlines', 389, 'Travel', { time: '21:40' }));
+  txns.push(oneTimePurchase(nextCode(), '2026-10-03', 'Hotel Harbor', 640, 'Travel'));
+  txns.push(otherTransaction(nextCode(), '2026-10-05', 'Hotel Harbor', 140, 'one_off', 'One-time', { was: 'Travel' }));
+  txns.push(oneTimePurchase(nextCode(), '2026-05-20', 'Laptop Store', 1200, 'Shopping'));
+  txns.push(oneTimePurchase(nextCode(), '2026-09-02', 'Cancelled Flights', 800, 'Travel', { status: 'reversed' }));
+  txns.push(oneTimePurchase(nextCode(), '2026-09-25', 'Mystery Seller', 75, ''));
+  for (let index = 0; index < 12; index++) txns.push(oneTimePurchase(nextCode(), plusDays('2025-03-01', index * 9), `Gadget Shop ${index + 1}`, 30 + index * 11, 'Shopping'));
   // Today's spending and a purchase yesterday, so "today" and "yesterday" have something to say.
   txns.push(purchase(nextCode(), '2026-10-16', 'Coffee', 4.25, 'Coffee & Snacks', { time: '08:10' }));
   txns.push(purchase(nextCode(), '2026-10-15', 'Uber', 18.4, 'Transport', { time: '23:50' }));
@@ -323,6 +332,11 @@ const COMPARE_TEMPLATES = [
 
 /** Questions with no subject and no period. */
 const PLAIN_QUESTIONS = [
+  'how much one-time this month', 'one-time purchases', 'how much on One-time', 'one time', 'one-time', 'how much one-time', 'one-time last month',
+  'one-time purchases in september', 'one-time purchases this year', 'one-time in 2025', 'one-time all time', 'one-time between july and august',
+  'how many one-time purchases', 'top one-time', 'one-time on weekends', 'one-time coffee', 'one time coffee', 'one-time vs regular spending',
+  'how much did I spend on one-time', 'show me one-time purchases', 'one-time purchases in october', 'one-time purchases yesterday', 'one-time in march 0050',
+  'one-time budget', 'biggest one-time purchase', 'when was my last one-time purchase', 'one-time purchases last week', 'one-time purchases today',
   'how much can I spend', 'what can I afford', 'how much money do I have left to spend', 'balance', 'spendable', 'what can I spend',
   'what subscriptions do I have', 'recurring', 'my subscriptions', 'memberships', 'subscriptions last month', 'subscriptions in september',
   'how much did I spend on subscriptions in september vs october', 'subscriptions on weekends', 'subscriptions for coffee',

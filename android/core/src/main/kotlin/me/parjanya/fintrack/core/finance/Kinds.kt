@@ -5,6 +5,7 @@ package me.parjanya.fintrack.core.finance
 
 import me.parjanya.fintrack.core.data.Kind
 import me.parjanya.fintrack.core.data.OTHER_GROUP
+import me.parjanya.fintrack.core.data.Transaction
 
 /**
  * Kinds that never count as money in or as spending:
@@ -19,6 +20,29 @@ val EXCLUDED_KINDS: Set<Kind> = setOf(Kind.TUITION, Kind.TRANSFER, Kind.CARD_PAY
 /** Spending, counting a refund as negative spending in its category. */
 val Kind.isSpending: Boolean
     get() = this == Kind.SPEND || this == Kind.REFUND
+
+/**
+ * A one-time purchase (a plane ticket, say) is real money out, but it is kept apart from regular
+ * spending so it doesn't distort the monthly numbers. It is deliberately NOT a spending kind
+ * (so per-day, pace, budgets and the like ignore it) and NOT an excluded kind (so it still counts
+ * as money that left your accounts and gets a color).
+ */
+const val ONE_TIME_CATEGORY = "One-time"
+const val ONE_TIME_GROUP = "One-time"
+
+val Kind.isOneTime: Boolean
+    get() = this == Kind.ONE_OFF
+
+/**
+ * The category as shown on a row or in the detail sheet. A one-time purchase says where it came from:
+ * "One-time · was Travel" (or just "One-time" when that isn't known).
+ */
+fun categoryLabel(transaction: Transaction): String {
+    if (transaction.kind == Kind.ONE_OFF && transaction.wasCategory.isNotEmpty()) {
+        return "${transaction.category} · was ${transaction.wasCategory}"
+    }
+    return transaction.category
+}
 
 /** The short label for a kind, and the sentence that explains it in a transaction's details. */
 data class KindDescription(
@@ -41,6 +65,7 @@ val KIND_DESCRIPTIONS: Map<Kind, KindDescription> = mapOf(
         "Credit card payment. The card charges themselves are the spending, so the payment is left out.",
     ),
     Kind.INVEST to KindDescription("Invested", "Moved to investments. Not spending; shown separately as invested."),
+    Kind.ONE_OFF to KindDescription("One-time", "A one-time purchase: left out of your regular spending and shown on its own."),
     Kind.VOID to KindDescription("Cancelled", "Cancelled out. A reversal, decline or verification deposit, so it doesn't count."),
 )
 
@@ -59,13 +84,14 @@ private val GROUP_PALETTE_SLOT: Map<String, Int> = linkedMapOf(
     "Education" to 7,
     "Fees" to 8,
     OTHER_GROUP to 0,
+    ONE_TIME_GROUP to 0,
 )
 
 /** The slot for anything that isn't a spending group. */
 const val NEUTRAL_PALETTE_SLOT = 0
 
-/** The order groups appear in legends and stacked columns. */
-val GROUP_ORDER: List<String> = GROUP_PALETTE_SLOT.keys.toList()
+/** The order groups appear in legends and stacked columns. One-time is never part of those (it is shown apart), so it is left out. */
+val GROUP_ORDER: List<String> = GROUP_PALETTE_SLOT.keys.filter { group -> group != ONE_TIME_GROUP }
 
 /** Which palette slot (0 to 8) a group uses. */
 fun groupPaletteSlot(group: String): Int = GROUP_PALETTE_SLOT[group] ?: NEUTRAL_PALETTE_SLOT

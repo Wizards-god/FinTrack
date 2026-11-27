@@ -1,4 +1,4 @@
-{"schema":1,"month":"2026-11","updated":"2026-11-24T08:55:00-06:00","n":50,"txns":[
+{"schema":1,"month":"2026-11","updated":"2026-11-24T08:55:00-06:00","n":51,"txns":[
 {"id":"demo-0209","acct":"demo-card","date":"2026-11-24","amt":-5.25,"merchant":"Brew Lab Coffee","kind":"spend","cat":"Coffee & Snacks","src":"manual","by":"claude","time":"08:14"},
 {"id":"demo-0210","acct":"demo-checking","date":"2026-11-24","amt":-2,"merchant":"Bus Day Pass","kind":"spend","cat":"Transport","src":"manual","by":"claude"},
 {"id":"demo-0174","acct":"demo-card","date":"2026-11-23","amt":-12.21,"merchant":"Main Street Noodles","kind":"spend","cat":"Dining Out","src":"manual","by":"claude","time":"17:28"},
@@ -31,6 +31,7 @@
 {"id":"demo-0190","acct":"demo-card","date":"2026-11-12","amt":-11.99,"merchant":"FitTrack Plus","kind":"spend","cat":"Bills & Subscriptions","src":"manual","by":"claude","time":"08:30"},
 {"id":"demo-0204","acct":"demo-card","date":"2026-11-10","amt":-64.0,"merchant":"Bus Line","kind":"spend","cat":"Travel","src":"manual","by":"claude","time":"21:15","note":"Bus home for Thanksgiving, Nov 25"},
 {"id":"demo-0163","acct":"demo-card","date":"2026-11-10","amt":-13.01,"merchant":"Campus Burrito","kind":"spend","cat":"Dining Out","src":"manual","by":"claude","time":"17:03"},
+{"id":"demo-0211","acct":"demo-card","date":"2026-11-09","amt":-389.0,"merchant":"SkyLine Airlines","kind":"one_off","cat":"One-time","src":"manual","by":"claude","time":"21:40","was":"Travel","note":"Flight home for winter break, Dec 18"},
 {"id":"demo-0162","acct":"demo-checking","date":"2026-11-09","amt":-8.25,"merchant":"Campus Burrito","kind":"spend","cat":"Dining Out","src":"manual","by":"claude"},
 {"id":"demo-0161","acct":"demo-card","date":"2026-11-08","amt":-19.36,"merchant":"Pharmacy Plus","kind":"spend","cat":"Health & Fitness","src":"manual","by":"claude","time":"21:01"},
 {"id":"demo-0189","acct":"demo-card","date":"2026-11-08","amt":-2.99,"merchant":"Cloud Storage","kind":"spend","cat":"Bills & Subscriptions","src":"manual","by":"claude","time":"07:15"},

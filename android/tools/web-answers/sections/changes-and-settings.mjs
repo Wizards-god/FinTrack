@@ -14,6 +14,7 @@ function demoRaw() {
 
 export default async function exportChangesAndSettings() {
   const changes = await importWebModule('data/changes.js');
+  const records = await importWebModule('data/records.js');
   const settings = await importWebModule('data/settings.js');
   const raw = demoRaw();
 
@@ -27,6 +28,12 @@ export default async function exportChangesAndSettings() {
   const merchantWithSeveral = spend.find((t) => spend.filter((other) => other.merchant.toLowerCase() === t.merchant.toLowerCase()).length > 1);
   const spendCategory = raw.meta.categories.find((c) => c.kind === 'spend' && c.name !== spend[0].cat).name;
   const familyCategory = raw.meta.categories.find((c) => c.kind === 'family')?.name || 'Family Support';
+
+  // One-time purchases: money out into One-time and back, the demo's own one-time purchase moved out, money in moved
+  // into One-time, and moves that must be refused (a split, a transfer, a one-time purchase to Family Support).
+  const oneTimeCategory = 'One-time';
+  const oneTimePurchase = raw.txns.find((t) => t.kind === 'one_off' && t.amt < 0);
+  const split = raw.txns.find((t) => t.split && t.split.length);
 
   const pendingChanges = [
     {
@@ -70,13 +77,32 @@ export default async function exportChangesAndSettings() {
         ...(flagged[1] ? [{ type: 'looks-right', transactionId: flagged[1].id }] : []),
       ] },
     },
+    {
+      localId: 'local-6', unsent: true, createdTime: '2026-11-11T08:00:00.000Z',
+      change: { v: 1, madeAt: '2026-11-11T08:00:00.000Z', edits: [
+        { type: 'category', transactionId: spend[6].id, category: oneTimeCategory }, // becomes one-time, remembering where it was
+        { type: 'category', transactionId: spend[7].id, category: oneTimeCategory },
+        { type: 'category', transactionId: oneTimePurchase.id, category: oneTimePurchase.was }, // back to Travel: spending again, no "was"
+        { type: 'category', transactionId: moneyIn.id, category: oneTimeCategory }, // money in can be one-time too (a refund of one)
+        ...(split ? [{ type: 'category', transactionId: split.id, category: oneTimeCategory }] : []), // a split can't move
+        { type: 'category', transactionId: transfer.id, category: oneTimeCategory }, // nor a transfer
+        { type: 'category', transactionId: spend[8].id, category: oneTimeCategory },
+        { type: 'category', transactionId: spend[8].id, category: familyCategory }, // one-time money out can't become Family Support
+      ] },
+    },
+    {
+      fileId: 'file-7', unsent: false, createdTime: '2026-11-12T08:00:00.000Z',
+      change: { v: 1, madeAt: '2026-11-12T08:00:00.000Z', edits: [
+        { type: 'category', transactionId: spend[7].id, category: spendCategory }, // out of One-time again: spending, "was" dropped
+      ] },
+    },
   ];
 
   const result = changes.withPendingChanges(raw, pendingChanges);
   const before = new Map(raw.txns.map((t) => [t.id, JSON.stringify(t)]));
   const changedTransactions = result.txns
     .filter((t) => before.get(t.id) !== JSON.stringify(t))
-    .map((t) => ({ id: t.id, cat: t.cat, kind: t.kind, note: t.note ?? '', hasFlag: Boolean(t.flag), by: t.by ?? '', pending: t._pending ?? [] }));
+    .map((t) => ({ id: t.id, cat: t.cat, kind: t.kind, note: t.note ?? '', was: t.was ?? '', hasFlag: Boolean(t.flag), by: t.by ?? '', pending: t._pending ?? [] }));
 
   // Change files: a merchant rule first, an unknown transaction, an awkward merchant name, and a bad date.
   const fileChanges = [
@@ -117,7 +143,20 @@ export default async function exportChangesAndSettings() {
     settingsStates.push({ change, settings: current });
   }
 
+  // Which kinds of category each sort of transaction may be moved to.
+  const kinds = ['spend', 'refund', 'family', 'income', 'tuition', 'transfer', 'card_payment', 'invest', 'void', 'one_off', 'mystery'];
+  const allowedKinds = [];
+  for (const kind of kinds) {
+    for (const amt of [-10, 10, 0]) {
+      for (const hasSplit of [false, true]) {
+        const transaction = { kind, amt, split: hasSplit ? [{ kind: 'spend', cat: 'Groceries', amt: 5 }] : undefined };
+        allowedKinds.push({ kind, amt, hasSplit, allowed: records.allowedCategoryKinds(transaction) });
+      }
+    }
+  }
+
   save('changes-and-settings.json', {
+    allowedKinds,
     pendingChanges,
     changedTransactions,
     pendingChangeList: result._pendingChangeList,

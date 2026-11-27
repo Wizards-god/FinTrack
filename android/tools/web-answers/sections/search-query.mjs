@@ -30,6 +30,9 @@ const SHARED_QUERIES = [
   'type:spend', 'type:refund', 'type:refunds', 'type:Transfers', 'type:ins', 'type:in', 'type:family', 'type:income', 'type:transfer',
   'type:card', 'kind:card', 'type:tuition', 'type:invest', 'type:void', 'type:spend -type:refund', 'type:constructor', 'type:toString',
   'type:', 'type:bogus', 'type:s',
+  // One-time purchases: the category by name, the type in a few spellings, and the "was" text
+  'cat:one-time', 'cat:"one-time"', 'cat:one', 'type:onetime', 'type:one-time', 'type:one_time', 'type:One time', 'type:onetimes', 'type:one-times',
+  '-type:onetime', 'type:spend type:onetime', 'type:onetime >100', 'was', 'travel', 'skyline', 'is:out type:onetime',
   'is:flagged', 'is:pending', 'is:excluded', 'is:in', 'is:out', '-is:pending', '-is:in', 'is:foo', 'is:', 'is:IN', 'is:constructor',
   'has:receipt', 'has:note', 'has:time', '-has:receipt', '-has:note', '-has:time', 'has:foo', 'has:', 'has:out',
   'on:2026-10-05', 'on:2026-10', 'on:2026-9-5', 'on:2026-9', 'on:2026-02-30', 'on:2026-13', 'on:2026-00', 'on:2026-10-00',
@@ -108,6 +111,10 @@ function buildMadeUpRawFiles() {
     { id: 'm15', acct: 'chk', date: '2026-03-10', amt: -100, merchant: 'Reversal test', kind: 'void', cat: 'Void', status: 'reversed' },
     { id: 'm16', acct: 'chk', date: '2026-03-11', amt: -12.5, merchant: 'Same Day A', kind: 'spend', cat: 'Dining Out' },
     { id: 'm17', acct: 'chk', date: '2026-03-12', amt: 5, merchant: 'Odd Credit', kind: 'income', cat: 'Odd', flag: { type: 'unclear', msg: 'What is this?' } },
+    // One-time purchases: one that remembers its category, a refund of one, and a split with a one-time part.
+    { id: 'm18', acct: 'crd', date: '2026-03-13', time: '21:40', amt: -389, merchant: 'SkyLine Airlines', kind: 'one_off', cat: 'One-time', was: 'Travel', note: 'Flight home' },
+    { id: 'm19', acct: 'crd', date: '2026-03-14', amt: 89, merchant: 'SkyLine Airlines', kind: 'one_off', cat: 'One-time' },
+    { id: 'm20', acct: 'chk', date: '2026-03-15', amt: -150, merchant: 'Split Airlines', kind: 'spend', cat: 'Shopping', split: [{ kind: 'one_off', cat: 'One-time', amt: 100 }, { kind: 'spend', cat: 'Shopping', amt: 50 }] },
   ];
   return { meta, txns };
 }

@@ -59,6 +59,7 @@ class MerchantsAnswersTest {
             assertEquals("$where category", expected.text("category"), detail.category)
             assertEquals("$where group", expected.text("group"), detail.group)
             assertAmount("$where total", expected.number("total"), detail.total)
+            assertAmount("$where oneTime", expected.number("oneTime"), detail.oneTime)
             assertEquals("$where count", expected.whole("count"), detail.count)
             assertAmount("$where averageTicket", expected.number("averageTicket"), detail.averageTicket)
             assertAmount("$where medianTicket", expected.number("medianTicket"), detail.medianTicket)

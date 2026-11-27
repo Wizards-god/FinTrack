@@ -59,8 +59,10 @@ data class MerchantDetail(
     val merchant: String,
     val category: String,
     val group: String,
-    /** All-time spending there, refunds taken off. */
+    /** All-time regular spending there, refunds taken off (one-time purchases are not in it). */
     val total: Double,
+    /** All-time one-time purchases there, refunds taken off ($0 when there are none). */
+    val oneTime: Double,
     /** Visits: purchases only (a refund isn't a visit). */
     val count: Int,
     /** A typical purchase, as a plain average and as the middle value. */
@@ -75,7 +77,7 @@ data class MerchantDetail(
     val averageDaysBetween: Double?,
     /** 0..1, this merchant's part of everything you've ever spent. */
     val shareOfSpending: Double,
-    /** Rank 1 is the place you've spent the most at, out of merchantCount places. */
+    /** Rank 1 is the place you've spent the most at, out of merchantCount places (0 for a place with only one-time purchases: it isn't in regular spending). */
     val rank: Int,
     val merchantCount: Int,
     /** One entry for every month in the database, oldest first. */
@@ -91,14 +93,20 @@ fun merchantDetail(database: Database, key: String): MerchantDetail? {
     // database.transactions is newest first, so these are too.
     val transactions = database.transactions.filter { transaction -> merchantKey(transaction.merchant) == key }
     val spendingTransactions = transactions.filter { transaction -> countsAsSpending(transaction) }
-    if (spendingTransactions.isEmpty()) return null
+    val oneTimeTransactions = transactions.filter { transaction -> hasOneTimePart(transaction) }
+    if (spendingTransactions.isEmpty() && oneTimeTransactions.isEmpty()) return null
 
     // A visit is a transaction that added to spending. Kept oldest first, so the first and last dates are easy to read off.
     val visits = spendingTransactions.filter { transaction -> spendingIn(transaction) > 0 }.reversed()
     val visitAmounts = visits.map { visit -> spendingIn(visit) }
 
     // A place with only a refund on record has no visits, so its dates come from the refund instead.
-    val datedTransactions = if (visits.isNotEmpty()) visits else spendingTransactions.reversed()
+    // A place with only one-time purchases has none either, so its dates come from those.
+    val datedTransactions = when {
+        visits.isNotEmpty() -> visits
+        spendingTransactions.isNotEmpty() -> spendingTransactions.reversed()
+        else -> oneTimeTransactions.reversed()
+    }
     val firstDate = datedTransactions.first().date
     val lastDate = datedTransactions.last().date
 
@@ -106,7 +114,7 @@ fun merchantDetail(database: Database, key: String): MerchantDetail? {
     // belongs to exactly one merchant, so adding up all the merchants gives all-time spending.
     val allMerchants = spendingByMerchant(database, database.transactions)
     val rankIndex = allMerchants.indexOfFirst { merchant -> merchant.key == key }
-    val thisMerchant = allMerchants[rankIndex]
+    val thisMerchant = if (rankIndex >= 0) allMerchants[rankIndex] else onlyOneTimeMerchant(database, key, oneTimeTransactions)
     var allTimeSpending = 0.0
     for (merchant in allMerchants) allTimeSpending += merchant.total
 
@@ -119,6 +127,7 @@ fun merchantDetail(database: Database, key: String): MerchantDetail? {
         category = thisMerchant.category,
         group = thisMerchant.group,
         total = thisMerchant.total,
+        oneTime = roundToCents(oneTimeTransactions.sumOf { transaction -> oneTimeIn(transaction) }),
         count = visits.size,
         averageTicket = if (visits.isNotEmpty()) roundToCents(visitAmountsSum / visits.size) else 0.0,
         medianTicket = roundToCents(median(visitAmounts)),
@@ -127,11 +136,18 @@ fun merchantDetail(database: Database, key: String): MerchantDetail? {
         lastDate = lastDate,
         averageDaysBetween = averageDaysBetweenVisits(visits),
         shareOfSpending = if (allTimeSpending > 0) maxOf(thisMerchant.total, 0.0) / allTimeSpending else 0.0,
-        rank = rankIndex + 1,
+        rank = rankIndex + 1, // 0 when the place isn't in regular spending at all
         merchantCount = allMerchants.size,
         byMonth = spendingByMonth(database, spendingTransactions),
         transactions = transactions,
     )
+}
+
+/** A merchant you only ever bought one-time things from: no regular spending, so it isn't in spendingByMerchant. */
+private fun onlyOneTimeMerchant(database: Database, key: String, oneTimeTransactions: List<Transaction>): MerchantSpending {
+    val newest = oneTimeTransactions.first()
+    val category = newest.wasCategory.ifEmpty { newest.category }
+    return MerchantSpending(key = key, merchant = newest.merchant, total = 0.0, count = 0, category = category, group = database.groupOf(category))
 }
 
 /**

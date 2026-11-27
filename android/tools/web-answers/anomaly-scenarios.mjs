@@ -9,7 +9,7 @@
 
 import { importWebModule, loadDemoDatabase } from './lib.mjs';
 import { loadDatasets } from './finance-scenarios.mjs';
-import { DEFAULT_TODAY, madeUpDatabase, madeUpInput, purchase, refund, otherTransaction } from './made-up-databases.mjs';
+import { DEFAULT_TODAY, madeUpDatabase, madeUpInput, oneTimePurchase, purchase, refund, otherTransaction } from './made-up-databases.mjs';
 import { SCENARIOS, shiftDays } from './recurring-scenarios.mjs';
 
 export { shiftDays };
@@ -294,6 +294,41 @@ function madeUpHistories() {
     }
     monthSpending(txns, nextId, '2028-02', 'Entertainment', [[9, 60, 'Game Hub'], [20, 80, 'Ticket Hub']]);
     add('a leap year', txns, ['2028-02-29', '2028-02-28', '2028-02-08', '2028-02-07', '2028-03-01']);
+  }
+
+  /* ---- One-time purchases ---- */
+  {
+    // A big one-time purchase at a place you usually spend little is not "unusually large", and a regular
+    // purchase is still judged against the regular history only (the $600 one-time one is no baseline).
+    const txns = [];
+    const nextId = idMaker('ot');
+    history(txns, nextId, 'Burger Barn', '2026-09-01', 3, [10, 12, 11, 9]);
+    txns.push(oneTimePurchase(nextId(), '2026-10-10', 'Burger Barn', 400, 'Dining Out'));
+    txns.push(oneTimePurchase(nextId(), '2026-09-20', 'Burger Barn', 600, 'Dining Out'));
+    txns.push(purchase(nextId(), '2026-10-12', 'Burger Barn', 36)); // 3.4x the regular median of 10.50: still flagged
+    add('one-time: large purchases are not judged and not a baseline', txns, ['2026-10-12', '2026-10-16']);
+  }
+  {
+    // A flight charged twice is still a possible duplicate, one-time or not.
+    const txns = [];
+    const nextId = idMaker('od');
+    txns.push(oneTimePurchase(nextId(), '2026-10-10', 'SkyLine Airlines', 389, 'Travel', { time: '21:40' }));
+    txns.push(oneTimePurchase(nextId(), '2026-10-11', 'SkyLine Airlines', 389, 'Travel', { time: '08:05' }));
+    txns.push(oneTimePurchase(nextId(), '2026-10-02', 'Hotel Harbor', 220, 'Travel'));
+    txns.push(oneTimePurchase(nextId(), '2026-10-02', 'Hotel Harbor', 220, 'Travel'));
+    txns.push(refund(nextId(), '2026-10-04', 'Hotel Harbor', 220, 'One-time', { kind: 'one_off', was: 'Travel', pair: 'od-003' }));
+    add('one-time: doubled charges are duplicates', txns, ['2026-10-11', '2026-10-16']);
+  }
+  {
+    // A surge check ignores one-time purchases: a $900 one-time purchase in Entertainment does not make it run high.
+    const txns = [];
+    const nextId = idMaker('os');
+    for (const month of ['2026-07', '2026-08', '2026-09']) {
+      monthSpending(txns, nextId, month, 'Entertainment', [[5, 20, 'Cinema One'], [12, 22, 'Game Hub'], [20, 18, 'Cinema One']]);
+    }
+    monthSpending(txns, nextId, '2026-10', 'Entertainment', [[9, 20, 'Cinema One']]);
+    txns.push(oneTimePurchase(nextId(), '2026-10-10', 'Concert Hall', 900, 'Entertainment'));
+    add('one-time: does not make a category run high', txns, ['2026-10-12', '2026-10-16', '2026-10-20']);
   }
 
   /* ---- Nothing, and very little ---- */
