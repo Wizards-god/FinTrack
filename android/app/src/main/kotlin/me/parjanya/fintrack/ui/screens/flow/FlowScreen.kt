@@ -43,6 +43,8 @@ import me.parjanya.fintrack.ui.components.FinTrackScreen
 import me.parjanya.fintrack.ui.components.LabelValueRow
 import me.parjanya.fintrack.ui.components.PeriodPicker
 import me.parjanya.fintrack.ui.components.RowDivider
+import me.parjanya.fintrack.ui.components.SentencePart
+import me.parjanya.fintrack.ui.components.SentenceWithAmounts
 import me.parjanya.fintrack.ui.components.hiddenWhenPrivate
 import me.parjanya.fintrack.ui.navigation.PageContext
 import me.parjanya.fintrack.ui.navigation.StandardBarActions
@@ -113,6 +115,22 @@ private fun MoneyFlowCard(flow: MoneyFlow, periodName: String) {
         FlowSide(heading = "Came from", nodes = flow.sources, scaleTo = flow.total, defaultColor = colors.positive)
         FlowSide(heading = "Went to", nodes = flow.uses, scaleTo = flow.total, defaultColor = colors.palette[0])
 
+        // One-time purchases have their own striped bar; this line says how they sit beside regular spending.
+        if (flow.oneTime > 0.004) {
+            SentenceWithAmounts(
+                parts = listOf(
+                    SentencePart("Spending "),
+                    SentencePart(formatMoney(flow.spent), isAmount = true),
+                    SentencePart(" + "),
+                    SentencePart(formatMoney(flow.oneTime), isAmount = true),
+                    SentencePart(" one-time."),
+                ),
+                style = type.secondary,
+                color = colors.muted,
+                modifier = Modifier.padding(horizontal = 8.dp).padding(top = 6.dp),
+            )
+        }
+
         val note = when {
             kept != null -> "You kept ${formatMoney(kept.value)} of what came in."
             drawnFromBalances != null -> "Spending and investing ran ${formatMoney(drawnFromBalances.value)} ahead of money in, covered from your balances."
@@ -143,7 +161,7 @@ private fun FlowSide(heading: String, nodes: List<FlowNode>, scaleTo: Double, de
             node.muted -> colors.faint
             else -> defaultColor
         }
-        BarRow(label = node.label, value = node.value, color = color)
+        BarRow(label = node.label, value = node.value, color = color, hatched = node.hatched)
     }
     // The percentages are of the bigger side's total, so both sides read on one scale.
     CategoryBars(rows = rows, total = scaleTo)

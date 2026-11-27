@@ -10,6 +10,7 @@ import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
+import androidx.glance.LocalSize
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.LinearProgressIndicator
@@ -36,10 +37,15 @@ import kotlin.math.roundToInt
 /** Within this percent of last month reads as "about the same". */
 private const val ABOUT_THE_SAME_PERCENT = 5
 
+/** A widget at least this tall has room for the "+ $389.00 one-time" line under the total. */
+private val TALL_ENOUGH_FOR_ONE_TIME_LINE = 100.dp
+
 /** The figures the widget shows, worked out before drawing. */
 private data class SpentFigures(
     val label: String,
     val spent: String,
+    /** "+ $389.00 one-time" (one-time purchases are not in the total), or empty when there are none this month. */
+    val oneTime: String,
     /** "18% more than September by day 16", or "On pace for about $1,196" when there's no last month. */
     val comparison: String,
     /** How much of the total budget is used (0 to 1), or null when there's no total budget. */
@@ -58,7 +64,8 @@ class SpentWidget : GlanceAppWidget() {
             val database = data.database
             val today = input.today
             val month = YearMonth.from(today)
-            val spent = summarizeTransactions(database, database.transactions.filter { it.month == month }).spent
+            val totals = summarizeTransactions(database, database.transactions.filter { it.month == month })
+            val spent = totals.spent
 
             val pace = paceAgainstLastMonth(database, month, today)
             val comparison = if (pace != null && pace.lastMonthByThen > 0) {
@@ -79,6 +86,7 @@ class SpentWidget : GlanceAppWidget() {
             SpentFigures(
                 label = "Spent in ${formatMonthName(month)}",
                 spent = input.amount(formatMoney(spent)),
+                oneTime = if (totals.oneTime > 0.004) input.amount("+ ${formatMoney(totals.oneTime)} one-time") else "",
                 comparison = comparison,
                 budgetShare = totalBudget?.share?.toFloat()?.coerceIn(0f, 1f),
                 budgetLine = totalBudget?.let { row ->
@@ -107,6 +115,10 @@ class SpentWidget : GlanceAppWidget() {
 private fun SpentContent(figures: SpentFigures, palette: WidgetPalette) {
     WidgetLabel(figures.label, palette)
     Text(text = figures.spent, style = bigFigureStyle(palette.text), maxLines = 1)
+    // Only when there is room: a short widget keeps to the total and how it compares.
+    if (figures.oneTime.isNotEmpty() && LocalSize.current.height >= TALL_ENOUGH_FOR_ONE_TIME_LINE) {
+        Text(text = figures.oneTime, style = noteStyle(palette.muted), maxLines = 1)
+    }
     if (figures.comparison.isNotEmpty()) {
         Text(text = figures.comparison, style = noteStyle(palette.muted), maxLines = 1)
     }

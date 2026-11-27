@@ -77,6 +77,8 @@ import me.parjanya.fintrack.ui.components.FinTrackButton
 import me.parjanya.fintrack.ui.components.FinTrackScreen
 import me.parjanya.fintrack.ui.components.NoteBox
 import me.parjanya.fintrack.ui.components.RowDivider
+import me.parjanya.fintrack.ui.components.SentencePart
+import me.parjanya.fintrack.ui.components.SentenceWithAmounts
 import me.parjanya.fintrack.ui.components.AmountText
 import me.parjanya.fintrack.ui.components.hiddenWhenPrivate
 import me.parjanya.fintrack.ui.components.pressable
@@ -485,6 +487,18 @@ private fun TotalsTiles(comparison: PeriodComparison) {
         perDayNote = "${formatMoney(b.spentPerDay)} a day over ${b.dayCount} days, vs ${formatMoney(a.spentPerDay)} over ${a.dayCount}"
     }
 
+    // One-time purchases are not in "Spent", so when either period has any, each period's total is shown under it.
+    var oneTimeNote: List<SentencePart>? = null
+    if (a.totals.oneTime > 0.004 || b.totals.oneTime > 0.004) {
+        oneTimeNote = listOf(
+            SentencePart("+ "),
+            SentencePart(formatMoney(b.totals.oneTime), isAmount = true),
+            SentencePart(" one-time, vs + "),
+            SentencePart(formatMoney(a.totals.oneTime), isAmount = true),
+            SentencePart(" in ${a.shortLabel}"),
+        )
+    }
+
     val spentChange = b.totals.spent - a.totals.spent
     val moneyInChange = b.totals.moneyIn - a.totals.moneyIn
 
@@ -499,6 +513,7 @@ private fun TotalsTiles(comparison: PeriodComparison) {
                 goodDirection = GoodDirection.DOWN,
                 percent = percentChange(a.totals.spent, spentChange),
                 extraNote = perDayNote,
+                oneTimeNote = oneTimeNote,
                 isAmount = true,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
@@ -548,6 +563,7 @@ private fun TotalsTiles(comparison: PeriodComparison) {
  *
  * @param isAmount the figures are money (so Hide amounts blurs them) rather than a count
  * @param extraNote an optional second line of small print
+ * @param oneTimeNote an optional line about one-time purchases, written as parts so only its amounts blur
  */
 @Composable
 private fun TotalTile(
@@ -561,6 +577,7 @@ private fun TotalTile(
     isAmount: Boolean,
     modifier: Modifier = Modifier,
     extraNote: String? = null,
+    oneTimeNote: List<SentencePart>? = null,
 ) {
     val colors = FinTrackTheme.colors
     val type = FinTrackTheme.type
@@ -581,6 +598,9 @@ private fun TotalTile(
         )
         if (extraNote != null) {
             Text(text = extraNote, style = type.caption, color = colors.faint, modifier = Modifier.padding(top = 2.dp).hiddenWhenPrivate())
+        }
+        if (oneTimeNote != null) {
+            SentenceWithAmounts(parts = oneTimeNote, style = type.caption, color = colors.faint, modifier = Modifier.padding(top = 2.dp))
         }
     }
 }

@@ -27,6 +27,7 @@ import me.parjanya.fintrack.core.data.Database
 import me.parjanya.fintrack.core.data.Transaction
 import me.parjanya.fintrack.core.finance.KIND_DESCRIPTIONS
 import me.parjanya.fintrack.core.finance.NEUTRAL_PALETTE_SLOT
+import me.parjanya.fintrack.core.finance.categoryLabel
 import me.parjanya.fintrack.core.finance.groupPaletteSlot
 import me.parjanya.fintrack.core.format.formatClockTime
 import me.parjanya.fintrack.core.format.formatShortDate
@@ -78,10 +79,11 @@ fun TransactionRow(
     val isMoneyIn = transaction.amount > 0
     val dotColor = transactionColor(colors, transaction)
 
-    // The gray line under the merchant: "Oct 14 · Dining Out · Demo Card".
+    // The gray line under the merchant: "Oct 14 · Dining Out · Demo Card"
+    // (a one-time purchase says "One-time · was Travel").
     val details = listOfNotNull(
         if (showDate) formatShortDate(transaction.date) else null,
-        if (transaction.isExcluded) KIND_DESCRIPTIONS[transaction.kind]?.label else transaction.category.ifEmpty { null },
+        if (transaction.isExcluded) KIND_DESCRIPTIONS[transaction.kind]?.label else categoryLabel(transaction).ifEmpty { null },
         database.accountName(transaction.accountId).ifEmpty { null },
     ).joinToString(" · ")
 

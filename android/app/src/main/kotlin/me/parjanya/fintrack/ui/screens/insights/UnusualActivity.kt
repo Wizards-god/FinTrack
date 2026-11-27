@@ -28,10 +28,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import me.parjanya.fintrack.core.data.AppSettings
 import me.parjanya.fintrack.core.data.Database
+import me.parjanya.fintrack.core.data.Edit
+import me.parjanya.fintrack.core.data.Kind
+import me.parjanya.fintrack.core.data.allowedCategoryKinds
 import me.parjanya.fintrack.core.data.dismissChange
 import me.parjanya.fintrack.core.data.restoreChange
 import me.parjanya.fintrack.core.finance.Anomaly
 import me.parjanya.fintrack.core.finance.AnomalyType
+import me.parjanya.fintrack.core.finance.ONE_TIME_CATEGORY
 import me.parjanya.fintrack.core.finance.dismissalChecker
 import me.parjanya.fintrack.core.finance.dismissedIds
 import me.parjanya.fintrack.core.finance.entriesToDismiss
@@ -179,6 +183,8 @@ private fun InvolvedTransactions(page: PageContext, anomaly: Anomaly) {
  *  - a category running high links to that category's purchases in Activity (there's no one
  *    transaction to open);
  *  - any other item opens its first transaction, unless the transactions are listed already;
+ *  - an unusually large purchase also gets "Mark as one-time" (changes the purchase's category to One-time),
+ *    for a trip or a big one-off buy that isn't part of your normal spending;
  *  - "Looks fine" hides it from now on, and "Restore" brings a hidden one back.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -215,6 +221,19 @@ private fun UnusualItemButtons(page: PageContext, anomaly: Anomaly, showTransact
             if (firstTransaction != null) {
                 FinTrackButton(text = "Details", onClick = { page.actions.openTransaction(firstTransaction) })
             }
+        }
+
+        // Only when the purchase can be moved: a split has its own categories, so it has no One-time to pick.
+        val largeTransaction = anomaly.transactionIds.firstOrNull()?.let { transactionId -> page.database.transactionsById[transactionId] }
+        if (anomaly.type == AnomalyType.LARGE && largeTransaction != null && Kind.ONE_OFF in allowedCategoryKinds(largeTransaction)) {
+            FinTrackButton(
+                text = "Mark as one-time",
+                onClick = {
+                    // The same category change the edit form makes; Undo is in the notice on the transaction and on Review.
+                    val problem = page.actions.saveEdits(listOf(Edit.category(largeTransaction.id, ONE_TIME_CATEGORY)))
+                    page.actions.showMessage(problem.ifEmpty { "Marked as one-time" })
+                },
+            )
         }
 
         FinTrackButton(

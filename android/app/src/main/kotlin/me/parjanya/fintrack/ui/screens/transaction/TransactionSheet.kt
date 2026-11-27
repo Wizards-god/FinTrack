@@ -42,7 +42,9 @@ import me.parjanya.fintrack.core.data.Transaction
 import me.parjanya.fintrack.data.drive.DownloadedFile
 import me.parjanya.fintrack.core.data.TransactionStatus
 import me.parjanya.fintrack.core.finance.KIND_DESCRIPTIONS
+import me.parjanya.fintrack.core.finance.categoryLabel
 import me.parjanya.fintrack.core.finance.countsAsSpending
+import me.parjanya.fintrack.core.finance.hasOneTimePart
 import me.parjanya.fintrack.core.format.formatClockTime
 import me.parjanya.fintrack.core.format.formatLongDate
 import me.parjanya.fintrack.core.format.formatMoney
@@ -150,7 +152,8 @@ fun TransactionSheet(
             SplitSection(transaction)
             ReceiptSection(database, transaction, loadReceipt)
             DetailsSection(database, transaction, onOpenTransaction)
-            if (countsAsSpending(transaction)) {
+            // Purchases and refunds, one-time ones too.
+            if (countsAsSpending(transaction) || hasOneTimePart(transaction)) {
                 ActionRow(
                     title = "All purchases at ${transaction.merchant}",
                     detail = "Every visit, by month",
@@ -272,7 +275,9 @@ private fun DetailsSection(database: Database, transaction: Transaction, onOpenT
     val accountDetail = if (account != null && account.mask.isNotEmpty()) "··${account.mask}" else null
     LabelValueRow(label = "Account", value = database.accountName(transaction.accountId), detail = accountDetail)
     if (!transaction.isExcluded && transaction.category.isNotEmpty()) {
-        LabelValueRow(label = "Category", value = transaction.category, detail = transaction.group)
+        // A one-time purchase says where it came from: "One-time · was Travel". Its group is also called One-time, so it adds nothing.
+        val groupDetail = transaction.group.takeIf { group -> group != transaction.category }
+        LabelValueRow(label = "Category", value = categoryLabel(transaction), detail = groupDetail)
     }
     if (transaction.counterpartyId.isNotEmpty()) {
         LabelValueRow(label = counterpartyLabel, value = database.accountName(transaction.counterpartyId))

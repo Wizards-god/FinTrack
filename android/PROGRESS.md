@@ -34,6 +34,12 @@ it at the end of each step, not only at the end of a session. What the app is an
   format), settings (budgets, marked as fine, subscription marks, saved searches, comparisons) merged into
   app-settings.json, queued on the phone and sent at once or at the next sync, Undo before or after
   sending. Demo edits stay on the phone.
+- One-time purchases (Nov 27), ported from the website's `one-time-web` branch: the `one_off` kind and the
+  One-time category in `:core`, `was`, moving in and out of One-time (Edit, *Move back to*, *Mark as
+  one-time* on unusual activity), the one-time totals everywhere the spec lists, hatched bars, the Spent
+  widget line and the PDF. 110 tests in 26 suites now compare it with the website. Built and tested, not
+  yet tried on the phone. Until the website's branch is merged to `main`, run Gradle with
+  `-Pfintrack.websiteRef=one-time-web`, and run `updateAppCopies` again after the merge.
 - Lock FinTrack (fingerprint / face / PIN, 60 s grace, blank Recents), Export a PDF (Share or Download),
   the verse at the foot of every page (exported from public/js/data/verses.js at build time).
 - One UI styling, fonts, four glass widgets, shortcuts, `fintrack://open/<page>` links, 5 am sync,
