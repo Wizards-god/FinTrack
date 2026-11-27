@@ -173,6 +173,49 @@ fun AccountsScreen(page: PageContext) {
 
         item(key = "data-header") { SectionHeader("Data and sync") }
         item(key = "data") { DataAndSyncCard(page) }
+
+        item(key = "about-header") { SectionHeader("About") }
+        item(key = "about") { AboutCard(page) }
+    }
+}
+
+/** The website's About, Privacy and Terms pages, the same ones its welcome screen and Accounts link to. */
+private const val WEBSITE = "https://fintrack.parjanya.me"
+
+/** What FinTrack is, its privacy policy and its terms, each opened in the browser. */
+@Composable
+private fun AboutCard(page: PageContext) {
+    val context = LocalContext.current
+    val openPage = { path: String ->
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$WEBSITE$path")))
+        } catch (_: ActivityNotFoundException) {
+            page.actions.showMessage("No app can open web pages")
+        }
+    }
+
+    Card(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)) {
+        ActionRow(
+            title = "About FinTrack",
+            detail = "What it does and how it works",
+            icon = FinTrackIcons.BrandMark,
+            onClick = { openPage("/about") },
+            showChevron = false,
+        )
+        ActionRow(
+            title = "Privacy policy",
+            detail = "Your data stays in your Drive and on your devices",
+            icon = FinTrackIcons.Lock,
+            onClick = { openPage("/privacy") },
+            showChevron = false,
+        )
+        ActionRow(
+            title = "Terms of service",
+            detail = "The terms for using FinTrack",
+            icon = FinTrackIcons.ExternalLink,
+            onClick = { openPage("/terms") },
+            showChevron = false,
+        )
     }
 }
 
