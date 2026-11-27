@@ -12,6 +12,7 @@ This web app signs in with Google Drive access and turns that database into char
 
 - **Setup and hosting:** [SETUP.md](SETUP.md).
 - **Try it without any setup:** run it locally and choose *Try with demo data*, or open `/?demo`.
+- **About, privacy and terms:** `/about`, `/privacy` and `/terms` on the site (`public/about.html`, `privacy.html`, `terms.html`).
 
 ## What it shows
 
@@ -38,6 +39,12 @@ At the foot of every page there's a short verse from Indian scripture, in Sanskr
 On a phone the tab bar has six tabs: Review is the flag button in the top bar, next to the theme button, with the same count of things waiting. The theme button goes round Same as device (the default), Light and Dark.
 
 On Review, **Write a note** saves a few plain-English lines for tonight's sync (a .txt file in the FinTrack folder in Drive, the same as a note from the Android app). In the demo notes just stay on this device. A merchant's page also shows a "Comes back on a schedule" card when it charges you regularly, and the month chart says which month cost most.
+
+## About, Privacy and Terms, and the error pages
+
+`/about` says what FinTrack is and how it works, `/privacy` is the privacy policy and `/terms` the terms of service. They're plain pages in the app's own look (`public/css/pages.css`), linked from the welcome screen, the bottom of Accounts, and the About section of the Android app's Accounts. If the code changes what FinTrack reads, keeps or sends, the privacy policy has to change with it.
+
+Any address that doesn't exist gets `404.html` with a 404 status, and `/429` is an easter egg. Each shows a different line on every visit (`public/js/error-quips.js`). `tools/serve.py` answers missing addresses the same way Vercel does.
 
 ## Searching Activity
 
@@ -194,8 +201,11 @@ Either way it runs at <http://localhost:8383>. It only listens on this device an
 ```
 public/                    everything the browser loads (this folder is what Vercel serves)
   index.html               the page shell
+  about.html, privacy.html, terms.html  the About page, privacy policy and terms (served at /about, /privacy, /terms)
+  404.html, 429.html       the not-found page and the /429 easter egg
   sw.js                    the service worker: opens the installed app offline, and opens FinTrack from a notification
   css/app.css              all styles: theme colours, layout, components (from parjanya.me: Poppins, warm paper / charcoal, gold)
+  css/pages.css            the extra styles for the About, Privacy, Terms and error pages
   manifest.webmanifest     makes it installable on the home screen
   icons/                   app icons
   demo/                    made-up demo data (tools/make_demo.py rebuilds it)
@@ -205,6 +215,7 @@ public/                    everything the browser loads (this folder is what Ver
     theme.js               picks light or dark (the saved choice, else the device's setting) and Hide amounts before the page paints
     fonts.js               loads the Poppins and Sanskrit fonts without making the page wait for them
     icons.js               the SVG icons
+    error-quips.js         picks the line shown on the 404 and 429 pages
     core/                  small helpers: number and date formatting, math, DOM, local storage, registering sw.js
     google/                Google sign-in (popup, or redirect on iPhone), Drive reads, and the saving of changes
     data/                  loading the database, and turning its compact JSON into readable records
@@ -257,8 +268,9 @@ sync/
   morning_notification.py  the 6 am summary the nightly job sends to the ntfy app
   restore.py               undoes the escaping Drive adds when the nightly job reads a file
   NIGHTLY_SYNC.md          the nightly job's instructions (git-ignored: it names my accounts, family and Drive folders)
+SETUP.md                   setting it up, the nightly routine, the morning notification, and restoring from a backup
 .github/workflows/         check.yml runs the tests, the demo check and a syntax check of public/js on every push
-vercel.json                hosting settings: serve public/, security headers
+vercel.json                hosting settings: serve public/, page addresses (/about, /privacy, /terms, /429), security headers
 android/                   the native Android app, on the `android` branch (its own README explains it)
 ```
 
@@ -269,6 +281,6 @@ There's no build step and there are no dependencies. The only third parties the 
 - **No financial data in this repo.** The only data here is the made-up demo. My real data lives in my own Google Drive.
 - **No secrets in this repo.** The Google client ID in `config.js` is public by design: every web app that uses Google sign-in shows it to the browser. The OAuth client *secret* isn't used by FinTrack at all, and `.gitignore` keeps likely secret files out.
 - **Limited access.** The app reads Drive with `drive.readonly`. Only if I allow saving does it also get `drive.file`, which lets it create files and change only the files it created itself (my edit notes and `app-settings.json`). It can never change the database or any other file of mine. Only the nightly job writes to the database.
-- **Nobody else can sign in.** The Google OAuth app stays in Testing mode with only my account as a test user, so Google refuses everyone else. Anyone who opens the site sees the welcome screen and nothing more.
+- **Who can sign in.** While the Google OAuth app is in Testing mode with only my account as a test user, Google refuses everyone else, and anyone who opens the site sees the welcome screen and nothing more. If the app is published, anyone with a Google account can sign in, but FinTrack only ever reads that person's own Drive, so they'd find no data of mine (and no `FinTrack` folder of their own unless they set one up).
 - **On the device.** The browser keeps a copy of the database in IndexedDB (local storage, where IndexedDB doesn't work), for instant start-up and offline use. **Sign out** (Accounts page) deletes it. The service worker's cache holds only FinTrack's own files, never anything from Google Drive. Changes and settings that haven't been sent yet wait here too. The Hide amounts setting stays in this browser only.
 - **Optional extra lock.** Vercel can put the whole site behind a Vercel login (SETUP.md, step 2).
