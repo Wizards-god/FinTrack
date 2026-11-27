@@ -363,6 +363,8 @@ a.one-time-line:hover { color: var(--text); }
 .transaction .receipt-icon { width: 14px; height: 14px; flex: none; color: var(--faint); }
 /* A row that looks like a transaction but links somewhere, e.g. Overview's "5 unusual things" row. */
 a.transaction { text-decoration: none; color: inherit; }
+/* A flagged row on Overview with its "Looks right" button under it, lined up with the merchant name (36px badge + 12px gap - 8px bleed). */
+.flagged-row-actions { padding: 0 0 8px 40px; }
 a.transaction .transaction-amount { color: var(--faint); font-weight: 400; }
 
 /* A two-line row that links to a merchant's page: the name, a grey line of details under it, and the

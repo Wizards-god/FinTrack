@@ -276,8 +276,8 @@ export function forgetDemoNotes() {
 /* The sheet                                                                  */
 /* -------------------------------------------------------------------------- */
 
-/** The sheet a note is written in: a big text box, examples, and Save. */
-function openNoteSheet() {
+/** The sheet a note is written in: a big text box, examples, and Save. `startingText` fills the box (Redo on a refused note). */
+function openNoteSheet(startingText = '') {
   const examples = EXAMPLE_LINES.map((line) => `<div>${escapeHtml(line)}</div>`).join('');
   openSheet(`
     <div class="sheet-head"><span class="pill">Note</span><button class="btn icon ghost" data-action="close-sheet" aria-label="Close">${ICONS.close}</button></div>
@@ -286,7 +286,7 @@ function openNoteSheet() {
       <p class="export-intro">One instruction per line, in plain English. "Always…" lines become standing rules; everything else is applied once.</p>
       <div class="export-form">
         <label class="form-field"><span class="form-label">Your note</span>
-          <textarea class="form-input" id="note-text" rows="5" maxlength="${MOST_TO_TYPE}" placeholder="The $40 Zelle from Jordan on Oct 3 was paying me back for dinner"></textarea>
+          <textarea class="form-input" id="note-text" rows="5" maxlength="${MOST_TO_TYPE}" placeholder="The $40 Zelle from Jordan on Oct 3 was paying me back for dinner">${escapeHtml(startingText)}</textarea>
         </label>
         <div class="note-line"><b>For example</b>${examples}</div>
         <div class="edit-buttons">
@@ -296,6 +296,11 @@ function openNoteSheet() {
       </div>
     </div>`);
   findElement('#note-text')?.focus(); // ready to type
+}
+
+/** Opens the Write a note sheet with `text` already in it. */
+export function openNoteSheetWithText(text) {
+  openNoteSheet(text);
 }
 
 /** What the buttons do. They go in app.js's ACTIONS. */

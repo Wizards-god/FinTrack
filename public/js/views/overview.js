@@ -6,6 +6,7 @@ import {
   addMonths, countOf, daysInMonth, formatBalance, formatMoney, formatMonthAndYear, formatMonthName,
   formatShortDate, formatShortMonthName, formatSignedMoney, formatWholeDollars, lastDayOfMonth, splitMoney,
 } from '../core/format.js';
+import { failedEdits } from '../data/failed-edits.js';
 import { currentSettings } from '../data/settings.js';
 import { groupColor, ONE_TIME_CATEGORY } from '../finance/kinds.js';
 import { projectMonthEnd } from '../finance/projection.js';
@@ -218,7 +219,10 @@ function recentCard(database, transactions) {
 function needsALookCard(database, transactions, totals, unusual, today) {
   const flagged = database.transactions.filter((transaction) => transaction.flag);
 
+  const refused = failedEdits(database); // changes and notes the nightly sync couldn't apply (shown on Review)
+
   const waiting = [];
+  if (refused.length) waiting.push(`${countOf(refused.length, 'change')} couldn't be applied`);
   if (flagged.length) waiting.push(`${countOf(flagged.length, 'item')} Claude couldn't settle alone`);
   if (unusual.length) waiting.push(`${countOf(unusual.length, 'unusual thing')} to check`);
   const subscriptionAlerts = subscriptionAlertCountFor(database, today);
@@ -228,7 +232,7 @@ function needsALookCard(database, transactions, totals, unusual, today) {
 
   const reviewLink = hasReviewItems ? '<a class="card-link" href="/review">Review →</a>' : '';
   const unusualRow = unusual.length ? unusualActivityRow(unusual) : '';
-  const flaggedRows = flagged.slice(0, FLAGGED_PREVIEW_COUNT).map((transaction) => transactionRow(database, transaction, { showDate: true, showFlagReason: true })).join('');
+  const flaggedRows = flagged.slice(0, FLAGGED_PREVIEW_COUNT).map((transaction) => flaggedRow(database, transaction)).join('');
 
   const moneyInSources = [...totals.moneyInByCategory.entries()].sort((a, b) => b[1] - a[1]);
   const moneyInHtml = moneyInSources.length
@@ -246,6 +250,15 @@ function needsALookCard(database, transactions, totals, unusual, today) {
       ${moneyInHtml}
       ${tuitionHtml}
     </section>`;
+}
+
+/** A flagged transaction's row, with "Looks right" under it so a glance is enough to clear it. */
+function flaggedRow(database, transaction) {
+  const about = `${transaction.merchant}, ${formatShortDate(transaction.date)}`;
+  return `<div class="flagged-row">
+      ${transactionRow(database, transaction, { showDate: true, showFlagReason: true })}
+      <div class="flagged-row-actions"><button type="button" class="btn small" data-action="looks-right" data-for-transaction="${escapeHtml(transaction.id)}" aria-label="Looks right: ${escapeHtml(about)}">${ICONS.check}Looks right</button></div>
+    </div>`;
 }
 
 /**

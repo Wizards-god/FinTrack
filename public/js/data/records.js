@@ -43,6 +43,7 @@ export function buildDatabase(raw) {
     pendingReceipts: (meta.receipts_pending || []).map(toPendingReceipt),
     syncLog: (meta.log || []).map(toLogEntry),
     alerts: (meta.alerts || []).map((alert) => ({ message: alert.msg || '' })),
+    processed: (meta.processed || []).map(toProcessedFile),
   };
 }
 
@@ -178,6 +179,15 @@ function toPendingReceipt(raw) {
     waitingSince: raw.since || '',
     isStale: Boolean(raw.stale), // unmatched for 30 days
   };
+}
+
+/**
+ * One inbox file the nightly sync has handled (a change from the app, a note, a receipt…).
+ * The Drive id is kept under "file", and the result is "applied" or "couldn't apply: <line> (<why>)".
+ * Older entries may hold other free text; anything that doesn't start with "couldn't apply" counts as applied.
+ */
+function toProcessedFile(raw) {
+  return { fileId: raw.file || '', name: raw.name || '', type: raw.type || '', at: raw.at || '', result: String(raw.result || '') };
 }
 
 function toLogEntry(raw) {

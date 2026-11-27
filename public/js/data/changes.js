@@ -20,13 +20,15 @@
 //       { type: 'looks-right', transactionId: 'demo-0083' },                           // clears the "needs a look" flag
 //       { type: 'merchant-category', merchant: 'Campus Burrito', category: 'Groceries' } ] }
 
-import { formatShortDate } from '../core/format.js';
+import { escapeHtml } from '../core/dom.js';
+import { countOf, formatShortDate } from '../core/format.js';
 import { localStore, sessionStore, STORAGE_KEYS } from '../core/storage.js';
 import { isOneTimeKind, isSpendingKind, ONE_TIME_CATEGORY, ONE_TIME_KIND } from '../finance/kinds.js';
 import { merchantKey } from '../finance/spending.js';
+import { ICONS } from '../icons.js';
 import { currentAccessToken, hasWriteAccess, requestWriteAccess, wantsWriteAccess } from '../google/auth.js';
 import { createTextFile, findInboxFolder, trashFile, WriteAccessNeeded } from '../google/drive.js';
-import { openTransactionSheet, readEditForm, shownTransactionId, showEditForm } from '../ui/transaction-sheet.js';
+import { closeTransactionSheet, openSheet, openTransactionSheet, readEditForm, shownTransactionId, showEditForm } from '../ui/transaction-sheet.js';
 import { transactionSummary } from '../ui/override-note.js';
 import { updateSavedCopy } from './database.js';
 import { allowedCategoryKinds, categoriesWithOneTime } from './records.js';
@@ -697,6 +699,38 @@ async function saveEditForm(app) {
   refreshSheetIfShowingDetails(app); // the notice under the amount changes once the file is sent
 }
 
+/** The transactions flagged with one kind of flag (a Review card's list). */
+function flaggedOfType(database, flagType) {
+  return database.transactions.filter((transaction) => transaction.flag?.type === flagType);
+}
+
+/**
+ * "Mark 4 as right?": the question before marking a whole Review list at once. It is one change with
+ * one "looks right" line per transaction, so a single Undo takes them all back.
+ */
+function askToMarkAllRight(app, flagType) {
+  const count = flaggedOfType(app.database, flagType).length;
+  if (!count) return;
+  openSheet(`
+    <div class="sheet-head"><span class="pill">Review</span><button class="btn icon ghost" data-action="close-sheet" aria-label="Close">${ICONS.close}</button></div>
+    <div class="sheet-body">
+      <h2 class="export-title" id="sheet-title">Mark ${count} as right?</h2>
+      <p class="export-intro">${escapeHtml(countOf(count, 'transaction'))} will be marked as looking right and leave Review. Undo is in the waiting notice until tonight's sync applies it.</p>
+      <div class="edit-buttons">
+        <button type="button" class="btn primary" data-action="confirm-mark-all-right" data-flag-type="${escapeHtml(flagType)}">${ICONS.check}Mark ${count} as right</button>
+        <button type="button" class="btn" data-action="close-sheet">Cancel</button>
+      </div>
+    </div>`);
+}
+
+async function markAllRight(app, flagType) {
+  const edits = flaggedOfType(app.database, flagType).map((transaction) => ({ type: 'looks-right', transactionId: transaction.id }));
+  closeTransactionSheet();
+  if (!edits.length) return;
+  // saveChange shows its own toasts (and a refusal says why), so ours comes after them, once it's saved.
+  if (await saveChange({ edits }, app)) app.showToast(`Marked ${edits.length} as right`);
+}
+
 /**
  * What the buttons do. They go in app.js's ACTIONS. The transaction is named with `data-for-transaction`
  * (not `data-transaction-id`, which app.js treats as "open this transaction's sheet").
@@ -725,6 +759,9 @@ export function editActions(app) {
       await saving;
       refreshSheetIfShowingDetails(app); // the notice changes to "applies at tonight's sync" once it's sent
     },
+
+    'mark-all-right': (button) => askToMarkAllRight(app, button.dataset.flagType),
+    'confirm-mark-all-right': (button) => markAllRight(app, button.dataset.flagType),
 
     'undo-change': async (button) => {
       await undoChange(button.dataset.changeId, app);
