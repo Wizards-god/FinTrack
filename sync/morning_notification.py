@@ -51,6 +51,7 @@ APP_ADDRESS = "https://fintrack.parjanya.me/overview"  # where tapping the notif
 DELIVER_AT = time(6, 0)  # 6:00 am Chicago time
 ABOUT_THE_SAME_PERCENT = 5  # within 5% of last month reads as "about the same pace as"
 SEND_TIMEOUT_SECONDS = 20
+HOURS_BEFORE_SYNC_COUNTS_AS_LATE = 27  # the same rule as the app's "sync is late" notice: a missed night is obvious
 
 SPENDING_KINDS = {"spend", "refund"}  # a refund counts as negative spending, as in the app
 MONTH_FILE = re.compile(r"^txns-\d{4}-\d{2}\.json$")
@@ -271,12 +272,30 @@ def budget_line(transactions, budgets, yesterday, show_amounts):
     return count_phrase(len(heading_over), "on pace to go over")
 
 
-def morning_message(meta, transactions, today, show_amounts, budgets=(None, {})):
-    """(title, body) for the morning of `today`. `budgets` is what load_budgets returns. Lines are joined with " · " so it reads as one short sentence."""
+def stale_data_line(meta, now):
+    """"FinTrack's data is from Tue and may be out of date." when meta.updated is more than 27 hours before `now`, else None."""
+    try:
+        updated = datetime.fromisoformat(str(meta.get("updated")).replace("Z", "+00:00"))
+    except ValueError:
+        return None  # no readable time: say nothing rather than cry wolf
+    if updated.tzinfo is None:
+        updated = updated.replace(tzinfo=CHICAGO)
+    if now - updated <= timedelta(hours=HOURS_BEFORE_SYNC_COUNTS_AS_LATE):
+        return None
+    return f"FinTrack's data is from {updated.astimezone(CHICAGO).strftime('%a')} and may be out of date."
+
+
+def morning_message(meta, transactions, today, show_amounts, budgets=(None, {}), now=None):
+    """(title, body) for the morning of `today`. `budgets` is what load_budgets returns. Lines are joined with " · " so it reads as one short sentence.
+    `now` is only used to tell whether the data is old; without it the message is judged as of 6 am on `today`, when it is delivered."""
     yesterday = today - timedelta(days=1)
     lines = []
 
-    if show_amounts:
+    # A missed nightly sync comes first, in place of "Nothing spent yesterday": that line would be a claim about stale data.
+    stale_line = stale_data_line(meta, now or datetime.combine(today, DELIVER_AT, tzinfo=CHICAGO))
+    if stale_line:
+        lines.append(stale_line)
+    elif show_amounts:
         spent_yesterday = spent_between(transactions, yesterday, yesterday)
         lines.append(f"Spent {money(spent_yesterday)} yesterday" if spent_yesterday > 0.004 else "Nothing spent yesterday")
 
@@ -338,7 +357,8 @@ def main(arguments):
     now = datetime.now(CHICAGO)
     today = date.fromisoformat(pretend_today) if pretend_today else now.date()
     budgets = load_budgets(folder)
-    title, body = morning_message(meta, transactions, today, show_amounts="--details" in flags, budgets=budgets)
+    title, body = morning_message(meta, transactions, today, show_amounts="--details" in flags, budgets=budgets,
+                                  now=None if pretend_today else now)
     deliver_at = None if "--now" in flags else delivery_time(now)
 
     when = f"at {deliver_at:%I:%M %p %Z}" if deliver_at else "now"
