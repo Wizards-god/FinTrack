@@ -11,6 +11,8 @@
     <string name="shortcut_review_long">Things to review</string>
     <string name="shortcut_insights_short">Insights</string>
     <string name="shortcut_insights_long">Insights for this week</string>
+    <string name="shortcut_note_short">Note</string>
+    <string name="shortcut_note_long">Note for tonight</string>
 
     <!-- The home-screen widgets, as the widget picker describes them. -->
     <string name="widget_spendable_description">What you can spend right now, and this month so far</string>

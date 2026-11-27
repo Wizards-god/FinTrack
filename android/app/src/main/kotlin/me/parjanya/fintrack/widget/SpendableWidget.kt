@@ -25,6 +25,7 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import me.parjanya.fintrack.core.finance.spendableMoney
+import me.parjanya.fintrack.core.format.DataFreshness
 import me.parjanya.fintrack.core.finance.summarizeTransactions
 import me.parjanya.fintrack.core.format.formatBalance
 import me.parjanya.fintrack.core.format.formatMoney
@@ -67,7 +68,7 @@ class SpendableWidget : GlanceAppWidget() {
                     if (figures == null) {
                         NotConnectedYet(palette)
                     } else {
-                        SpendableContent(figures, palette)
+                        SpendableContent(figures, palette, input.freshness)
                     }
                 }
             }
@@ -76,13 +77,13 @@ class SpendableWidget : GlanceAppWidget() {
 }
 
 @Composable
-private fun SpendableContent(figures: SpendableFigures, palette: WidgetPalette) {
+private fun SpendableContent(figures: SpendableFigures, palette: WidgetPalette, freshness: DataFreshness?) {
     val isTall = LocalSize.current.height >= TALL_ENOUGH_FOR_THREE_LINES
     val bigNumberStyle = bigFigureStyle(if (figures.isNegative) palette.negative else palette.text, compact = !isTall)
 
     if (isTall) {
         // Three lines, one under the other.
-        WidgetLabel("Spendable", palette)
+        WidgetLabel("Spendable", palette, freshness = freshness)
         Text(text = figures.spendable, style = bigNumberStyle, maxLines = 1)
         Spacer(GlanceModifier.height(4.dp))
         Text(text = "${figures.spentLabel} · ${figures.spent}", style = noteStyle(palette.muted), maxLines = 1)
@@ -90,7 +91,7 @@ private fun SpendableContent(figures: SpendableFigures, palette: WidgetPalette) 
         // One cell tall: Spendable at the left, this month's spending at the right.
         Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = GlanceModifier.defaultWeight()) {
-                WidgetLabel("Spendable", palette, compact = true)
+                WidgetLabel("Spendable", palette, compact = true, freshness = freshness)
                 Text(text = figures.spendable, style = bigNumberStyle, maxLines = 1)
             }
             Column(horizontalAlignment = Alignment.End) {

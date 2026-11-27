@@ -27,6 +27,7 @@ import me.parjanya.fintrack.core.finance.budgetProgress
 import me.parjanya.fintrack.core.finance.paceAgainstLastMonth
 import me.parjanya.fintrack.core.finance.projectMonthEnd
 import me.parjanya.fintrack.core.finance.summarizeTransactions
+import me.parjanya.fintrack.core.format.DataFreshness
 import me.parjanya.fintrack.core.format.formatMoney
 import me.parjanya.fintrack.core.format.formatMonthName
 import me.parjanya.fintrack.core.format.formatWholeDollars
@@ -110,7 +111,7 @@ class SpentWidget : GlanceAppWidget() {
             GlanceTheme {
                 val palette = widgetPalette(input.colours)
                 WidgetCard(palette, page = "overview") {
-                    if (figures == null) NotConnectedYet(palette) else SpentContent(figures, palette)
+                    if (figures == null) NotConnectedYet(palette) else SpentContent(figures, palette, input.freshness)
                 }
             }
         }
@@ -118,8 +119,8 @@ class SpentWidget : GlanceAppWidget() {
 }
 
 @Composable
-private fun SpentContent(figures: SpentFigures, palette: WidgetPalette) {
-    WidgetLabel(figures.label, palette)
+private fun SpentContent(figures: SpentFigures, palette: WidgetPalette, freshness: DataFreshness?) {
+    WidgetLabel(figures.label, palette, freshness = freshness)
     Text(text = figures.spent, style = bigFigureStyle(palette.text), maxLines = 1)
     // Only when there is room: a short widget keeps to the total and how it compares.
     val heightNeeded =

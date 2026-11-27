@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
+import me.parjanya.fintrack.core.format.LateNoticeHiding
 import me.parjanya.fintrack.ui.theme.ThemeMode
 
 private val Context.preferencesStore: DataStore<Preferences> by preferencesDataStore(name = "fintrack-preferences")
@@ -83,6 +84,10 @@ data class PreferenceValues(
     val notifiedUnusualActivity: List<String> = emptyList(),
     val notifiedBudgets: List<String> = emptyList(),
     val notifiedForecast: List<String> = emptyList(),
+    /** "Nothing new, hide for a day" was pressed: the late-sync notice and the widgets' amber line stay quiet until then. */
+    val lateNoticeHiding: LateNoticeHiding? = null,
+    /** The meta.updated the "nightly sync didn't run" heads-up was last posted for, so it comes once per missed night. */
+    val lateSyncAlertedFor: String = "",
 )
 
 /** Ids already sent are kept to this many; the oldest are dropped so the list can't grow forever (as on the website). */
@@ -101,6 +106,9 @@ class AppPreferences(private val context: Context) {
         val savingAllowed = booleanPreferencesKey("saving_allowed")
         val appLockEnabled = booleanPreferencesKey("app_lock_enabled")
         val signedInEmail = stringPreferencesKey("signed_in_email")
+        val lateNoticeHiddenUntil = stringPreferencesKey("late_notice_hidden_until")
+        val lateNoticeHiddenFor = stringPreferencesKey("late_notice_hidden_for")
+        val lateSyncAlertedFor = stringPreferencesKey("late_sync_alerted_for")
 
         // Each list of sent ids is stored as one piece of JSON text: a list of strings, in order.
         val notifiedUnusualActivity = stringPreferencesKey("notified_unusual_activity")
@@ -131,6 +139,8 @@ class AppPreferences(private val context: Context) {
             notifiedUnusualActivity = readIdList(stored[Keys.notifiedUnusualActivity]),
             notifiedBudgets = readIdList(stored[Keys.notifiedBudgets]),
             notifiedForecast = readIdList(stored[Keys.notifiedForecast]),
+            lateNoticeHiding = readLateNoticeHiding(stored[Keys.lateNoticeHiddenUntil], stored[Keys.lateNoticeHiddenFor]),
+            lateSyncAlertedFor = stored[Keys.lateSyncAlertedFor].orEmpty(),
         )
     }
 
@@ -175,6 +185,19 @@ class AppPreferences(private val context: Context) {
         context.preferencesStore.edit { stored -> stored[Keys.font] = font.name }
     }
 
+    /** Remembers "Nothing new, hide for a day" (the website keeps the same two things in localStorage). */
+    suspend fun setLateNoticeHiding(hiding: LateNoticeHiding) {
+        context.preferencesStore.edit { stored ->
+            stored[Keys.lateNoticeHiddenUntil] = hiding.until
+            stored[Keys.lateNoticeHiddenFor] = hiding.updated
+        }
+    }
+
+    /** Remembers that the "nightly sync didn't run" heads-up was posted for the data last written at [updated]. */
+    suspend fun setLateSyncAlertedFor(updated: String) {
+        context.preferencesStore.edit { stored -> stored[Keys.lateSyncAlertedFor] = updated }
+    }
+
     suspend fun setLastSummaryDate(date: String) {
         context.preferencesStore.edit { stored -> stored[Keys.lastSummaryDate] = date }
     }
@@ -191,6 +214,12 @@ class AppPreferences(private val context: Context) {
             stored[key] = Json.encodeToString(idListSerializer, remembered.takeLast(MOST_IDS_REMEMBERED))
         }
     }
+}
+
+/** The hiding that was remembered, or null when "Nothing new, hide for a day" was never pressed. */
+private fun readLateNoticeHiding(until: String?, updated: String?): LateNoticeHiding? {
+    if (until.isNullOrEmpty() || updated.isNullOrEmpty()) return null
+    return LateNoticeHiding(until = until, updated = updated)
 }
 
 private val idListSerializer = ListSerializer(String.serializer())

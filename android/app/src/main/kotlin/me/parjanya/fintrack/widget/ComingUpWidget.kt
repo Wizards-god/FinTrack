@@ -27,6 +27,7 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import me.parjanya.fintrack.core.finance.forecastSpendable
 import me.parjanya.fintrack.core.format.formatBalance
+import me.parjanya.fintrack.core.format.DataFreshness
 import me.parjanya.fintrack.core.format.formatMoney
 import me.parjanya.fintrack.core.format.formatShortDate
 import java.time.LocalDate
@@ -72,7 +73,7 @@ class ComingUpWidget : GlanceAppWidget() {
             GlanceTheme {
                 val palette = widgetPalette(input.colours)
                 WidgetCard(palette, page = "spendable") {
-                    if (figures == null) NotConnectedYet(palette) else ComingUpContent(figures, palette, portraitHeight)
+                    if (figures == null) NotConnectedYet(palette) else ComingUpContent(figures, palette, portraitHeight, input.freshness)
                 }
             }
         }
@@ -80,12 +81,12 @@ class ComingUpWidget : GlanceAppWidget() {
 }
 
 @Composable
-private fun ComingUpContent(figures: ComingUpFigures, palette: WidgetPalette, portraitHeight: Int?) {
+private fun ComingUpContent(figures: ComingUpFigures, palette: WidgetPalette, portraitHeight: Int?, freshness: DataFreshness?) {
     // As many lines as the widget's height has room for (its portrait height when the launcher says it).
     val height = portraitHeight?.dp ?: LocalSize.current.height
     val room = ((height - HEIGHT_FOR_LABEL_AND_PADDING) / HEIGHT_PER_LINE).toInt().coerceAtLeast(1)
 
-    WidgetLabel("Coming up", palette)
+    WidgetLabel("Coming up", palette, freshness = freshness)
     if (figures.lines.isEmpty()) {
         Text(text = "No bills or income expected in the next 30 days", style = noteStyle(palette.muted))
     }

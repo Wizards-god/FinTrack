@@ -11,13 +11,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import me.parjanya.fintrack.core.data.CardGap
 import me.parjanya.fintrack.core.data.Database
+import me.parjanya.fintrack.core.data.Edit
 import me.parjanya.fintrack.core.data.PendingReceipt
 import me.parjanya.fintrack.core.data.Transaction
 import me.parjanya.fintrack.core.data.parseDateOrNull
@@ -30,8 +36,16 @@ import me.parjanya.fintrack.core.format.formatTimeAgo
 import me.parjanya.fintrack.ui.components.AmountText
 import me.parjanya.fintrack.ui.components.Card
 import me.parjanya.fintrack.ui.components.CardLink
+import me.parjanya.fintrack.ui.components.BannerStack
+import me.parjanya.fintrack.ui.components.ButtonStyle
+import me.parjanya.fintrack.ui.components.Chip
+import me.parjanya.fintrack.ui.components.ConfirmAction
+import me.parjanya.fintrack.ui.components.ConfirmSheet
 import me.parjanya.fintrack.ui.components.CountBadge
 import me.parjanya.fintrack.ui.components.EmptyState
+import me.parjanya.fintrack.ui.components.FlaggedRow
+import me.parjanya.fintrack.ui.components.rememberWaitingOnPhoneBanner
+import me.parjanya.fintrack.ui.icons.FinTrackIcons
 import me.parjanya.fintrack.ui.components.FinTrackScreen
 import me.parjanya.fintrack.ui.components.NoteBox
 import me.parjanya.fintrack.ui.components.RowDivider
@@ -73,7 +87,7 @@ private val FLAG_TYPES = listOf(
 )
 
 /** Makes sure a note ends like a sentence before another sentence follows it. */
-private fun asSentence(text: String): String {
+internal fun asSentence(text: String): String {
     val trimmed = text.trim()
     return if (trimmed.endsWith('.') || trimmed.endsWith('!') || trimmed.endsWith('?')) trimmed else "$trimmed."
 }
@@ -85,15 +99,34 @@ fun ReviewScreen(page: PageContext) {
     val gaps = database.card?.gaps.orEmpty()
     val pendingReceipts = database.pendingReceipts
     val unusual = rememberUnusualActivity(page)
-    val nothingWaiting = flagged.isEmpty() && pendingReceipts.isEmpty() && gaps.isEmpty() && unusual.needsALook.isEmpty()
+    val refused = page.failedEdits
+    val nothingWaiting = flagged.isEmpty() && pendingReceipts.isEmpty() && gaps.isEmpty() && unusual.needsALook.isEmpty() && refused.isEmpty()
 
-    // "2 transactions need a quick look · 3 unusual things to check"
+    // Write a note is open when this text is not null ("" is an empty note). Redo on a refused note, the
+    // "Note for tonight" shortcut and text shared to FinTrack all open it with their text.
+    var noteSheetText by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(page.noteRequest) {
+        val requested = page.noteRequest ?: return@LaunchedEffect
+        noteSheetText = requested
+        page.actions.noteRequestHandled()
+    }
+
+    // The question before marking a whole list as right: the flag type's items waiting for a yes.
+    var markingAsRight by remember { mutableStateOf<List<Transaction>?>(null) }
+
+    val waitingOnPhoneNotice = rememberWaitingOnPhoneBanner(page)
+
+    // "1 change couldn’t be applied · 2 transactions need a quick look · 3 unusual things to check"
     val waiting = mutableListOf<String>()
+    if (refused.isNotEmpty()) waiting.add("${countOf(refused.size, "change")} couldn’t be applied")
     if (flagged.isNotEmpty()) waiting.add("${countOf(flagged.size, "transaction")} need${if (flagged.size == 1) "s" else ""} a quick look")
     if (unusual.needsALook.isNotEmpty()) waiting.add("${countOf(unusual.needsALook.size, "unusual thing")} to check")
     val subtitle = if (waiting.isNotEmpty()) waiting.joinToString(" · ") else "Nothing waiting on you"
 
     FinTrackScreen(title = "Review", subtitle = subtitle, onBack = page.actions.goBack, actions = { ExportBarAction(page) }) {
+        if (waitingOnPhoneNotice != null) {
+            item(key = "waiting-on-phone") { BannerStack(listOf(waitingOnPhoneNotice)) }
+        }
         if (nothingWaiting) {
             item(key = "all-clear") {
                 Card {
@@ -102,8 +135,13 @@ fun ReviewScreen(page: PageContext) {
             }
         }
 
-        // Notes come first: it's where you tell Claude what to fix.
-        item(key = "notes") { NotesCard(page) }
+        // What the nightly sync couldn't apply comes before everything else: something you did didn't work.
+        if (refused.isNotEmpty()) {
+            item(key = "couldnt-apply") { CouldntApplyCard(page, onWriteNote = { text -> noteSheetText = text }) }
+        }
+
+        // Notes come next: it's where you tell Claude what to fix.
+        item(key = "notes") { NotesCard(page, onWriteNote = { noteSheetText = "" }) }
         item(key = "waiting-changes") { WaitingChangesCard(page) }
 
         if (gaps.isNotEmpty()) {
@@ -118,14 +156,16 @@ fun ReviewScreen(page: PageContext) {
         for (flagType in FLAG_TYPES) {
             val items = flagged.filter { transaction -> transaction.flag?.type == flagType.type }
             if (items.isNotEmpty()) {
-                item(key = "flag-${flagType.type}") { FlaggedCard(page, flagType, items) }
+                item(key = "flag-${flagType.type}") { FlaggedCard(page, flagType, items, onMarkAllAsRight = { markingAsRight = items }) }
             }
         }
 
         // Flags of a kind this version doesn't know still need to be seen.
         val otherFlagged = flagged.filter { transaction -> FLAG_TYPES.none { flagType -> flagType.type == transaction.flag?.type } }
         if (otherFlagged.isNotEmpty()) {
-            item(key = "flag-other") { FlaggedCard(page, FlagType("", "Review", "Something the nightly sync wants you to look at."), otherFlagged) }
+            item(key = "flag-other") {
+                FlaggedCard(page, FlagType("", "Review", "Something the nightly sync wants you to look at."), otherFlagged, onMarkAllAsRight = { markingAsRight = otherFlagged })
+            }
         }
 
         if (pendingReceipts.isNotEmpty()) {
@@ -138,6 +178,43 @@ fun ReviewScreen(page: PageContext) {
             item(key = "rules") { StandingRulesCard(database) }
         }
     }
+
+    noteSheetText?.let { startingText ->
+        NoteSheet(
+            startingText = startingText,
+            onSave = { text ->
+                page.actions.addNote(text)
+                noteSheetText = null
+            },
+            onDismiss = { noteSheetText = null },
+        )
+    }
+
+    markingAsRight?.let { transactions ->
+        ConfirmSheet(
+            title = "Mark ${transactions.size} as right?",
+            message = "${countOf(transactions.size, "transaction")} will be marked as looking right and leave Review. Undo is in the waiting notice until tonight's sync applies it.",
+            actions = listOf(
+                ConfirmAction(
+                    text = "Mark ${transactions.size} as right",
+                    style = ButtonStyle.PRIMARY,
+                    icon = FinTrackIcons.Check,
+                    onClick = { markAllAsRight(page, transactions) },
+                ),
+                ConfirmAction("Cancel", ButtonStyle.TEXT, onClick = {}),
+            ),
+            onDismiss = { markingAsRight = null },
+        )
+    }
+}
+
+/**
+ * Marks every transaction in a list as looking right: one change with one "looks right" line each, so a
+ * single Undo takes them all back (the website's markAllRight).
+ */
+private fun markAllAsRight(page: PageContext, transactions: List<Transaction>) {
+    val problem = page.actions.saveEdits(transactions.map { transaction -> Edit.looksRight(transaction.id) })
+    page.actions.showMessage(problem.ifEmpty { "Marked ${transactions.size} as right" })
 }
 
 /** A card heading with a count badge beside it, e.g. "Needs a receipt ③". */
@@ -181,9 +258,12 @@ private fun MissingScreenshotsCard(database: Database, gaps: List<CardGap>) {
     }
 }
 
-/** One card per kind of flag, e.g. "Needs a receipt (3)", listing those transactions. */
+/**
+ * One card per kind of flag, e.g. "Needs a receipt (3)", listing those transactions, each with "Looks right".
+ * With two or more there is "Mark all as right" too, which asks first.
+ */
 @Composable
-private fun FlaggedCard(page: PageContext, flagType: FlagType, items: List<Transaction>) {
+private fun FlaggedCard(page: PageContext, flagType: FlagType, items: List<Transaction>, onMarkAllAsRight: () -> Unit) {
     val colors = FinTrackTheme.colors
     val type = FinTrackTheme.type
     val total = items.sumOf { transaction -> abs(transaction.amount) }
@@ -195,15 +275,12 @@ private fun FlaggedCard(page: PageContext, flagType: FlagType, items: List<Trans
                 AmountText(text = formatMoney(total), style = type.secondary.copy(fontFeatureSettings = "tnum"), color = colors.muted)
             }
             Text(text = flagType.hint, style = type.secondary, color = colors.faint, modifier = Modifier.padding(top = 2.dp, bottom = 6.dp))
+            if (items.size >= 2) {
+                Chip(text = "Mark all as right", icon = FinTrackIcons.Check, onClick = onMarkAllAsRight, modifier = Modifier.padding(bottom = 4.dp))
+            }
         }
         for (transaction in items) {
-            TransactionRow(
-                database = page.database,
-                transaction = transaction,
-                onClick = { page.actions.openTransaction(transaction) },
-                showDate = true,
-                showFlagReason = true,
-            )
+            FlaggedRow(page, transaction)
         }
     }
 }

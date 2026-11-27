@@ -13,6 +13,8 @@ import me.parjanya.fintrack.data.WidgetColours
 import me.parjanya.fintrack.core.data.AppSettings
 import me.parjanya.fintrack.core.data.Database
 import me.parjanya.fintrack.core.data.Edit
+import me.parjanya.fintrack.core.data.FailedEdit
+import me.parjanya.fintrack.core.data.WaitingOnPhone
 import me.parjanya.fintrack.core.data.SettingsChange
 import me.parjanya.fintrack.core.data.Transaction
 import me.parjanya.fintrack.ui.components.BarIconButton
@@ -51,6 +53,17 @@ class PageContext(
     val signedInEmail: String,
     /** FinTrack has been allowed to save changes to Drive (and not turned off since). */
     val savingAllowed: Boolean,
+    /** Edits and notes on this phone that haven't reached Drive. */
+    val waitingOnPhone: WaitingOnPhone,
+    /** Google needs you to sign in again before anything can be sent or fetched. */
+    val needsSignIn: Boolean,
+    /** Changes and notes the nightly sync couldn't apply (Review's "Couldn't apply" card), newest first. */
+    val failedEdits: List<FailedEdit>,
+    /**
+     * Review should open Write a note: null when nobody asked, otherwise the text to start it with ("" for
+     * an empty note). Set by the "Note for tonight" shortcut and by text shared to FinTrack.
+     */
+    val noteRequest: String?,
     val actions: PageActions,
 )
 
@@ -78,10 +91,14 @@ class PageActions(
     /** Downloads the newest database from Google Drive (signing in first if needed). */
     val syncNow: () -> Unit,
     val signOut: () -> Unit,
+    /** Sign out's "Send first": sends what's waiting on the phone, then signs out if it all went. */
+    val sendThenSignOut: () -> Unit,
     /** Keeps a note for the nightly sync, and sends it to Drive when it can. */
     val addNote: (String) -> Unit,
     /** Takes a note back. */
     val undoNote: (PendingNote) -> Unit,
+    /** Review has opened Write a note for the request in [PageContext.noteRequest]; forget it so it doesn't open again. */
+    val noteRequestHandled: () -> Unit,
     /** Saves edits to transactions; answers why they can't be saved, or "" when they were. */
     val saveEdits: (List<Edit>) -> String,
     /** Saves a change to settings: budgets, marked as fine, a subscription decision, a saved search. */
@@ -91,6 +108,10 @@ class PageActions(
      * website's toasts. Android's own toast, so it looks like every other app's.
      */
     val showMessage: (String) -> Unit,
+    /** "Redo" on a refused change: queues it again. Answers why it can't be saved, or "" when it was. */
+    val redoFailedChange: (FailedEdit) -> String,
+    /** "Dismiss" on a refused change or note (also what "Redo" does to a note, once its text is in Write a note). */
+    val dismissFailed: (fileId: String) -> Unit,
     /** Takes back a change that the nightly sync hasn't applied yet. */
     val undoChange: (changeId: String, isUnsent: Boolean) -> Unit,
     val exitDemo: () -> Unit,

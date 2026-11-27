@@ -1,8 +1,11 @@
 // The notices at the top of every page, as on the website (ui/shell.js bannersHtml):
 //   - "You're offline", with how old the saved copy is;
 //   - "Heads up.", one for each problem the nightly sync reported (meta.json alerts);
-//   - "The nightly sync last ran ...", when that was more than 36 hours ago;
+//   - "The nightly sync last ran ...", when that was more than 27 hours ago, with "Nothing new, hide for a day";
+//   - "Tonight's data looks incomplete ...", when a download failed its checks and the saved copy is shown;
 //   - "Showing your saved copy from ...", with a Refresh button, until a sync works after the app opens.
+//
+// Overview and Review also show "N changes waiting on this phone" (WaitingOnPhoneNotice), drawn the same way.
 //
 // The app's frame works out which of them apply (pageBanners, from :core's bannerContents) and hands them to every page through
 // LocalBanners; FinTrackScreen draws them under the page's title.
@@ -35,10 +38,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import me.parjanya.fintrack.core.data.Database
 import me.parjanya.fintrack.core.format.BannerPart
+import me.parjanya.fintrack.core.format.LateNoticeHiding
 import me.parjanya.fintrack.core.format.bannerContents
 import me.parjanya.fintrack.ui.icons.FinTrackIcons
 import me.parjanya.fintrack.ui.theme.FinTrackTheme
@@ -49,27 +54,42 @@ import java.time.Instant
  * One notice.
  *
  * @param refresh when given, the banner has a Refresh button that does this
+ * @param button when given, the banner has this button under its sentence (its words are too long to sit beside it)
  */
-data class Banner(val parts: List<BannerPart>, val refresh: (() -> Unit)? = null)
+data class Banner(val parts: List<BannerPart>, val refresh: (() -> Unit)? = null, val button: BannerButton? = null)
+
+/** A button under a notice's sentence: "Nothing new, hide for a day", "Sign in". */
+data class BannerButton(val text: String, val icon: ImageVector?, val onClick: () -> Unit)
 
 /** The notices every page shows under its title. The app's frame sets it; FinTrackScreen reads it. */
 val LocalBanners = compositionLocalOf<List<Banner>> { emptyList() }
 
 /**
  * Which notices apply right now (the rules live in :core, checked against the website's): offline,
- * the sync's alerts, a late sync, the saved copy. None for the demo.
+ * the sync's alerts, a late sync, a download that looked incomplete, the saved copy. None for the demo.
  *
+ * @param lateNoticeHiding what "Nothing new, hide for a day" remembered, or null
+ * @param downloadLooksIncomplete the last download failed its checks, so the saved copy is what's shown
  * @param refresh what the Refresh button does (a sync)
+ * @param hideLateNotice what "Nothing new, hide for a day" does
  */
 fun pageBanners(
     database: Database,
     now: Instant,
     isOnline: Boolean,
     hasSyncedThisSession: Boolean,
+    lateNoticeHiding: LateNoticeHiding?,
+    downloadLooksIncomplete: Boolean,
     refresh: () -> Unit,
+    hideLateNotice: () -> Unit,
 ): List<Banner> {
-    return bannerContents(database, now, isOnline, hasSyncedThisSession)
-        .map { content -> Banner(content.parts, refresh = if (content.hasRefresh) refresh else null) }
+    return bannerContents(database, now, isOnline, hasSyncedThisSession, lateNoticeHiding, downloadLooksIncomplete).map { content ->
+        Banner(
+            parts = content.parts,
+            refresh = if (content.hasRefresh) refresh else null,
+            button = if (content.hasHideButton) BannerButton("Nothing new, hide for a day", FinTrackIcons.Check, hideLateNotice) else null,
+        )
+    }
 }
 
 /** The banners, one box each, stacked. Draws nothing when there are none. */
@@ -86,32 +106,36 @@ private fun BannerBox(banner: Banner) {
     val colors = FinTrackTheme.colors
     val style = FinTrackTheme.type.secondary
 
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(Shapes.inner)
             .background(colors.surface)
             .border(BorderStroke(1.dp, colors.border), Shapes.inner)
             .padding(horizontal = 14.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // Words wrap one by one, like a sentence; an amount never breaks.
-        FlowRow(modifier = Modifier.weight(1f)) {
-            for (part in banner.parts) {
-                if (part.isAmount) {
-                    AmountText(text = part.text, style = style, color = colors.muted)
-                    continue
-                }
-                val color = if (part.isBold) colors.text else colors.muted
-                val weight = if (part.isBold) FontWeight.Medium else null
-                for (word in WORD_WITH_SPACE.findAll(part.text).map { match -> match.value }) {
-                    Text(text = word, style = if (weight != null) style.copy(fontWeight = weight) else style, color = color, maxLines = 1, softWrap = false)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            // Words wrap one by one, like a sentence; an amount never breaks.
+            FlowRow(modifier = Modifier.weight(1f)) {
+                for (part in banner.parts) {
+                    if (part.isAmount) {
+                        AmountText(text = part.text, style = style, color = colors.muted)
+                        continue
+                    }
+                    val color = if (part.isBold) colors.text else colors.muted
+                    val weight = if (part.isBold) FontWeight.Medium else null
+                    for (word in WORD_WITH_SPACE.findAll(part.text).map { match -> match.value }) {
+                        Text(text = word, style = if (weight != null) style.copy(fontWeight = weight) else style, color = color, maxLines = 1, softWrap = false)
+                    }
                 }
             }
+            if (banner.refresh != null) {
+                FinTrackButton(text = "Refresh", onClick = banner.refresh, icon = FinTrackIcons.Sync)
+            }
         }
-        if (banner.refresh != null) {
-            FinTrackButton(text = "Refresh", onClick = banner.refresh, icon = FinTrackIcons.Sync)
+        if (banner.button != null) {
+            FinTrackButton(text = banner.button.text, onClick = banner.button.onClick, icon = banner.button.icon)
         }
     }
 }

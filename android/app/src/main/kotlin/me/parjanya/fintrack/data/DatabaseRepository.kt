@@ -29,8 +29,10 @@ import me.parjanya.fintrack.core.data.MONTH_FILE_NAME
 import me.parjanya.fintrack.core.data.META_FILE_NAME
 import me.parjanya.fintrack.core.data.PendingChange
 import me.parjanya.fintrack.core.data.RawDatabase
+import me.parjanya.fintrack.core.data.SENT_KIND_CHANGE
 import me.parjanya.fintrack.core.data.SETTINGS_FILE_KIND
 import me.parjanya.fintrack.core.data.SETTINGS_FILE_NAME
+import me.parjanya.fintrack.core.data.SentItem
 import me.parjanya.fintrack.core.data.SettingsChange
 import me.parjanya.fintrack.core.data.TransactionForFile
 import me.parjanya.fintrack.core.data.applySettingsChanges
@@ -43,8 +45,10 @@ import me.parjanya.fintrack.core.data.cleanSettings
 import me.parjanya.fintrack.core.data.extraSettingsFields
 import me.parjanya.fintrack.core.data.mergeSettings
 import me.parjanya.fintrack.core.data.parseDateOrNull
+import me.parjanya.fintrack.core.data.problemsWithDownload
 import me.parjanya.fintrack.core.data.readRawDatabase
 import me.parjanya.fintrack.core.data.settingsToJson
+import me.parjanya.fintrack.core.data.titleOfChange
 import me.parjanya.fintrack.data.drive.DriveClient
 import me.parjanya.fintrack.data.drive.DriveProblem
 import java.io.FileNotFoundException
@@ -52,6 +56,12 @@ import java.time.Instant
 
 /** A sync was stopped because you signed out while it was downloading; nothing was kept from it. */
 class SyncCancelled : java.io.IOException("Signed out during the sync.")
+
+/**
+ * A download from Drive failed its checks (core DownloadCheck.kt): a month file cut short, a month missing,
+ * the same transaction twice. Nothing from it was kept; the saved copy is as it was.
+ */
+class IncompleteDownload(val problems: List<String>) : java.io.IOException("Tonight's data looks incomplete: ${problems.joinToString("; ")}")
 
 /** A database ready to show, with the settings that travel with it (budgets, saved searches…). */
 data class LoadedData(
@@ -64,7 +74,7 @@ private const val CHANGE_FILE_KIND = "change"
 
 private val settingsJson = Json { prettyPrint = true; prettyPrintIndent = "  " }
 
-class DatabaseRepository(private val context: Context, private val edits: EditQueues) {
+class DatabaseRepository(private val context: Context, private val edits: EditQueues, private val sentItems: SentItems) {
     /** Where the demo files sit inside the app (copied from public/demo when the app is built). */
     private val demoFolder = "demo"
 
@@ -105,6 +115,7 @@ class DatabaseRepository(private val context: Context, private val edits: EditQu
      *
      * @param accessToken from GoogleAuth
      * @throws me.parjanya.fintrack.data.drive.SignInNeeded when Drive refuses the token
+     * @throws IncompleteDownload when the files don't add up; the saved copy is left exactly as it was
      * @throws java.io.IOException when Drive can't be reached or the database isn't there
      */
     suspend fun syncFromDrive(accessToken: String): LoadedData = withContext(Dispatchers.IO) {
@@ -126,9 +137,13 @@ class DatabaseRepository(private val context: Context, private val edits: EditQu
             wanted.map { file -> async { file.name to drive.downloadText(file.id) } }.awaitAll().toMap()
         }
 
-        // Read it before saving it: a download that can't be read must not replace a good saved copy.
-        val fetchedAt = Instant.now().toString()
+        // Check it before saving it: a download whose files don't add up must not replace a good saved copy.
         val monthFileNames = texts.keys.filter { name -> MONTH_FILE_NAME.matches(name) }.sorted()
+        val problems = problemsWithDownload(texts.getValue(META_FILE_NAME), monthFileNames.associateWith { name -> texts.getValue(name) })
+        if (problems.isNotEmpty()) throw IncompleteDownload(problems)
+
+        // Read it before saving it too: a download that can't be read must not replace a good saved copy.
+        val fetchedAt = Instant.now().toString()
         val raw = readRawDatabase(DataSource.DRIVE, fetchedAt, folderId, monthFileNames) { fileName -> texts[fileName] }
 
         // Change files still waiting for the nightly sync. Each one's description holds its change, so
@@ -157,11 +172,37 @@ class DatabaseRepository(private val context: Context, private val edits: EditQu
                     PendingChange(change = change, fileId = file.id, unsent = false, createdTime = file.createdTime)
                 }
                 edits.setSentChanges(waiting)
+                rememberSentChanges(waiting, raw)
             }
 
             savedCopy.replace(syncedTexts, fetchedAt, folderId)
             show(syncedRaw)
         }
+    }
+
+    /**
+     * What to show after a download failed its checks: the data on screen if it came from Drive, else the
+     * copy saved on the phone (which then comes on screen). Null when there is no saved copy to fall back on.
+     */
+    suspend fun showSavedCopyAfterIncompleteDownload(): LoadedData? = withContext(Dispatchers.IO) {
+        val onScreen = lastRaw
+        if (onScreen != null && onScreen.source == DataSource.DRIVE) return@withContext mutableCurrent.value
+        savedCopy.read()?.let(::show)
+    }
+
+    /** Remembers these change files by Drive id, so a refusal from the nightly sync can say which change it was. */
+    private fun rememberSentChanges(sent: List<PendingChange>, raw: RawDatabase) {
+        val findTransaction = transactionLookup(raw)
+        sentItems.remember(
+            sent.map { pending ->
+                SentItem(
+                    fileId = pending.fileId,
+                    kind = SENT_KIND_CHANGE,
+                    title = titleOfChange(pending.change, findTransaction),
+                    change = changeToJson(pending.change),
+                )
+            },
+        )
     }
 
     /** When app-settings.json was last written ("2026-11-24T18:30:00.000Z"), or "" when unknown. Sorts as text. */
@@ -221,7 +262,9 @@ class DatabaseRepository(private val context: Context, private val edits: EditQu
                 continue
             }
             // The local id stays with it, so an Undo button drawn while it was still unsent can find it.
-            edits.addSentChange(PendingChange(change = pending.change, fileId = fileId, localId = pending.localId, unsent = false, createdTime = Instant.now().toString()))
+            val sentChange = PendingChange(change = pending.change, fileId = fileId, localId = pending.localId, unsent = false, createdTime = Instant.now().toString())
+            edits.addSentChange(sentChange)
+            rememberSentChanges(listOf(sentChange), raw)
             rebuild()
         }
     }
@@ -313,6 +356,11 @@ class DatabaseRepository(private val context: Context, private val edits: EditQu
         rebuild()
     }
 
+    /** The edits on this phone that haven't reached Drive: changes to transactions plus changes to settings. */
+    fun editsWaitingOnPhone(): Int {
+        return edits.queuedChanges(DataSource.DRIVE).size + edits.queuedSettings(DataSource.DRIVE).size
+    }
+
     /** True when there's something on this phone waiting to go to Drive. */
     fun hasEditsToSend(): Boolean {
         return edits.queuedChanges(DataSource.DRIVE).isNotEmpty() ||
@@ -327,6 +375,7 @@ class DatabaseRepository(private val context: Context, private val edits: EditQu
         sendLock.withLock {
             signOutCount++
             savedCopy.delete()
+            sentItems.forgetAll()
             edits.forget(DataSource.DRIVE)
             lastRaw = null
             mutableCurrent.value = null

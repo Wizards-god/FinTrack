@@ -93,6 +93,25 @@ Everything shows straight away, and works the website's way, so the two never di
   included). The first edit asks Google once for `drive.file`, as a note does.
 - In the demo, edits stay on the phone and are forgotten when you leave it.
 
+**One-tap Looks right.** A flagged transaction has its own **Looks right** under its row on Review and on
+Overview's *Needs a look*, and a Review list with two or more has **Mark all as right** (it asks "Mark 4
+as right?" first). It is the same change as the sheet's button, so one Undo in the waiting notice takes
+all of them back.
+
+**When the nightly run can't apply something.** For every file it handles, the run notes in
+`meta.json`'s `processed` whether it applied it. A change or note it refused shows on Review in a
+**Couldn’t apply** card (and in Overview's *Needs a look* and the Review badge) with what it was, why, and
+two buttons: **Redo** queues the same change again (for a note it opens *Write a note* with its text) and
+**Dismiss** hides it on this phone. The phone remembers what it sent, by Drive file id
+(`data/SentItems.kt`); a refusal for something it doesn't remember (sent from the website) can be
+dismissed but not redone.
+
+**Waiting on the phone.** When edits or notes can't go (Google needs you to sign in again, the last sync
+failed, or the phone is offline), Overview and Review say "3 changes waiting on this phone" with **Sign
+in** or **Sync now**. **Accounts → Sign out** asks first: with something waiting it says how many edits
+and notes haven't reached Drive and offers **Send first** (runs the sync, signs out once they went),
+**Sign out anyway** or **Cancel**.
+
 ## One-time purchases
 
 A one-off spend (a plane ticket, say) would distort the month, so it lives in its own **One-time**
@@ -141,6 +160,27 @@ battery, and waits for a connection. Opening the app syncs again if the copy is 
 
 Turn on **Accounts → Morning summary** and a notification follows each sync, with the same words as
 the ntfy message from `sync/morning_notification.py` (a test checks they match).
+
+**A missed night.** The nightly run is late when `meta.json`'s `updated` is more than 27 hours old (the
+website uses the same number):
+
+- A notice on every page says when it last ran, with **Nothing new, hide for a day**. That hides it for 24
+  hours on this phone, for that sync only: a newer sync brings it back, and so does a day passing with the
+  data still old.
+- All four widgets end their label line with a small grey "as of Tue" ("as of 2:55 am" when it's today),
+  which turns amber while the notice would show. (Not in the demo.)
+- The morning summary starts "FinTrack's data is from Tue and may be out of date." in place of its usual
+  first line.
+- The 5 am sync posts one discreet heads-up, "FinTrack's nightly sync didn't run. Your numbers may be out
+  of date.", once for each missed night, even when the morning summary is switched off.
+- The "Open FinTrack to sign in again" notification is posted whenever Google needs you to sign in again,
+  whatever the summary switch says.
+
+**A bad download.** Before a download replaces the copy saved on the phone it is checked: each month file's
+`n` matches how many transactions it holds, its `month` matches its name, every month in `meta.json` was
+downloaded, and no transaction id appears twice. If anything is off, nothing is replaced: the saved copy
+stays on screen with "Tonight's data looks incomplete, so FinTrack is showing your saved copy from …".
+The copy before the newest one is kept as well (`database-previous`), and is used if the newest can't be read.
 
 **Amounts on the lock screen.** The notification is marked private, with a lock-screen version that
 never names an amount. But Android only uses that version when **the phone** is set to hide notification
@@ -191,6 +231,9 @@ the same as a `.txt` dropped in the FinTrack folder: "The cash deposit on Aug 17
   Google. Once allowed it reads **On**; the permission can be taken back at
   myaccount.google.com/permissions.
 - In the demo, notes stay on the phone.
+- **Quick capture.** Press and hold the app icon and choose **Note for tonight** to land on Review with
+  *Write a note* already open. Or share text to FinTrack from any app (the share sheet's FinTrack entry)
+  and the note box opens with that text in it.
 
 The nightly runbook needs no change: a `.txt` whose name doesn't start with "FinTrack app" is already
 treated as an override note.
@@ -237,8 +280,14 @@ the phone, and for `drive.file` once you save a note. Google needs to know the a
 Then **Connect Google Drive** on the app's welcome screen. If Google says the app isn't recognised, the
 Android client in step 1 is missing or its SHA-1 doesn't match the APK's key.
 
-While the OAuth app stays in **Testing**, Google may ask you to consent again about once a week. When
-that happens at 5 am, the app posts "Open FinTrack to sign in again" instead of syncing.
+**Move the consent screen to production.** While the OAuth app is in **Testing**, Google makes you sign in
+again every 7 days. Under **Google Auth Platform → Audience**, press **Publish app** (move it to **In
+production**). With one user nothing needs verifying: Google just shows an "unverified app" screen once
+(*Advanced → Go to FinTrack*), and sign-ins stop expiring. The website uses the same project, so it
+benefits too.
+
+If Google does ask you to consent again, at 5 am the app posts "Open FinTrack to sign in again" instead of
+syncing (always, whatever the morning summary switch says).
 
 Sign-in, the sync and the fingerprint lock have been checked on the S26 Ultra with a real account.
 
@@ -299,12 +348,14 @@ matches, field by field, to the cent. The answers aren't kept in git: they're ma
 website's code, the demo data or the scripts change, so the tests always check against the website
 as it is now. That step needs Node.js, and Python for the morning summary.
 
-110 tests across 26 suites: the database, totals, spending, spendable, the card, formatting, the search
+129 tests across 30 suites: the database, totals, spending, spendable, the card, formatting, the search
 language, recurring charges, the 30-day forecast, patterns, the month-end projection, budgets,
 merchants, Compare, Flow, moves between accounts, changes and settings made in the app, unusual
 activity, marked as fine, this week, no-spend streaks, subscriptions, the year in review, *What could
 that have been?*, Ask (about 9,300 questions over nine databases), one-time purchases (the kind, moving in and out, totals, anomalies, Ask), the verse shuffle, JavaScript-style rounding, the notices at the top of pages, and the morning
-summary (against the Python script).
+summary (against the Python script, including a missed night), the "Couldn't apply" card (which refusals
+show, their words and titles), the download checks, the widgets' "as of" line, and the words for what is
+waiting on the phone.
 
 The app keeps its own copies of the website's demo data (`app/src/main/assets/demo`) and verse list
 (`app/src/main/assets/verses.json`), so it builds without the website. When either changes on `main`,

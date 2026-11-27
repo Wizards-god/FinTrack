@@ -492,6 +492,8 @@ private fun DataAndSyncCard(page: PageContext) {
     val database = page.database
     val isDemo = database.source == DataSource.DEMO
     val now = Instant.now()
+    var isConfirmingSignOut by remember { mutableStateOf(false) }
+    val onSignOut = { isConfirmingSignOut = true }
 
     Card(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)) {
         Column(modifier = Modifier.padding(horizontal = 8.dp)) {
@@ -597,10 +599,14 @@ private fun DataAndSyncCard(page: PageContext) {
                 detail = "Deletes the copy of your data on this phone",
                 icon = FinTrackIcons.Logout,
                 titleColor = FinTrackTheme.colors.negative,
-                onClick = page.actions.signOut,
+                onClick = onSignOut, // asks first: anything not sent yet would be deleted
                 showChevron = false,
             )
         }
     }
     Spacer(Modifier.height(Metrics.cardGap))
+
+    if (isConfirmingSignOut) {
+        SignOutSheet(waiting = page.waitingOnPhone, actions = page.actions, onDismiss = { isConfirmingSignOut = false })
+    }
 }

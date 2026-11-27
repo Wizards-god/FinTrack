@@ -12,6 +12,10 @@
 // Text is near-white on dark glass and near-black on light glass, following the phone's dark mode. Money
 // in stays green and "over" stays red, because those colours mean something. Every colour is a resource
 // (res/color*), so Android itself picks the right one for light, dark and the current palette.
+//
+// Every widget's label line ends with a small "as of Tue" (when the nightly sync last wrote the data). It
+// turns amber when the data is 27 hours old or more and the late-sync notice isn't hidden, so a missed
+// night shows on the home screen too. Not in the demo, whose data is always old.
 
 package me.parjanya.fintrack.widget
 
@@ -40,6 +44,9 @@ import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.ColumnScope
+import androidx.glance.layout.Row
+import androidx.glance.layout.Spacer
+import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.padding
 import androidx.glance.text.FontWeight
@@ -51,10 +58,14 @@ import androidx.glance.unit.ColorProvider as colorFromResource
 import kotlinx.coroutines.flow.first
 import me.parjanya.fintrack.FinTrackApplication
 import me.parjanya.fintrack.MainActivity
+import me.parjanya.fintrack.core.data.DataSource
 import me.parjanya.fintrack.core.finance.referenceDate
+import me.parjanya.fintrack.core.format.DataFreshness
+import me.parjanya.fintrack.core.format.dataFreshness
 import me.parjanya.fintrack.data.LoadedData
 import me.parjanya.fintrack.data.RememberedSource
 import me.parjanya.fintrack.data.WidgetColours
+import java.time.Instant
 import java.time.LocalDate
 
 /** Shorter than this, a widget is one row of the home screen, and centres its content. */
@@ -130,6 +141,8 @@ class WidgetInput(
     val today: LocalDate,
     val amountsHidden: Boolean,
     val colours: WidgetColours,
+    /** The "as of Tue" line for the label, or null (nothing connected, or the demo). */
+    val freshness: DataFreshness? = null,
 ) {
     /** An amount as text, or the stand-in while Hide amounts is on. */
     fun amount(text: String): String = if (amountsHidden) HIDDEN_AMOUNT else text
@@ -148,7 +161,10 @@ suspend fun loadWidgetInput(context: Context): WidgetInput {
         }
 
     val today = if (data != null) referenceDate(data.database, LocalDate.now()) else LocalDate.now()
-    return WidgetInput(data, today, preferences.amountsHidden, preferences.widgetColours)
+    val freshness = data?.database?.takeIf { database -> database.source == DataSource.DRIVE }?.let { database ->
+        dataFreshness(database.lastSyncAt, Instant.now(), preferences.lateNoticeHiding)
+    }
+    return WidgetInput(data, today, preferences.amountsHidden, preferences.widgetColours, freshness)
 }
 
 /**
@@ -187,15 +203,30 @@ fun NotConnectedYet(palette: WidgetPalette) {
     Text(text = "Open the app to connect your data", style = TextStyle(color = palette.muted, fontSize = 13.sp))
 }
 
-/** The small label at the top of a widget: "Spendable", "Budgets"… Quiet, the way One UI labels its widgets. */
+/**
+ * The small label at the top of a widget: "Spendable", "Budgets"… Quiet, the way One UI labels its widgets.
+ * When [freshness] is given, "as of Tue" sits at the right end of the same line, grey, or amber when the
+ * data is late.
+ */
 @Composable
-fun WidgetLabel(text: String, palette: WidgetPalette, modifier: GlanceModifier = GlanceModifier, compact: Boolean = false) {
-    Text(
-        text = text,
-        modifier = modifier,
-        style = TextStyle(color = palette.muted, fontSize = if (compact) 13.sp else 15.sp, fontWeight = FontWeight.Medium),
-        maxLines = 1,
-    )
+fun WidgetLabel(
+    text: String,
+    palette: WidgetPalette,
+    modifier: GlanceModifier = GlanceModifier,
+    compact: Boolean = false,
+    freshness: DataFreshness? = null,
+) {
+    val label = TextStyle(color = palette.muted, fontSize = if (compact) 13.sp else 15.sp, fontWeight = FontWeight.Medium)
+    if (freshness == null) {
+        Text(text = text, modifier = modifier, style = label, maxLines = 1)
+        return
+    }
+
+    Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(text = text, style = label, maxLines = 1)
+        Spacer(GlanceModifier.defaultWeight())
+        Text(text = freshness.text, style = TextStyle(color = if (freshness.isLate) palette.warning else palette.muted, fontSize = 12.sp), maxLines = 1)
+    }
 }
 
 /**
