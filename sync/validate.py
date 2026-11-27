@@ -17,6 +17,7 @@ Without --previous nothing about the checks changes.
 The nightly sync writes this file out and runs it before every upload. The copy in the
 FinTrack repo (sync/validate.py) is the original; the runbook embeds it word for word.
 """
+import datetime
 import json
 import os
 import re
@@ -49,14 +50,23 @@ MONTH_FILE = re.compile(r"^txns-\d{4}-\d{2}\.json$")
 # --previous: how much change counts as suspicious, and the words in a log line that explain a removal.
 MONTH_COUNT_DROP_ALLOWED = 3
 BALANCE_MOVE_ALLOWED = 1.00
-REMOVAL_WORDS = re.compile(r"remov|delet|dedup|duplicate|merg|drop|clean", re.IGNORECASE)
+# Kept strict on purpose: ordinary log lines say "flagged a possible duplicate" or "dropped receipt into Processed",
+# and those must not excuse a loss.
+REMOVAL_WORDS = re.compile(r"\bremoved\s+\d+|\bdeleted\s+\d+|\bmerged\b|\bdedup", re.IGNORECASE)
+# A pending transaction that posts gets a new id, so a lost row with a look-alike (same account and amount, a
+# similar merchant, a date within this many days) is taken to be that, not a loss.
+REPLACEMENT_DAYS = 5
 
 
 class Report:
-    """Collects problems. Errors block the upload; warnings are worth a look."""
+    """Collects problems. Errors block the upload; warnings are worth a look; notes are only for information
+    and never count against --strict (a first night has no previous copy, and two identical coffees are normal)."""
 
     def __init__(self):
-        self.errors, self.warnings = [], []
+        self.errors, self.warnings, self.notes = [], [], []
+
+    def note(self, message):
+        self.notes.append(message)
 
     def error(self, message):
         self.errors.append(message)
@@ -242,11 +252,41 @@ def read_database(folder):
     return meta, months
 
 
-def run_explains_removals(meta, previous_meta):
-    """True when a log entry added by this run says it removed, merged or cleaned something up on purpose."""
+def new_log_summaries(meta, previous_meta):
+    """The summary text of every log entry this run added."""
     old_entries = {json.dumps(entry, sort_keys=True) for entry in previous_meta.get("log", []) or []}
-    for entry in meta.get("log", []) or []:
-        if json.dumps(entry, sort_keys=True) not in old_entries and REMOVAL_WORDS.search(str(entry.get("summary", ""))):
+    return [str(entry.get("summary", "")) for entry in meta.get("log", []) or []
+            if json.dumps(entry, sort_keys=True) not in old_entries]
+
+
+def run_explains_removals(summaries):
+    """True when a log entry added by this run says it removed or merged things on purpose. Only the month count rule trusts this."""
+    return any(REMOVAL_WORDS.search(summary) for summary in summaries)
+
+
+def days_apart(first, second):
+    """Whole days between two YYYY-MM-DD dates, or None when either one doesn't parse."""
+    try:
+        return abs((datetime.date.fromisoformat(str(first)) - datetime.date.fromisoformat(str(second))).days)
+    except ValueError:
+        return None
+
+
+def merchants_alike(first, second):
+    """True when two merchant names are the same, one holds the other, or they start with the same word."""
+    first, second = str(first).strip().lower(), str(second).strip().lower()
+    if not first or not second:
+        return False
+    return first in second or second in first or first.split()[0] == second.split()[0]
+
+
+def has_replacement(old, current_transactions):
+    """True when some current row looks like `old` under a new id (same account and amount, close date, similar merchant)."""
+    for candidate in current_transactions:
+        gap = days_apart(old.get("date"), candidate.get("date"))
+        if (candidate.get("acct") == old.get("acct") and candidate.get("amt") == old.get("amt")
+                and gap is not None and gap <= REPLACEMENT_DAYS
+                and merchants_alike(old.get("merchant", ""), candidate.get("merchant", ""))):
             return True
     return False
 
@@ -258,7 +298,8 @@ def has_human_touch(transaction):
 
 def check_against_previous(meta, months, previous_meta, previous_months, report):
     """What changed since last night, and whether it looks like lost data."""
-    explained = run_explains_removals(meta, previous_meta)
+    summaries = new_log_summaries(meta, previous_meta)
+    explained = run_explains_removals(summaries)
     # When the log says it was on purpose we still say so, but as a warning a person can read.
     complain = report.warn if explained else report.error
     why_ok = " (the run's log says it removed things on purpose)" if explained else ""
@@ -269,12 +310,22 @@ def check_against_previous(meta, months, previous_meta, previous_months, report)
         if drop > MONTH_COUNT_DROP_ALLOWED:
             complain(f"{month}: {len(old_transactions)} transactions last night, {len(months.get(month, []))} now (-{drop}){why_ok}")
 
-    # 2. Transactions you touched that vanished.
-    current_ids = {transaction.get("id") for transactions in months.values() for transaction in transactions}
+    # 2. Transactions you touched that vanished. This is your own work, so a general "removed duplicates" log line
+    # doesn't excuse it: only a look-alike row (a pending item that posted under a new id) or a log line that names
+    # the id itself turns it into a warning.
+    current_transactions = [transaction for transactions in months.values() for transaction in transactions]
+    current_ids = {transaction.get("id") for transaction in current_transactions}
     for month, old_transactions in sorted(previous_months.items()):
         for old in old_transactions:
-            if old.get("id") not in current_ids and has_human_touch(old):
-                complain(f"{old.get('id')} ({old.get('merchant')}, {old.get('date')}) had a note, receipt or your own sorting and is gone{why_ok}")
+            if old.get("id") in current_ids or not has_human_touch(old):
+                continue
+            message = f"{old.get('id')} ({old.get('merchant')}, {old.get('date')}) had a note, receipt or your own sorting and is gone"
+            if has_replacement(old, current_transactions):
+                report.warn(message + ", but a look-alike row is there (a pending item that posted?)")
+            elif any(str(old.get("id")) in summary for summary in summaries):
+                report.warn(message + " (the run's log names it)")
+            else:
+                report.error(message)
 
     # 3. Account balances that moved without transactions to explain it.
     old_by_id = {old.get("id"): old for transactions in previous_months.values() for old in transactions}
@@ -301,18 +352,21 @@ def check_against_previous(meta, months, previous_meta, previous_months, report)
             # A refreshed balance with unmatched transactions is common (pending items, timing), so only warn.
             report.warn(f"account {name}: balance moved ${moved:+,.2f} but its transaction changes add up to ${explained_by_transactions:+,.2f}")
 
-    # 4. Look-alike rows under different ids: usually a transaction imported twice.
+    # 4. Look-alike rows under different ids: usually a transaction imported twice. Only groups that include a row
+    # new since last night are reported, so a pair that was already there doesn't warn every night.
     seen = defaultdict(list)
     for transactions in months.values():
         for transaction in transactions:
             key = (transaction.get("acct"), transaction.get("date"), transaction.get("amt"), str(transaction.get("merchant", "")).strip().lower())
             seen[key].append(transaction.get("id"))
     for (account, day, amount, merchant), ids in sorted(seen.items(), key=lambda item: str(item[0])):
-        if len(set(ids)) > 1:
-            report.warn(f"possible duplicate: {merchant!r} {amount} on {day} ({account}) under ids {', '.join(map(str, ids))}")
+        if len(set(ids)) > 1 and any(transaction_id not in old_by_id for transaction_id in ids):
+            report.note(f"possible duplicate: {merchant!r} {amount} on {day} ({account}) under ids {', '.join(map(str, ids))}")
 
 
 def print_report(report, totals_by_month, transactions_by_id):
+    for note in report.notes:
+        print("NOTE ", note)
     for warning in report.warnings:
         print("WARN ", warning)
     for error in report.errors:
@@ -384,7 +438,10 @@ def main(folder, strict=False, previous=None):
             report.error(f"duplicate transaction id {transaction_id} ({count}x)")
     check_pairs(transactions_by_id, report)
 
-    if previous:
+    if previous and not os.path.isdir(previous):
+        # The first night, or a folder that was never kept: there is nothing to compare, which is not a problem.
+        report.note(f"--previous {previous}: no such folder, so nothing was compared")
+    elif previous:
         previous_meta, previous_months = read_database(previous)
         if previous_meta is None:
             report.warn(f"--previous {previous}: no readable meta.json there, so nothing was compared")
@@ -399,7 +456,11 @@ if __name__ == "__main__":
     arguments = sys.argv[1:]
     previous_folder = None
     for position, argument in enumerate(arguments):
-        if argument == "--previous" and position + 1 < len(arguments):
+        if argument == "--previous":
+            if position + 1 >= len(arguments):
+                # A malformed command line must not quietly skip the comparison and report success.
+                print("ERROR --previous needs the folder of last night's copy")
+                sys.exit(2)
             previous_folder = arguments.pop(position + 1)  # the folder after the flag is its value, not the database folder
             break
         if argument.startswith("--previous="):

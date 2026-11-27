@@ -209,6 +209,36 @@ class AgainstPrevious(ValidateTestCase):
         output = self.assert_passes(self.current, "--previous", self.previous)
         self.assertIn("possible duplicate", output)
 
+    def test_look_alike_rows_do_not_fail_strict(self):
+        # Two genuinely identical purchases on one day are normal, so --strict must let them through.
+        self.make(self.previous)
+        twin = copy.deepcopy(good_month(6)[0])
+        twin["id"] = "t0-again"
+        self.make(self.current, transactions=good_month(6) + [twin])
+        self.assert_passes(self.current, "--previous", self.previous, "--strict")
+
+    def test_missing_previous_folder_is_fine_even_with_strict(self):
+        self.make(self.current)
+        self.assert_passes(self.current, "--previous", os.path.join(self.previous, "never-made"), "--strict")
+
+    def test_ordinary_log_words_do_not_excuse_a_loss(self):
+        for summary in ("validator clean", "flagged a possible duplicate", "dropped receipt into Processed", "cleaned up"):
+            with self.subTest(summary=summary):
+                self.make(self.previous, transactions=good_month(6))
+                meta = good_meta()
+                meta["log"] = [{"at": "2026-11-25T02:55:00-06:00", "by": "nightly", "summary": summary}]
+                self.make(self.current, meta=meta, transactions=good_month(6)[:2])
+                self.assert_fails(self.current, "--previous", self.previous, containing="(-4)")
+
+    def test_a_pending_charge_that_posted_under_a_new_id_is_not_a_loss(self):
+        before = good_month(6)
+        before[0]["note"] = "birthday gift"
+        after = copy.deepcopy(before[1:]) + [spend("posted-1", amount=before[0]["amt"], merchant=before[0]["merchant"], day="2026-11-03", note="birthday gift")]
+        self.make(self.previous, transactions=before)
+        self.make(self.current, transactions=after)
+        output = self.assert_passes(self.current, "--previous", self.previous)
+        self.assertIn("look-alike", output)
+
     def test_look_alike_rows_are_ignored_without_previous(self):
         twin = copy.deepcopy(good_month(6)[0])
         twin["id"] = "t0-again"
