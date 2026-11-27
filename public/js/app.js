@@ -6,10 +6,11 @@ import { ADDRESS_CHANGED, addressFromOldStyle, goTo, inAppAddressOf } from './co
 import { registerServiceWorker } from './core/service-worker.js';
 import { localStore, sessionStore, STORAGE_KEYS } from './core/storage.js';
 import {
-  forgetDemoMode, forgetSavedDatabase, lastDataSource, loadDemo, loadFromDrive, loadFromLocalFolder, loadSavedDatabase,
+  forgetDemoMode, forgetSavedDatabase, IncompleteDownload, lastDataSource, loadDemo, loadFromDrive, loadFromLocalFolder, loadSavedDatabase,
   updateSavedCopy,
 } from './data/database.js';
 import { editActions, pendingChangesFor, sendUnsentChanges, useChangesFor, withPendingChanges } from './data/changes.js';
+import { failedEditActions, forgetSentItems, rememberWhatWasSent } from './data/failed-edits.js';
 import { forgetDemoNotes, forgetDriveNotes, noteActions, sendUnsentNotes } from './data/notes.js';
 import { buildDatabase } from './data/records.js';
 import { sendUnsentSettings, settingsActions, useSettingsFor } from './data/settings.js';
@@ -22,6 +23,7 @@ import { budgetActions } from './ui/budgets.js';
 import { comparisonActions } from './ui/comparisons.js';
 import { dismissInsight, restoreInsight } from './ui/dismissals.js';
 import { openExportSheet } from './ui/export-sheet.js';
+import { hideLateSyncNotice } from './ui/late-sync-notice.js';
 import {
   disableNotifications, enableNotifications, notificationsEnabled, notificationsSupported, notifyAboutNewInsights,
   toggleNotificationDetails,
@@ -91,6 +93,9 @@ const state = {
   database: null, // everything loaded, in readable form (data/records.js), with your pending changes applied
   period: null, // which month you're looking at (ui/period-picker.js)
   isSyncing: false,
+  // True after a download that failed its checks (data/download-check.js): the saved copy is what's on screen,
+  // and a notice says so. The next good download clears it.
+  downloadLooksIncomplete: false,
   shellIsDrawn: false, // false forces a full redraw of the frame on the next render
   drawnRouteName: null, // the page drawn last time
   // True from a link, Back or Forward until the next draw. A link can stay on the same page with a new address
@@ -109,6 +114,7 @@ function showDatabase(raw) {
   state.raw = raw;
   useSettingsFor(raw);
   useChangesFor(raw);
+  rememberWhatWasSent(raw); // so a refusal from the nightly sync can say what it was (data/failed-edits.js)
   state.database = buildDatabase(withPendingChanges(raw, pendingChangesFor(raw)));
 }
 
@@ -282,7 +288,7 @@ function render() {
   // The notices sit in their own box, so they can be redrawn without touching the page below (refreshBanners).
   // Arriving somewhere gets a new verse at the foot. A redraw of the same page (a sync, a new month) keeps the one you were reading.
   const verse = verseFooterHtml({ pickNew: arrivedSomewhereNew });
-  pageElement.innerHTML = `<div id="banners">${bannersHtml(state.database)}</div>` + header + page.html + verse;
+  pageElement.innerHTML = `<div id="banners">${bannersHtml(state.database, { downloadLooksIncomplete: state.downloadLooksIncomplete })}</div>` + header + page.html + verse;
   // Bars draw themselves in when you arrive on a page, not every time the same page redraws (see "motion" in app.css).
   pageElement.classList.toggle('just-arrived', arrivedSomewhereNew);
   page.mount?.(pageElement); // charts and filters need the page in the document before they can attach
@@ -302,7 +308,7 @@ function render() {
  */
 function refreshBanners() {
   const banners = findElement('#banners');
-  if (banners && state.database) banners.innerHTML = bannersHtml(state.database);
+  if (banners && state.database) banners.innerHTML = bannersHtml(state.database, { downloadLooksIncomplete: state.downloadLooksIncomplete });
 }
 
 function setPeriod(period) {
@@ -364,6 +370,7 @@ async function syncWithDrive({ interactive = false } = {}) {
     //   - anything that finishes later goes to whatever data is on screen when it does (data/changes.js and
     //     data/settings.js both write to it), which is why showDatabase comes before the save below.
     const tookSomethingOver = hadDriveDataAlready && keepWhatWasSentMeanwhile(raw, state.raw, downloadStartedAt);
+    state.downloadLooksIncomplete = false;
     showDatabase(raw);
     if (tookSomethingOver) await updateSavedCopy(raw); // the copy loadFromDrive saved doesn't have it
     if (!state.period || !hadDriveDataAlready) state.period = startingPeriod(state.database);
@@ -373,10 +380,29 @@ async function syncWithDrive({ interactive = false } = {}) {
     // Anything saved on this device while offline, or before you allowed saving, goes to Drive now.
     sendWhatsWaiting();
   } catch (error) {
-    showToast(error instanceof SignInNeeded ? 'Sign in again to refresh' : (error.message || 'Sync failed'));
+    if (error instanceof IncompleteDownload) keepSavedCopyAfterIncompleteDownload(error.savedCopy);
+    else showToast(error instanceof SignInNeeded ? 'Sign in again to refresh' : (error.message || 'Sync failed'));
   } finally {
     state.isSyncing = false;
     render();
+  }
+}
+
+/**
+ * A download that failed its checks is not used. The saved copy stays on screen (or comes on screen, when
+ * the demo or nothing was showing), and the notice explains. With no saved copy there is nothing to
+ * fall back on, so the problem is said plainly instead.
+ */
+function keepSavedCopyAfterIncompleteDownload(savedCopy) {
+  if (!savedCopy) {
+    showToast('Tonight's data looks incomplete, and there is no saved copy to show. Try again later.');
+    return;
+  }
+  state.downloadLooksIncomplete = true;
+  if (state.database?.source !== 'drive') {
+    showDatabase(savedCopy);
+    state.period = startingPeriod(state.database);
+    state.shellIsDrawn = false;
   }
 }
 
@@ -453,8 +479,10 @@ async function signOutAndForget() {
   localStore.remove(STORAGE_KEYS.unsentChanges);
   localStore.remove(STORAGE_KEYS.unsentSettings);
   forgetDriveNotes(); // notes not sent yet belong to the account you're leaving
+  forgetSentItems(); // and so does the memory of what was sent (data/failed-edits.js)
   localStore.remove(STORAGE_KEYS.changeFilesToTrash);
   state.raw = null;
+  state.downloadLooksIncomplete = false;
   sessionStore.write(STORAGE_KEYS.selectedPeriod, null);
   state.database = null;
   state.shellIsDrawn = false;
@@ -528,11 +556,18 @@ const ACTIONS = {
     render();
     showToast('Showing it again');
   },
+  // The late-sync notice: nothing new is coming, so hide it for a day (until the next sync, if that comes first).
+  'hide-late-notice': () => {
+    hideLateSyncNotice(state.database.lastSyncAt);
+    refreshBanners();
+    showToast('Hidden until tomorrow');
+  },
   'close-sheet': () => closeTransactionSheet(),
   // Editing transactions, the permission to save, budgets and the year in review live in their own modules.
   ...editActions(app),
   ...settingsActions(app),
   ...noteActions(app),
+  ...failedEditActions(app),
   ...budgetActions(app),
   ...yearActions(app),
   ...subscriptionActions(app),

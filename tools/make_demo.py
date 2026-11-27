@@ -280,7 +280,11 @@ def build_meta():
         # A receipt whose purchase hasn't shown up at the bank yet.
         "receipts_pending": [{"file": "demo", "name": "walgreens.jpg", "merchant": "Walgreens", "date": "2026-11-23", "amt": 12.48,
                               "summary": "Cough drops, tissues", "since": "2026-11-23"}],
-        "processed": [],
+        # One edit the nightly sync read but couldn't apply, so Review's "Couldn't apply" card shows in the demo.
+        # (The real sync writes "file": the Drive id of the inbox file, and "result": "applied" or "couldn't apply: <line> (<why>)".)
+        "processed": [{"file": "demo-change-1", "name": "FinTrack app - Nov 23 Main Street Noodles.txt", "type": "app_change",
+                       "at": "2026-11-24T02:55:00-06:00",
+                       "result": "couldn't apply: [id demo-0174] Nov 23 · Main Street Noodles · −$12.21 → category: Tuition (a purchase can't be moved to Tuition)"}],
         "log": [{"at": "2026-11-24T02:55:00-06:00", "by": "nightly", "summary": "Demo: added 5 transactions, matched 1 receipt (desk lamp), 2 items flagged."},
                 {"at": UPDATED, "by": "manual", "summary": "Demo: added this morning's coffee and bus pass."}],
     }

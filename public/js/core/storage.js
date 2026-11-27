@@ -35,6 +35,9 @@ export const STORAGE_KEYS = {
   demoChanges: 'ft.demoChanges', // the demo's changes: they never leave this device
   demoNotes: 'ft.demoNotes', // the demo's notes: they never leave this device
   demoSettings: 'ft.demoSettings', // the demo's settings changes: they never leave this device
+  lateNoticeHidden: 'ft.lateNoticeHidden', // { until, updated }: the late-sync notice is hidden until then, for that meta.updated (ui/late-sync-notice.js)
+  sentItems: 'ft.sentItems', // what this device sent to the nightly sync, so a refusal can say what it was (data/failed-edits.js)
+  dismissedFailures: 'ft.dismissedFailures', // Drive file ids of "Couldn't apply" cards you dismissed (data/failed-edits.js)
   versesSeen: 'ft.versesSeen', // which verses have shown lately, so each comes round before any repeats (ui/verse.js)
 
   // Only for this tab (sessionStorage)

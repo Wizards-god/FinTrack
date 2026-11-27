@@ -166,3 +166,14 @@ The nightly job is a Claude scheduled task that runs in Anthropic's cloud, so **
 - Its instructions are `sync/NIGHTLY_SYNC.md`. That file names your accounts, family and Drive folders, so `.gitignore` keeps it off GitHub.
 - To change what the job does, edit that file, then ask Claude to update the "FinTrack nightly sync" scheduled task with it.
 - `sync/validate.py` checks the database before every upload. The runbook carries an exact copy of it.
+
+## Restoring from a backup
+
+The nightly job no longer sends the database files it replaces to Drive's trash. It moves them into `FinTrack/Database/Backups/<date>/` (one folder per night), keeps 60 days of them, and on Sundays also copies `app-settings.json` there.
+
+To go back to an earlier copy:
+1. Open `FinTrack/Database/Backups/` and the date you want.
+2. Move the files you want back (`meta.json`, `txns-2026-10.json`…) into `FinTrack/Database`.
+3. Delete, or move away, the newer bad copy of each one. The app reads the **newest** copy of each file name, so a bad copy that is newer than the one you restored would still win.
+
+Then tap **Sync** in the app. If a download ever fails its checks (a month file cut short or missing, or the same transaction twice), the app keeps showing its saved copy and says so, instead of showing numbers that may be wrong.

@@ -4,6 +4,7 @@
 import { ICONS } from '../icons.js';
 import { escapeHtml, escapeHtmlMarkingAmounts } from '../core/dom.js';
 import { countOf, formatMoney, formatShortDate, formatSignedMoney, formatTimeAgo } from '../core/format.js';
+import { failedEdits } from '../data/failed-edits.js';
 import { notesFor, whereTheNoteIs, writtenAtText } from '../data/notes.js';
 import { accountName } from '../data/records.js';
 import { cardCoverage } from '../finance/card.js';
@@ -22,11 +23,13 @@ export function reviewPage({ database }) {
   const gaps = database.card?.gaps || [];
   const pendingReceipts = database.pendingReceipts;
   const unusual = unusualActivity(database); // { needsALook, markedFine }
-  const nothingWaiting = !flagged.length && !pendingReceipts.length && !gaps.length && !unusual.needsALook.length;
+  const refused = failedEdits(database); // changes and notes the nightly sync couldn't apply
+  const nothingWaiting = !flagged.length && !pendingReceipts.length && !gaps.length && !unusual.needsALook.length && !refused.length;
 
   const html = `
   <div class="grid">
     ${nothingWaiting ? '<section class="card span-12"><div class="empty"><b>All clear</b>Nothing needs you right now. Claude flags anything it can\'t sort out on its own.</div></section>' : ''}
+    ${couldntApplyCard(refused)}
     ${waitingForSyncCard(database)}
     ${notesCard(database)}
     ${missingScreenshotsCard(database, gaps)}
@@ -46,10 +49,41 @@ The campus shop charge on Aug 24 was school supplies (Education)</div>
   </div>`;
 
   const waiting = [];
+  if (refused.length) waiting.push(`${countOf(refused.length, 'change')} couldn’t be applied`);
   if (flagged.length) waiting.push(`${countOf(flagged.length, 'transaction')} need${flagged.length === 1 ? 's' : ''} a quick look`);
   if (unusual.needsALook.length) waiting.push(`${countOf(unusual.needsALook.length, 'unusual thing')} to check`);
   const subtitle = waiting.length ? waiting.join(' · ') : 'Nothing waiting on you';
   return { title: 'Review', subtitle, html };
+}
+
+/**
+ * Changes and notes the nightly sync read but couldn't apply (data/failed-edits.js): what it was, why,
+ * and Redo (sends it again; a note opens Write a note with its text) or Dismiss. Only a change or note
+ * this device remembers can be redone.
+ */
+function couldntApplyCard(refused) {
+  if (!refused.length) return '';
+
+  const items = refused.map((failed) => {
+    const fileId = escapeHtml(failed.fileId);
+    const redoButton = failed.kind === 'unknown'
+      ? ''
+      : `<button class="btn small" data-action="redo-failed" data-file-id="${fileId}">${ICONS.sync}Redo</button>`;
+    return `<div class="review-item">
+      <div class="review-what">${escapeHtml(failed.title)}</div>
+      <div></div>
+      <div class="review-why">${escapeHtmlMarkingAmounts(asSentence(failed.reason))}</div>
+      <div class="review-actions">
+        ${redoButton}
+        <button class="btn small" data-action="dismiss-failed" data-file-id="${fileId}">Dismiss</button>
+      </div>
+    </div>`;
+  });
+
+  return `<section class="card span-12">
+      <div class="card-head"><div><h2 class="card-title">Couldn’t apply <span class="badge" style="margin-left:6px;vertical-align:2px">${refused.length}</span></h2><p class="card-sub">The nightly sync read these but couldn’t apply them. Redo sends one again; Dismiss hides it on this device.</p></div></div>
+      ${items.join('')}
+    </section>`;
 }
 
 /**
@@ -164,9 +198,13 @@ function flaggedCard(database, flagType, flagged) {
   const items = flagged.filter((transaction) => transaction.flag.type === flagType.type);
   if (!items.length) return '';
   const total = items.reduce((sum, transaction) => sum + Math.abs(transaction.amount), 0);
+  // With several in a list, one tap can mark them all (it asks first: see askToMarkAllRight in data/changes.js).
+  const markAllButton = items.length >= 2
+    ? `<button class="btn small" data-action="mark-all-right" data-flag-type="${escapeHtml(flagType.type)}" type="button">${ICONS.check}Mark all as right</button>`
+    : '';
 
   return `<section class="card span-12">
-      <div class="card-head"><div><h2 class="card-title">${escapeHtml(flagType.title)} <span class="badge" style="margin-left:6px;vertical-align:2px">${items.length}</span></h2><p class="card-sub">${escapeHtml(flagType.hint)}</p></div><span class="small-print num">${formatMoney(total)}</span></div>
+      <div class="card-head"><div><h2 class="card-title">${escapeHtml(flagType.title)} <span class="badge" style="margin-left:6px;vertical-align:2px">${items.length}</span></h2><p class="card-sub">${escapeHtml(flagType.hint)}</p></div><div class="review-actions-inline">${markAllButton}<span class="small-print num">${formatMoney(total)}</span></div></div>
       ${items.map((transaction) => flaggedItem(database, transaction)).join('')}
     </section>`;
 }

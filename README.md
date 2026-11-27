@@ -80,6 +80,12 @@ What it saves:
 
 If I'm offline, haven't allowed saving yet, or I'm in the demo, the change is still applied on this device and sent the next time it can be. In the demo nothing is ever sent.
 
+If the nightly job reads a change or note but can't apply it, Review shows a **Couldn't apply** card with what it was and why, and **Redo** (sends it again; for a note, opens *Write a note* with its text) or **Dismiss** (remembered on this device). Overview's *Needs a look* counts them. On Review, a flagged item has its own **Looks right**, and a list with two or more has **Mark all as right** (it asks first); Overview's flagged rows have **Looks right** too.
+
+## A missed sync, and a bad download
+
+If the nightly sync last wrote the data more than 27 hours ago, a notice says so. **Nothing new, hide for a day** hides it on this device for 24 hours (a newer sync brings it back). Before a download replaces the copy saved on this device it is checked (each month file's count and month match, every month in `meta.json` is there, no transaction id twice). If it fails, the saved copy stays on screen with a notice, and nothing is replaced.
+
 ## One-time purchases
 
 A one-off spend (a plane ticket, say) would distort the month, so it goes in its own **One-time** category with its own kind, `one_off`. It stays out of spent this month, per day, pace, projection, budgets, the forecast, streaks and the unusual-activity baselines, but it still shows beside them wherever totals appear: "$851.18 + $389.00 one-time" on Overview, the One-time row (hatched, "Not in the totals above") under spending by category, Flow, Compare, the year in review, a merchant's page, the PDF and Ask ("how much one-time this month"). It still counts as money that left my accounts, so the card check and Spendable stay right, and a flight charged twice is still flagged as a possible duplicate.
@@ -206,6 +212,8 @@ public/                    everything the browser loads (this folder is what Ver
       search-query.js      the Activity search language: cat:, >50, on:…
       changes.js           edits made in the app: queue, apply on screen, send to Drive, undo
       notes.js             notes for tonight's sync, written on Review: kept on this device, sent to the FinTrack folder in Drive, undone
+      failed-edits.js      changes and notes the nightly sync couldn't apply: the Couldn't apply card, Redo and Dismiss
+      download-check.js    the checks a download from Drive must pass before it replaces the saved copy
       settings.js          budgets, items marked as fine, saved searches, subscription decisions and comparisons, kept in app-settings.json
       verses.js            the verses shown at the foot of each page
     finance/               the money logic: totals, spendable, card coverage, moves, money flow
@@ -233,6 +241,7 @@ public/                    everything the browser loads (this folder is what Ver
       privacy.js           Hide amounts
       notifications.js     what to send after a sync, and sending it
       dismissals.js        unusual items marked as fine
+      late-sync-notice.js  "Nothing new, hide for a day" on the late-sync notice
       budgets.js           the budgets card and the budgets sheet
       comparisons.js       the comparison sentences, and the sheet for changing the list
       verse.js             the verse at the foot of each page

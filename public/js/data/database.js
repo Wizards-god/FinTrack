@@ -13,6 +13,7 @@
 import { localStore, STORAGE_KEYS } from '../core/storage.js';
 import { currentAccessToken, SignInNeeded } from '../google/auth.js';
 import { downloadJson, findDatabaseFolder, findInboxFolder, listAppFiles, listDatabaseFiles } from '../google/drive.js';
+import { problemsWithDownload } from './download-check.js';
 import { clearSavedCopy, readSavedCopy, writeSavedCopy } from './offline-store.js';
 
 const MONTH_FILE_NAME = /^txns-(\d{4}-\d{2})\.json$/;
@@ -44,8 +45,21 @@ function assembleRawDatabase(meta, monthFiles, source, extra = {}) {
 }
 
 /**
+ * Thrown when a download from Drive fails its checks (data/download-check.js). It carries the copy saved
+ * on this device (or null when there is none), which is what should stay on screen instead.
+ */
+export class IncompleteDownload extends Error {
+  constructor(problems, savedCopy) {
+    super(`Tonight's data looks incomplete: ${problems.join('; ')}`);
+    this.name = 'IncompleteDownload';
+    this.savedCopy = savedCopy;
+  }
+}
+
+/**
  * Downloads the database from Drive and keeps a copy on this device. Answers null when you signed out
- * while it was downloading: then nothing is saved or shown.
+ * while it was downloading: then nothing is saved or shown. Throws IncompleteDownload when the files
+ * don't add up; the saved copy is left exactly as it was.
  */
 export async function loadFromDrive() {
   if (!currentAccessToken()) throw new SignInNeeded();
@@ -58,6 +72,13 @@ export async function loadFromDrive() {
 
   const monthFiles = [...files.values()].filter((file) => MONTH_FILE_NAME.test(file.name));
   const [meta, ...months] = await Promise.all([downloadJson(metaFile.id), ...monthFiles.map((file) => downloadJson(file.id))]);
+
+  // Before anything is replaced: do the files add up? If not, the saved copy stays.
+  const problems = problemsWithDownload(meta, monthFiles.map((file, index) => ({ name: file.name, data: months[index] })));
+  if (problems.length) {
+    console.warn('FinTrack: the download looks incomplete', problems);
+    throw new IncompleteDownload(problems, await loadSavedDatabase());
+  }
 
   const [appSettings, pendingChanges] = await Promise.all([
     loadAppSettings(files.get(SETTINGS_FILE_NAME)),

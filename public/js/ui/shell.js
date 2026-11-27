@@ -3,13 +3,17 @@
 
 import { escapeHtml, escapeHtmlMarkingAmounts } from '../core/dom.js';
 import { formatTimeAgo } from '../core/format.js';
+import { failedEdits } from '../data/failed-edits.js';
 import { currentAccessToken, isGoogleConfigured } from '../google/auth.js';
 import { BRAND_MARK, ICONS } from '../icons.js';
 import { activeAnomalies } from './dismissals.js';
+import { lateSyncNoticeIsHidden } from './late-sync-notice.js';
 import { isPrivacyOn } from './privacy.js';
 import { themeButtonIcon, themeButtonLabel } from './theme-switch.js';
 
-const HOURS_BEFORE_SYNC_COUNTS_AS_LATE = 36;
+// A nightly run that is more than a day late (a day, plus a few hours of slack) is a missed run. Kept equal
+// to the app's rule (core Banners.kt), so the two say the same thing.
+const HOURS_BEFORE_SYNC_COUNTS_AS_LATE = 27;
 
 /**
  * Everything waiting on you: flagged transactions, receipts that never matched, card stretches with
@@ -20,7 +24,8 @@ function needsReviewCount(database) {
   const staleReceipts = database.pendingReceipts.filter((receipt) => receipt.isStale).length;
   const cardGaps = database.card?.gaps.length || 0;
   const unusualActivity = activeAnomalies(database).length;
-  return flagged + staleReceipts + cardGaps + unusualActivity;
+  const couldntApply = failedEdits(database).length;
+  return flagged + staleReceipts + cardGaps + unusualActivity + couldntApply;
 }
 
 /** The badge with the number of things to review, or nothing when there's nothing to review. */
@@ -111,9 +116,11 @@ export function shellHtml(routes, currentRouteName, database) {
 
 /**
  * Notices above the page: demo mode, being offline, problems the sync reported, a late sync,
- * or a stale saved copy.
+ * a download that looked incomplete, or a stale saved copy.
+ * downloadLooksIncomplete: the last download failed its checks (data/download-check.js), so `database`
+ * is the saved copy rather than tonight's data.
  */
-export function bannersHtml(database) {
+export function bannersHtml(database, { downloadLooksIncomplete = false } = {}) {
   const banners = [];
   const isOffline = !navigator.onLine;
 
@@ -131,12 +138,18 @@ export function bannersHtml(database) {
     }
 
     const hoursSinceSync = (Date.now() - new Date(database.lastSyncAt).getTime()) / (60 * 60 * 1000);
-    if (hoursSinceSync > HOURS_BEFORE_SYNC_COUNTS_AS_LATE) {
-      banners.push(`<div class="banner"><span>The nightly sync last ran <b>${escapeHtml(formatTimeAgo(database.lastSyncAt))}</b>. Newer bank activity may be missing.</span></div>`);
+    if (hoursSinceSync > HOURS_BEFORE_SYNC_COUNTS_AS_LATE && !lateSyncNoticeIsHidden(database.lastSyncAt)) {
+      banners.push(`<div class="banner"><span>The nightly sync last ran <b>${escapeHtml(formatTimeAgo(database.lastSyncAt))}</b>. Newer bank activity may be missing.</span><button class="btn small" data-action="hide-late-notice">Nothing new, hide for a day</button></div>`);
+    }
+
+    // The same words as the app. It says why the numbers are the saved copy's, so it stands in for the
+    // plain "Showing your saved copy" notice below.
+    if (downloadLooksIncomplete) {
+      banners.push(`<div class="banner"><span>Tonight's data looks incomplete, so FinTrack is showing your saved copy from <b>${escapeHtml(formatTimeAgo(database.fetchedAt))}</b>.</span></div>`);
     }
 
     // Offline, the banner above already says this is a saved copy, and Refresh couldn't work anyway.
-    if (!currentAccessToken() && !isOffline) {
+    if (!currentAccessToken() && !isOffline && !downloadLooksIncomplete) {
       banners.push(`<div class="banner"><span>Showing your saved copy from ${escapeHtml(formatTimeAgo(database.fetchedAt))}.</span><button class="btn small" data-action="sync">${ICONS.sync}Refresh</button></div>`);
     }
   }
