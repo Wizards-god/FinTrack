@@ -10,8 +10,11 @@ Warnings are printed but never block, unless --strict is given.
 --previous <folder> also compares the database with last night's copy (a pristine copy of what the run
 downloaded) and catches a run that quietly lost data: a month whose count dropped by more than 3, a
 transaction carrying a note, receipt or your own sorting that disappeared, an account balance that moved
-by more than $1 with nothing to explain it. Each of those is an error unless the run's own log line says it
-removed or merged things on purpose. Two rows that look identical under different ids are only a warning.
+by more than $1 with nothing to explain it. A shrunken month is only a warning when the run's own log
+line says it removed things on purpose ("removed 4", "deleted 2", "merged", "dedup"). A lost note, receipt
+or sorting of yours is never excused that way: only a look-alike row (same account and amount, within 5
+days: a pending item that posted under a new id) or a log line naming its id turns it into a warning.
+Two rows that look identical under different ids are only a note.
 Without --previous nothing about the checks changes.
 
 The nightly sync writes this file out and runs it before every upload. The copy in the
