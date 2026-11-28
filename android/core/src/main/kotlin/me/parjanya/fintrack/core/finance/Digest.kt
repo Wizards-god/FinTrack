@@ -34,6 +34,8 @@ data class WeeklyDigest(
     val from: LocalDate,
     val to: LocalDate,
     val spent: Double,
+    /** One-time purchases of the week (refunds taken off): money out that isn't in `spent`. */
+    val oneTime: Double,
     val purchaseCount: Int,
     /** Average spending of the 4 weeks before, or null with no history to compare. */
     val usualWeek: Double?,
@@ -49,7 +51,7 @@ data class WeeklyDigest(
     val anomalies: List<Anomaly>,
     /** "You spent $142.10 this week, 12% less than usual." */
     val headline: String,
-    /** 2 to 4 short sentences for a notification or a card. */
+    /** 2 to 5 short sentences for a notification or a card. */
     val lines: List<String>,
 )
 
@@ -84,12 +86,13 @@ fun weeklyDigest(database: Database, today: LocalDate, isDismissed: (Anomaly) ->
         if (anomaly.date >= from && anomaly.date <= to && !isDismissed(anomaly)) anomalies.add(anomaly)
     }
 
-    val headline = headlineFor(totals.spent, purchases.size, usualWeek, changePercent)
-    val lines = linesFor(topCategories, biggest, upcoming, anomalies)
+    val headline = headlineFor(totals.spent, totals.oneTime, purchases.size, usualWeek, changePercent)
+    val lines = linesFor(topCategories, biggest, totals.oneTime, upcoming, anomalies)
     return WeeklyDigest(
         from = from,
         to = to,
         spent = totals.spent,
+        oneTime = totals.oneTime,
         purchaseCount = purchases.size,
         usualWeek = usualWeek,
         changePercent = changePercent,
@@ -150,8 +153,9 @@ private fun topCategoriesIn(database: Database, totals: Totals): List<TopCategor
 /* -------------------------------------------------------------------------- */
 
 /** "You spent $142.10 this week, 12% less than usual." */
-private fun headlineFor(spent: Double, purchaseCount: Int, usualWeek: Double?, changePercent: Int?): String {
-    if (purchaseCount == 0) return "No purchases this week."
+private fun headlineFor(spent: Double, oneTime: Double, purchaseCount: Int, usualWeek: Double?, changePercent: Int?): String {
+    // A week whose only purchase was one-time still had purchases, just not regular ones.
+    if (purchaseCount == 0) return if (oneTime > 0.004) "No regular purchases this week." else "No purchases this week."
 
     val spentThisWeek = "You spent ${formatMoney(spent)} this week"
     if (changePercent == null || usualWeek == null) return "$spentThisWeek."
@@ -163,10 +167,16 @@ private fun headlineFor(spent: Double, purchaseCount: Int, usualWeek: Double?, c
     return "$spentThisWeek, $changePercent% more than usual."
 }
 
-/** Two to four short sentences: where it went, the biggest purchase, what's coming up, and anything unusual. */
+/** "Plus $389.00 one-time, not counted." Empty when the week had no one-time purchases. */
+fun oneTimeSentence(oneTime: Double): String {
+    return if (oneTime > 0.004) "Plus ${formatMoney(oneTime)} one-time, not counted." else ""
+}
+
+/** Two to five short sentences: where it went, the biggest purchase, one-time purchases, what's coming up, and anything unusual. */
 private fun linesFor(
     topCategories: List<TopCategory>,
     biggestPurchase: Transaction?,
+    oneTime: Double,
     upcoming: List<UpcomingCharge>,
     anomalies: List<Anomaly>,
 ): List<String> {
@@ -180,6 +190,8 @@ private fun linesFor(
     if (biggestPurchase != null) {
         lines.add("Biggest purchase: ${formatMoney(spendingIn(biggestPurchase))} at ${biggestPurchase.merchant} on ${formatShortDate(biggestPurchase.date)}.")
     }
+
+    if (oneTime > 0.004) lines.add(oneTimeSentence(oneTime))
 
     if (upcoming.isNotEmpty()) {
         lines.add("Coming up: ${upcomingText(upcoming)}.")

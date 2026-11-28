@@ -27,6 +27,7 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import me.parjanya.fintrack.core.finance.BudgetStatus
 import me.parjanya.fintrack.core.finance.budgetProgress
+import me.parjanya.fintrack.core.finance.summarizeTransactions
 import me.parjanya.fintrack.core.format.DataFreshness
 import me.parjanya.fintrack.core.format.formatMoney
 import me.parjanya.fintrack.core.format.formatMonthName
@@ -37,6 +38,9 @@ private val HEIGHT_PER_BUDGET = 30.dp
 
 /** The label at the top and the card's padding. */
 private val HEIGHT_FOR_LABEL_AND_PADDING = 58.dp
+
+/** How much height the "+ $389.00 one-time, not counted" line under the total budget needs. */
+private val HEIGHT_FOR_ONE_TIME_NOTE = 18.dp
 
 /** One budget as the widget shows it. */
 private data class BudgetLine(
@@ -53,8 +57,12 @@ class BudgetsWidget : GlanceAppWidget() {
         val input = loadWidgetInput(context)
         val portraitHeight = portraitHeightDp(context, id)
         val month = YearMonth.from(input.today)
+        // One-time purchases are kept out of the budgets, so the line under the total says how much there was this month.
+        var oneTimeNote: String? = null
         val lines: List<BudgetLine>? = input.data?.let { data ->
             val progress = budgetProgress(data.database, data.settings.budgets, month, input.today)
+            val oneTime = summarizeTransactions(data.database, data.database.transactions.filter { it.month == month }).oneTime
+            if (progress.total != null && oneTime > 0.004) oneTimeNote = "+ ${input.amount(formatMoney(oneTime))} one-time, not counted"
             (listOfNotNull(progress.total) + progress.categories).map { row ->
                 val note = if (row.left < 0) "${formatMoney(-row.left)} over" else "${formatMoney(row.left)} left"
                 BudgetLine(row.name, row.share.toFloat().coerceIn(0f, 1f), input.amount(note), row.status)
@@ -71,7 +79,7 @@ class BudgetsWidget : GlanceAppWidget() {
                             WidgetLabel("Budgets", palette, freshness = input.freshness)
                             Text(text = "Set budgets on the FinTrack website", style = noteStyle(palette.muted))
                         }
-                        else -> BudgetsContent(lines, "Budgets · ${formatMonthName(month)}", palette, portraitHeight, input.freshness)
+                        else -> BudgetsContent(lines, "Budgets · ${formatMonthName(month)}", oneTimeNote, palette, portraitHeight, input.freshness)
                     }
                 }
             }
@@ -80,7 +88,7 @@ class BudgetsWidget : GlanceAppWidget() {
 }
 
 @Composable
-private fun BudgetsContent(lines: List<BudgetLine>, label: String, palette: WidgetPalette, portraitHeight: Int?, freshness: DataFreshness?) {
+private fun BudgetsContent(lines: List<BudgetLine>, label: String, oneTimeNote: String?, palette: WidgetPalette, portraitHeight: Int?, freshness: DataFreshness?) {
     // As many budgets as the widget's height has room for (its portrait height when the launcher says it); at least one.
     val height = portraitHeight?.dp ?: LocalSize.current.height
     val room = ((height - HEIGHT_FOR_LABEL_AND_PADDING) / HEIGHT_PER_BUDGET).toInt().coerceAtLeast(1)
@@ -88,8 +96,13 @@ private fun BudgetsContent(lines: List<BudgetLine>, label: String, palette: Widg
     WidgetLabel(label, palette, freshness = freshness)
     // Each budget is one container: a Glance column shows at most 10 children, so four loose pieces
     // per budget would quietly cut the list off after the second.
-    for (line in lines.take(room)) {
+    val shown = lines.take(room)
+    // The note goes right under the total budget (always the first line), and only if the height left over after the budgets has room for it.
+    val spareHeight = height - HEIGHT_FOR_LABEL_AND_PADDING - HEIGHT_PER_BUDGET * shown.size
+    val noteToShow = if (oneTimeNote != null && spareHeight >= HEIGHT_FOR_ONE_TIME_NOTE) oneTimeNote else null
+    for ((index, line) in shown.withIndex()) {
         BudgetLineView(line, palette)
+        if (index == 0 && noteToShow != null) Text(text = noteToShow, style = noteStyle(palette.muted), maxLines = 1, modifier = GlanceModifier.padding(top = 2.dp))
     }
 }
 

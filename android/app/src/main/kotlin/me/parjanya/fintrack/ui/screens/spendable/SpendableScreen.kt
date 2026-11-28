@@ -269,8 +269,10 @@ private fun HowLongItLastsCard(money: SpendableMoney, burnRate: BurnRate, today:
                 Text(text = formatMoney(burnRate.perDay), style = type.statNumber, color = colors.text, modifier = Modifier.alignByBaseline())
                 Text(text = " / day", style = type.secondary, color = colors.muted, modifier = Modifier.alignByBaseline())
             }
+            // One-time purchases aren't in the pace, so say how much was left out.
+            val oneTimeNote = if (burnRate.oneTime > 0.004) ", not counting ${formatMoney(burnRate.oneTime)} one-time" else ""
             Text(
-                text = "${formatMoney(burnRate.total)} left your accounts for purchases and card bills since ${formatShortDate(burnRate.start)}.",
+                text = "${formatMoney(burnRate.total)} left your accounts for purchases and card bills since ${formatShortDate(burnRate.start)}$oneTimeNote.",
                 style = type.secondary,
                 color = colors.faint,
                 modifier = Modifier.padding(top = 4.dp).hiddenWhenPrivate(),

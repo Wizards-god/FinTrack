@@ -422,6 +422,23 @@ function digestHistories() {
     purchase('bp-3', '2026-10-14', 'Third Place', 10, 'Shopping'),
   ], [today]);
 
+  // One-time purchases: a week whose only purchase was one-time ("No regular purchases"), one beside regular spending,
+  // and one with a refund of it, which comes off the one-time money.
+  add('weekly: only a one-time purchase', [
+    purchase('ot-0', '2026-09-20', 'Shoe Shop', 80, 'Shopping'),
+    oneTimePurchase('ot-1', '2026-10-14', 'SkyLine Airlines', 389, 'Travel'),
+  ], [today, '2026-10-20']);
+  add('weekly: one-time beside regular spending', [
+    purchase('ob-1', '2026-10-12', 'Corner Shop', 30, 'Groceries'),
+    purchase('ob-2', '2026-10-14', 'Lunch Place', 20, 'Dining Out'),
+    oneTimePurchase('ob-3', '2026-10-13', 'Hotel Harbor', 640, 'Travel'),
+  ], [today, '2026-10-18']);
+  add('weekly: one-time with part of it refunded', [
+    purchase('or-1', '2026-10-12', 'Corner Shop', 30, 'Groceries'),
+    oneTimePurchase('or-2', '2026-10-13', 'Hotel Harbor', 640, 'Travel'),
+    otherTransaction('or-3', '2026-10-15', 'Hotel Harbor', 140, 'one_off', 'One-time', { was: 'Travel' }),
+  ], [today]);
+
   // Bills coming up: one, two, three, four and five due in the week (and some late).
   const bills = [];
   const nextId = idMaker('bl');
