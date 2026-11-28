@@ -165,6 +165,8 @@ fun FinTrackScreen(
             if (showVerse) {
                 item(key = "verse", contentType = "verse") { VerseFooter() }
             }
+            // At the very bottom of every page, as on the website: About, Privacy, Terms, Source, and who made it.
+            item(key = "site-footer", contentType = "site-footer") { SiteFooter() }
         }
 
         TopBar(
