@@ -189,8 +189,9 @@ class PdfLinksTest {
             "a cross-reference stream" to text.replace("xref\n0 8", "8 0 obj").toByteArray(Charsets.ISO_8859_1),
             "no startxref" to text.replace("startxref", "startxrf").toByteArray(Charsets.ISO_8859_1),
         )
+        // Links on the first and the last page, so the page that already has annotations (page six) is one of them.
         for ((why, bytes) in notUnderstood) {
-            assertSame(why, bytes, addLinksToPdf(bytes, listOf(link(0))))
+            assertSame(why, bytes, addLinksToPdf(bytes, listOf(link(0), link(2))))
         }
     }
 

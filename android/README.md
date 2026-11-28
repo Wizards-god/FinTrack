@@ -41,10 +41,12 @@ the phone.
 - **App shortcuts**: press and hold the icon for Note for tonight, Spendable, Review and Insights (a launcher shows
   at most four, so Activity, one tap away on the tab bar, has none). Each can be dragged onto the home screen.
 - **Widgets** (all stretchable, all hide their amounts with Hide amounts, all redraw after every sync):
-  - *Spendable* (3×1): what you can spend, and this month's spending.
+  - *Spendable* (3×1): what you can spend, and this month's spending, with a quiet "+ $389.00 one-time" under
+    it when there is any and the widget is stretched tall enough.
   - *Spent this month* (3×2): the total, "+ $389.00 one-time" under it when there is any (and the widget is
     tall enough), against last month by the same day, and a bar toward your total budget.
-  - *Budgets* (3×2): each budget as a bar, the ones most at risk first; taller fits more.
+  - *Budgets* (3×2): each budget as a bar, the ones most at risk first; taller fits more. "+ $389.00 one-time,
+    not counted" sits under the total budget when there is any and room for it.
   - *Coming up* (3×2): the bills and money in the 30-day forecast expects, and the lowest spendable will get.
 
   **Glass.** The widgets sit on glass like One UI 9.5's own: a see-through tint, a hairline edge, the
@@ -127,7 +129,9 @@ budgets, the forecast, streaks and the unusual-activity baselines. It still show
 website's words: "+ $389.00 one-time" under Spent on Overview (a link to those purchases), a **One-time**
 row under *Where it went* ("Not in the totals above"), a note on the Budgets card, Activity's
 summary line, Flow, Compare, the merchant page, the year in review, the PDF and Ask ("how much one-time
-this month"). It still counts as money that left your accounts, so the card check and Spendable stay right.
+this month"). It still counts as money that left your accounts, so the card check and Spendable's balance
+stay right. Spendable's *How long it lasts* pace leaves one-time purchases out, and says how much, so one trip
+doesn't look like money running out; the weekly *This week* card, Compare and Ask mention them beside their totals.
 
 - **Net counts it.** Net is money in minus spending minus one-time purchases: it is about all the money in
   and out. Overview's Net, Compare's Net, the year's Left over, the PDF's Net and Ask's "saved / left over"
@@ -162,7 +166,9 @@ hatched One-time row) and by merchant, the table of every merchant, a table of t
 and optionally the full transaction history (off by default; transfers, card payments and investing
 moves between your own accounts are left out). Pick a month, a year, all time or any range of days, then
 **Share** (Drive, Gmail, Samsung Notes…) or **Download** (to the phone's Downloads folder). It comes out
-in the app's light or dark theme.
+in the app's light or dark theme. As on the website's report, the "fintrack.parjanya.me" in each page's
+footer is a real link: Android's PDF writer can't make one, so it is added to the finished file as a PDF
+incremental update (`core/pdf/PdfLinks.kt`, tested on the computer).
 
 A transaction with a receipt shows the picture in its detail sheet (downloaded from Drive when it is an
 image) and an **Open receipt** button that opens the file in Drive.
@@ -397,11 +403,11 @@ matches, field by field, to the cent. The answers aren't kept in git: they're ma
 website's code, the demo data or the scripts change, so the tests always check against the website
 as it is now. That step needs Node.js, and Python for the morning summary.
 
-129 tests across 30 suites: the database, totals, spending, spendable, the card, formatting, the search
+146 tests across 32 suites: the database, totals, spending, spendable (including how long it lasts with one-time purchases left out), the card, formatting, the search
 language, recurring charges, the 30-day forecast, patterns, the month-end projection, budgets,
 merchants, Compare, Flow, moves between accounts, changes and settings made in the app, unusual
 activity, marked as fine, this week, no-spend streaks, subscriptions, the year in review, *What could
-that have been?*, Ask (about 9,300 questions over nine databases), one-time purchases (the kind, moving in and out, totals, anomalies, Ask), the verse shuffle, JavaScript-style rounding, the notices at the top of pages, and the morning
+that have been?*, Ask (about 9,300 questions over nine databases), one-time purchases (the kind, moving in and out, totals, anomalies, Ask), the verse shuffle, the PDF report's links (on a hand-written PDF read back the way a viewer reads it), JavaScript-style rounding, the notices at the top of pages, and the morning
 summary (against the Python script, including a missed night), the "Couldn't apply" card (which refusals
 show, their words and titles), the download checks, the widgets' "as of" line, the words for what is
 waiting on the phone (screenshots included), and the rules for shared screenshots (which files, unique names).
