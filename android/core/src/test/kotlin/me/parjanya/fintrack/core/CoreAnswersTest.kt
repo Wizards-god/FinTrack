@@ -122,7 +122,7 @@ class CoreAnswersTest {
     @Test
     fun `the pace leaves one-time purchases out, whichever way they were paid`() {
         val histories = web.list("burnRates").objects()
-        assertTrue("the answers should hold every way one-time money can sit", histories.size >= 13)
+        assertTrue("the answers should hold every way one-time money can sit", histories.size >= 14)
 
         for (history in histories) {
             val made = MadeUpDatabase(history.obj("input"))

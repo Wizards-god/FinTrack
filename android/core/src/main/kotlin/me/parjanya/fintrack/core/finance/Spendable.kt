@@ -70,7 +70,8 @@ fun recentBurnRate(database: Database, today: LocalDate, days: Int = 30): BurnRa
     var cardPayments = 0.0
     var bankOneTime = 0.0
     for (transaction in database.transactions) {
-        if (transaction.date < start || transaction.date > end) continue
+        // A cancelled (reversed) one never left your accounts.
+        if (transaction.date < start || transaction.date > end || transaction.status == TransactionStatus.REVERSED) continue
         val account = database.accounts[transaction.accountId]
         if (account != null && account.isCreditCard) continue
 
@@ -89,8 +90,9 @@ fun recentBurnRate(database: Database, today: LocalDate, days: Int = 30): BurnRa
 }
 
 /**
- * A card charge, refund or payment, for matching payments to charges. `order` puts the same day's events in
- * order: 0 a charge, 1 a refund or other credit, 2 a payment.
+ * A card charge, refund, other credit or payment, for matching payments to charges. `order` puts the same day's
+ * events in order: -1 what was owed before the first itemized charge, 0 a charge, 1 a refund or other credit,
+ * 2 a payment.
  */
 private class CardEvent(
     val date: LocalDate,
@@ -98,6 +100,8 @@ private class CardEvent(
     val order: Int,
     val amount: Double,
     val oneTime: Boolean = false,
+    /** For a refund: it takes back an unpaid charge of its own kind before it pays the oldest ones. */
+    val isRefund: Boolean = false,
     /** For a payment: made from your bank accounts inside the window, so the one-time money it reaches counts. */
     val counted: Boolean = false,
 )
@@ -111,9 +115,11 @@ private class UnpaidCharge(var amount: Double, val oneTime: Boolean)
  * A card payment pays the card's oldest charges first, regular and one-time alike, the way a statement does:
  * paying last month's bill pays last month's charges, not this week's flight. So each card's history is walked
  * in date order, from what was owed before its first itemized charge, keeping a queue of the charges not paid
- * yet. A charge joins the end of the queue; a refund takes back the newest unpaid charge of its own kind
- * (one-time or regular), and what is left of it pays the oldest charges, as any other credit does; a payment
- * pays from the front. The one-time money that the payments made inside the window reached is what's counted.
+ * yet. A charge joins the end of the queue (anything else that adds to what you owe, such as interest, is a
+ * regular charge); a refund takes back the newest unpaid charge of its own kind (one-time or regular), and what
+ * is left of it pays the oldest charges, as any other credit (such as a reward) does; a payment pays from the
+ * front. What was owed then is dated the first day the screenshots cover, so a payment from before that day was
+ * already taken off it and pays nothing here. The one-time money that the payments made inside the window reached is what's counted.
  * So a one-time charge still owed takes nothing off, and one a payment before the window paid isn't taken off
  * again. A payment bigger than the card's known charges pays charges the screenshots haven't shown yet, which
  * are regular. A payment that doesn't say which card it paid goes to the card the screenshots follow (or the
@@ -127,6 +133,11 @@ private fun oneTimePaidByCardPayments(database: Database, start: LocalDate, end:
 
     // Oldest first, so the same day's charges keep their order (the list is newest first).
     val events = mutableListOf<CardEvent>()
+    // What was owed before the first itemized charge: the oldest charge of all, and regular.
+    if (followedCard != null && followedCard.openingOwed > 0) {
+        val since = runCatching { LocalDate.parse(followedCard.itemizedSince) }.getOrDefault(LocalDate.MIN)
+        events += CardEvent(since, followedCard.accountId, order = -1, amount = followedCard.openingOwed)
+    }
     for (transaction in database.transactions.asReversed()) {
         if (transaction.date > end || transaction.status == TransactionStatus.REVERSED) continue
         val account = database.accounts[transaction.accountId]
@@ -151,21 +162,20 @@ private fun oneTimePaidByCardPayments(database: Database, start: LocalDate, end:
             val oneTime = part.kind.isOneTime
             if (oneTime || part.kind.isSpending) {
                 if (part.amount < 0) events += CardEvent(date, cardId, order = 0, amount = -part.amount, oneTime = oneTime)
-                else if (part.amount > 0) events += CardEvent(date, cardId, order = 1, amount = part.amount, oneTime = oneTime)
-            } else if (part.kind == Kind.CARD_PAYMENT && part.amount > 0 && !otherHalfIsHere) {
-                events += CardEvent(date, cardId, order = 2, amount = part.amount)
+                else if (part.amount > 0) events += CardEvent(date, cardId, order = 1, amount = part.amount, oneTime = oneTime, isRefund = true)
+            } else if (part.kind == Kind.CARD_PAYMENT) {
+                if (part.amount > 0 && !otherHalfIsHere) events += CardEvent(date, cardId, order = 2, amount = part.amount)
+            } else if (part.kind != Kind.VOID) {
+                if (part.amount < 0) events += CardEvent(date, cardId, order = 0, amount = -part.amount)
+                else if (part.amount > 0) events += CardEvent(date, cardId, order = 1, amount = part.amount)
             }
         }
     }
     // A stable sort, as the website's: by day, then in the same day's order.
     events.sortWith(compareBy<CardEvent> { it.date }.thenBy { it.order })
 
-    // Each card's unpaid charges, oldest first. What was owed before the first itemized charge is the oldest of
-    // all, and regular.
+    // Each card's unpaid charges, oldest first.
     val unpaid = cardIds.associateWith { mutableListOf<UnpaidCharge>() }
-    if (followedCard != null && followedCard.openingOwed > 0) {
-        unpaid.getValue(followedCard.accountId) += UnpaidCharge(followedCard.openingOwed, oneTime = false)
-    }
 
     var oneTimePaidInWindow = 0.0
     fun payFromFront(queue: MutableList<UnpaidCharge>, amount: Double, counted: Boolean) {
@@ -182,9 +192,10 @@ private fun oneTimePaidByCardPayments(database: Database, start: LocalDate, end:
 
     for (event in events) {
         val queue = unpaid.getValue(event.cardId)
-        when (event.order) {
-            0 -> queue += UnpaidCharge(event.amount, event.oneTime)
-            1 -> {
+        when {
+            event.order <= 0 -> queue += UnpaidCharge(event.amount, event.oneTime)
+            event.order == 1 && !event.isRefund -> payFromFront(queue, event.amount, counted = false)
+            event.order == 1 -> {
                 // Take back the newest unpaid charge of the same kind first; anything left is a credit on the card.
                 var left = event.amount
                 for (index in queue.indices.reversed()) {
