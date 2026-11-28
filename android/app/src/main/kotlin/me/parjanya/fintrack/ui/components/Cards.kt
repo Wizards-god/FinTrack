@@ -150,6 +150,23 @@ fun EmptyState(title: String, message: String, modifier: Modifier = Modifier) {
     }
 }
 
+/** The same, for a gray line with an amount in it: written as parts, so only the amount blurs under Hide amounts. */
+@Composable
+fun EmptyState(title: String, messageParts: List<SentencePart>, modifier: Modifier = Modifier) {
+    val colors = FinTrackTheme.colors
+    val type = FinTrackTheme.type
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 22.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(text = title, style = type.bodyStrong, color = colors.text, textAlign = TextAlign.Center)
+        SentenceWithAmounts(parts = messageParts, style = type.secondary, color = colors.faint, horizontalArrangement = Arrangement.Center)
+    }
+}
+
 /** A tinted box inside a card for a note or an explanation. */
 @Composable
 fun NoteBox(modifier: Modifier = Modifier, color: Color = FinTrackTheme.colors.surfaceRaised, content: @Composable ColumnScope.() -> Unit) {

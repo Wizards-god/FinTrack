@@ -52,12 +52,13 @@ it at the end of each step, not only at the end of a session. What the app is an
     row (Review and Overview) and **Mark all as right**.
   - A download is checked before it replaces the saved copy (notice if it fails); one earlier saved copy is kept.
 - One-time fixes, round 2 (Nov 28), matching the website's `fix2-web` branch (not merged yet: run Gradle with
-  `-Pfintrack.websiteRef=fix2-web`, and `updateAppCopies` again after the merge). How long it lasts leaves
-  one-time purchases out (bank ones whole, card payments reduced by one-time card charges) and says how much;
+  `-Pfintrack.websiteRef=origin/fix2-web`, and `updateAppCopies` again after the merge). How long it lasts
+  leaves one-time purchases out (bank ones whole, card payments reduced by the one-time card charges each one
+  paid off) and says how much, with its own empty state when only one-time money left the accounts;
   This week says "Plus $X one-time, not counted." and "No regular purchases this week."; Compare's Net note
   and One-time row; Ask's one-time sentence on show, average and compare answers; the onetime search tip;
   the one-time lines on the Spendable and Budgets widgets; and a real link in the PDF footer, added as a
-  PDF incremental update (core/pdf/PdfLinks.kt). 146 tests in 32 suites. Not yet tried on the phone.
+  PDF incremental update (core/pdf/PdfLinks.kt). 148 tests in 32 suites. Not yet tried on the phone.
 - Lock FinTrack (fingerprint / face / PIN, 60 s grace, blank Recents), Export a PDF (Share or Download),
   the verse at the foot of every page (exported from public/js/data/verses.js at build time).
 - One UI styling, fonts, four glass widgets, shortcuts, `fintrack://open/<page>` links, 5 am sync,

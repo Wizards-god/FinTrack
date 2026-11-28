@@ -122,7 +122,7 @@ class CoreAnswersTest {
     @Test
     fun `the pace leaves one-time purchases out, whichever way they were paid`() {
         val histories = web.list("burnRates").objects()
-        assertTrue("the answers should hold every way one-time money can sit", histories.size >= 5)
+        assertTrue("the answers should hold every way one-time money can sit", histories.size >= 9)
 
         for (history in histories) {
             val made = MadeUpDatabase(history.obj("input"))
@@ -134,11 +134,19 @@ class CoreAnswersTest {
             assertAmount("${made.name} per day", expected.number("perDay"), burnRate.perDay)
         }
 
-        // The first history, worked out by hand: card payments of 650 are reduced by the 620 of one-time card
-        // charges (the 120 not yet paid included, the cap keeps it from going below zero), the bank trip is left out whole.
+        // The first history, worked out by hand: the payments of 350 and 300 pay off the 300 charged last month and
+        // the 200 charged this month (500 in all); the 120 charged after the last payment isn't paid yet, so it takes
+        // nothing off. 50 + 650 - 500 = 200, and the bank trip is left out whole.
         val first = histories.first().obj("burnRate")
-        assertAmount("hand-worked total", 80.0, first.number("total"))
-        assertAmount("hand-worked one-time", 1598.0 + 620.0, first.number("oneTime"))
+        assertAmount("hand-worked total", 200.0, first.number("total"))
+        assertAmount("hand-worked one-time", 1598.0 + 500.0, first.number("oneTime"))
+
+        // Two cards, worked out by hand: the 300 paid to the first card pays none of the second card's 200; the 150
+        // paid to the second card pays 150 of it, the 100 that names no card pays 100 of the 140 then left there, and
+        // the 200 paid the same day as the first card's 60 charge pays all of it. 750 - 310 = 440.
+        val twoCards = histories.single { it.obj("input").text("name").startsWith("two cards") }.obj("burnRate")
+        assertAmount("two cards total", 440.0, twoCards.number("total"))
+        assertAmount("two cards one-time", 310.0, twoCards.number("oneTime"))
     }
 
     @Test

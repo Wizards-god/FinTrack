@@ -27,13 +27,18 @@ function oneTimeTransactions() {
  * Small histories for "how long it lasts" (the burn rate), which leaves one-time purchases out. The website's clock is
  * frozen on 2026-11-24, so the window is 2026-10-26 to 2026-11-24, and one-time card charges are looked at from
  * 2026-09-21 (35 days before the window). Each history is one way the one-time money can sit.
+ * A card payment reduced by one-time money only uses up one-time charges made before it (or that day) on the card it
+ * paid, and not already used up by an earlier payment.
  */
 function burnRateHistories() {
   const onCard = { acct: 'demo-card' };
-  const cardPayment = (id, date, dollars) => otherTransaction(id, date, 'Card Payment', -dollars, 'card_payment', 'Card Payment');
+  const onSecondCard = { acct: 'made-card-2' };
+  const cardPayment = (id, date, dollars, card = 'demo-card') => otherTransaction(id, date, 'Card Payment', -dollars, 'card_payment', 'Card Payment', { cp: card });
+  const unnamedCardPayment = (id, date, dollars) => otherTransaction(id, date, 'Card Payment', -dollars, 'card_payment', 'Card Payment');
   return [
     // A one-time purchase from the bank, one on the card paid in the window, one on the card paid in the window but
-    // charged before it, and one not yet paid: only the card payments are reduced, and never below zero.
+    // charged before it, and one not yet paid: the payments are reduced by the 500 they paid off (300 and 200), and
+    // the 120 charged after the last payment is still owed, so it takes nothing off.
     {
       name: 'bank one-time, card one-time paid, card one-time from last month, card one-time not yet paid',
       txns: [
@@ -81,6 +86,47 @@ function burnRateHistories() {
         cardPayment('bz-2', '2026-11-14', 80),
       ],
     },
+    // The payment paid regular charges; the one-time charge came after it and isn't paid yet, so nothing is taken off.
+    {
+      name: 'card one-time charged after the payment',
+      txns: [
+        cardPayment('ba-1', '2026-11-10', 300),
+        oneTimePurchase('ba-2', '2026-11-15', 'Hotel Harbor', 400, 'Travel', onCard),
+      ],
+    },
+    // A payment before the window already paid the one-time charge, so the payment in the window isn't reduced again.
+    {
+      name: 'card one-time paid before the window',
+      txns: [
+        oneTimePurchase('bp-1', '2026-10-01', 'Laptop Store', 300, 'Shopping', onCard),
+        cardPayment('bp-2', '2026-10-15', 300),
+        cardPayment('bp-3', '2026-11-10', 250),
+      ],
+    },
+    // A refund of part of a one-time charge: only what is left of it can be paid off.
+    {
+      name: 'card one-time partly refunded',
+      txns: [
+        oneTimePurchase('bf-1', '2026-10-30', 'Hotel Harbor', 300, 'Travel', onCard),
+        otherTransaction('bf-2', '2026-11-02', 'Hotel Harbor', 100, 'one_off', 'One-time', { ...onCard, was: 'Travel' }),
+        cardPayment('bf-3', '2026-11-10', 250),
+      ],
+    },
+    // Two cards: a payment to one card doesn't pay the other card's one-time charge, and a payment that doesn't
+    // say which card it paid can pay either. A charge and a payment on the same day: the payment can include it.
+    {
+      name: 'two cards, a payment that names no card, and a same-day charge',
+      accounts: true,
+      txns: [
+        oneTimePurchase('bt-1', '2026-11-01', 'SkyLine Airlines', 200, 'Travel', onSecondCard),
+        cardPayment('bt-2', '2026-11-03', 300),
+        cardPayment('bt-3', '2026-11-05', 150, 'made-card-2'),
+        oneTimePurchase('bt-4', '2026-11-12', 'Gadget Shop', 90, 'Shopping', onSecondCard),
+        unnamedCardPayment('bt-5', '2026-11-14', 100),
+        oneTimePurchase('bt-6', '2026-11-18', 'Hotel Harbor', 60, 'Travel', onCard),
+        cardPayment('bt-7', '2026-11-18', 200),
+      ],
+    },
   ];
 }
 
@@ -112,8 +158,10 @@ export default async function exportCore() {
   const oneTimeDatabase = oneTimeMade.database;
 
   const burnRates = [];
+  const secondCard = { id: 'made-card-2', name: 'Second Card', inst: 'Second Card Co', type: 'credit', limit: 1000, bal: -90, avail: 910, as_of: '2026-11-24T08:30' };
+  const withSecondCard = [...readDemoJson('meta.json').accounts, secondCard];
   for (const history of burnRateHistories()) {
-    const made = await madeUpDatabase(history.name, history.txns);
+    const made = await madeUpDatabase(history.name, history.txns, history.accounts ? { accounts: withSecondCard } : {});
     burnRates.push({ input: madeUpInput(made), burnRate: spendable.recentBurnRate(made.database, 30) });
   }
 

@@ -142,6 +142,11 @@ function richTransactions() {
   // Today's spending and a purchase yesterday, so "today" and "yesterday" have something to say.
   txns.push(purchase(nextCode(), '2026-10-16', 'Coffee', 4.25, 'Coffee & Snacks', { time: '08:10' }));
   txns.push(purchase(nextCode(), '2026-10-15', 'Uber', 18.4, 'Transport', { time: '23:50' }));
+  // A one-time purchase in February 2025, before the history's first whole month, so "average per month in 2025"
+  // shows whether its one-time sentence uses the whole months or the whole year; and a refund of a one-time
+  // purchase in August 2026 with none bought that month, so "october vs august" can't show a negative one-time.
+  txns.push(oneTimePurchase('rich-ot-feb', '2025-02-15', 'Gadget Shop', 45, 'Shopping'));
+  txns.push(otherTransaction('rich-ot-aug', '2026-08-10', 'Hotel Harbor', 200, 'one_off', 'One-time', { was: 'Travel' }));
   return txns;
 }
 
