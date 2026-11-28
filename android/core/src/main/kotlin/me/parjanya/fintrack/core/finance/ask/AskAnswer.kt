@@ -198,15 +198,24 @@ private fun answerTotal(context: AnswerContext): AskAnswer {
 }
 
 /**
- * " Plus $389.00 one-time, not counted." for a question about all regular spending in a period that
- * also had one-time purchases. Nothing when the question is narrowed to a subject or to some weekdays
- * (the one-time purchases wouldn't be part of that anyway), or when there were none.
+ * The one-time purchases of the days from `from` to `to`, for a question about all regular spending: 0 when the
+ * question is narrowed to a subject or to some weekdays (the one-time purchases wouldn't be part of that anyway).
  */
-private fun plusOneTime(context: AnswerContext, scope: UsableScope): String {
+private fun oneTimeOfPeriod(context: AnswerContext, from: LocalDate, to: LocalDate): Double {
     val parsed = context.parsed
-    if (parsed.subjects.isNotEmpty() || parsed.weekdayFilter != null) return ""
-    val inPeriod = context.database.transactions.filter { transaction -> transaction.date >= scope.from && transaction.date <= scope.to }
-    val oneTime = summarizeTransactions(context.database, inPeriod).oneTime
+    if (parsed.subjects.isNotEmpty() || parsed.weekdayFilter != null) return 0.0
+    val inPeriod = context.database.transactions.filter { transaction -> transaction.date >= from && transaction.date <= to }
+    return summarizeTransactions(context.database, inPeriod).oneTime
+}
+
+/**
+ * " Plus $389.00 one-time, not counted." for a question about all regular spending in a period that
+ * also had one-time purchases. Nothing when the question is narrowed (see oneTimeOfPeriod), or when there were none.
+ */
+private fun plusOneTime(context: AnswerContext, scope: UsableScope): String = plusOneTime(context, scope.from, scope.to)
+
+private fun plusOneTime(context: AnswerContext, from: LocalDate, to: LocalDate): String {
+    val oneTime = oneTimeOfPeriod(context, from, to)
     return if (oneTime > 0.004) " Plus ${formatMoney(oneTime)} one-time, not counted." else ""
 }
 
@@ -271,9 +280,9 @@ private fun answerShow(context: AnswerContext): AskAnswer {
     val whenText = whenWords(scope.period, parsed.weekdayFilter)
 
     val headline = if (transactions.isNotEmpty()) {
-        "${countOf(transactions.size, "transaction")}$where$whenText, ${formatMoney(spent)} in total."
+        "${countOf(transactions.size, "transaction")}$where$whenText, ${formatMoney(spent)} in total.${plusOneTime(context, scope)}"
     } else {
-        "No transactions$where$whenText."
+        "No transactions$where$whenText.${plusOneTime(context, scope)}"
     }
     val hasRefundInIt = transactions.any { transaction -> wantedSpending(transaction, parsed.subjects) < 0 }
     val evidence = spendingEvidence(context, scope, transactions)
@@ -420,7 +429,7 @@ private fun answerAverage(context: AnswerContext): AskAnswer {
     val evidence = spendingEvidence(context, scope, transactions)
     return AskAnswered(
         intent = context.intent,
-        headline = "You spend about ${formatMoney(average)} a ${unit.word}$where$whenText, averaged over $over.",
+        headline = "You spend about ${formatMoney(average)} a ${unit.word}$where$whenText, averaged over $over.${plusOneTime(context, scope)}",
         rows = listOf(
             AskRow("Spent in total", formatMoney(spent)),
             AskRow(
@@ -488,7 +497,7 @@ private fun averagePerWholeMonths(context: AnswerContext, scope: UsableScope, un
     val evidence = spendingEvidence(context, scope, transactions, rangeFrom, rangeTo)
     return AskAnswered(
         intent = context.intent,
-        headline = "You spend about ${formatMoney(average)} a ${unit.word}$where$whenText, averaged over ${countOf(whole.size, "whole month")} ($monthNames).",
+        headline = "You spend about ${formatMoney(average)} a ${unit.word}$where$whenText, averaged over ${countOf(whole.size, "whole month")} ($monthNames).${plusOneTime(context, rangeFrom, rangeTo)}",
         rows = listOf(
             AskRow("Spent in those months", formatMoney(spent)),
             AskRow("Whole months averaged over", whole.size.toString()),
@@ -748,7 +757,7 @@ private fun answerCompare(context: AnswerContext): AskAnswer {
     }
 
     val whichWay = parsed.options.whichWay
-    val headline: String
+    var headline: String
     if (whichWay != null && difference.change == 0.0) {
         headline = "You spent the same on both: ${formatMoney(first.spent)}$where$periodWords$days."
     } else if (whichWay != null) {
@@ -763,6 +772,8 @@ private fun answerCompare(context: AnswerContext): AskAnswer {
     } else {
         headline = "You spent ${formatMoney(first.spent)}$where ${first.phrase} and ${formatMoney(second.spent)} ${second.phrase}$periodWords$days: ${difference.text} ${second.phrase} than ${first.phrase}."
     }
+
+    if (comparingPeriods) headline += plusOneTimeInBoth(context, first, second)
 
     var firstRow = AskRow(capitalize(first.name), formatMoney(first.spent))
     var secondRow = AskRow(capitalize(second.name), formatMoney(second.spent))
@@ -803,6 +814,17 @@ private fun answerCompare(context: AnswerContext): AskAnswer {
         ),
         note = notes.filter { note -> note.isNotEmpty() }.joinToString(" "),
     )
+}
+
+/**
+ * " Plus $389.00 one-time in March and $0.00 in April, not counted." under a comparison of two periods,
+ * when either had one-time purchases (a period with none is still named, so the sentence is easy to read).
+ */
+private fun plusOneTimeInBoth(context: AnswerContext, first: CompareSide, second: CompareSide): String {
+    val oneTimeFirst = oneTimeOfPeriod(context, first.scope.from, first.scope.to)
+    val oneTimeSecond = oneTimeOfPeriod(context, second.scope.from, second.scope.to)
+    if (oneTimeFirst < 0.004 && oneTimeSecond < 0.004) return ""
+    return " Plus ${formatMoney(oneTimeFirst)} one-time ${first.phrase} and ${formatMoney(oneTimeSecond)} ${second.phrase}, not counted."
 }
 
 /* ---------- money in, invested, saved ---------- */

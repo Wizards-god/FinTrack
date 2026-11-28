@@ -337,6 +337,8 @@ const PLAIN_QUESTIONS = [
   'how many one-time purchases', 'top one-time', 'one-time on weekends', 'one-time coffee', 'one time coffee', 'one-time vs regular spending',
   'how much did I spend on one-time', 'show me one-time purchases', 'one-time purchases in october', 'one-time purchases yesterday', 'one-time in march 0050',
   'one-time budget', 'biggest one-time purchase', 'when was my last one-time purchase', 'one-time purchases last week', 'one-time purchases today',
+  'show my spending in october', 'show my spending in september', 'average per day in october', 'average per week in september', 'average per month in 2025',
+  'compare september and october', 'september vs october', 'october vs august', 'spent more in september or october', 'show food in october',
   'how much can I spend', 'what can I afford', 'how much money do I have left to spend', 'balance', 'spendable', 'what can I spend',
   'what subscriptions do I have', 'recurring', 'my subscriptions', 'memberships', 'subscriptions last month', 'subscriptions in september',
   'how much did I spend on subscriptions in september vs october', 'subscriptions on weekends', 'subscriptions for coffee',

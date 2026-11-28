@@ -48,6 +48,7 @@ class DigestAnswersTest {
         val lines = digests.flatMap { it.list("lines").texts() }
 
         assertTrue(headlines.any { it == "No purchases this week." })
+        assertTrue(headlines.any { it == "No regular purchases this week." })
         assertTrue(headlines.any { it.endsWith("about the same as usual.") })
         assertTrue(headlines.any { it.endsWith("% less than usual.") })
         assertTrue(headlines.any { it.endsWith("% more than usual.") })
@@ -55,6 +56,7 @@ class DigestAnswersTest {
         assertTrue(headlines.any { it.endsWith(" this week.") })
         assertTrue(lines.any { it.startsWith("Top spending: ") })
         assertTrue(lines.any { it.startsWith("Biggest purchase: ") })
+        assertTrue(lines.any { it.startsWith("Plus ") && it.endsWith(" one-time, not counted.") })
         assertTrue(lines.any { it.startsWith("Coming up: ") && it.contains(" due ") })
         assertTrue(lines.any { it.startsWith("Coming up: ") && it.contains(" more charge") })
         assertTrue(lines.any { it.endsWith(" to look at on the Insights page.") })
@@ -69,6 +71,7 @@ class DigestAnswersTest {
         assertEquals("$label from", expected.text("from"), actual.from.toString())
         assertEquals("$label to", expected.text("to"), actual.to.toString())
         assertAmount("$label spent", expected.number("spent"), actual.spent)
+        assertAmount("$label oneTime", expected.number("oneTime"), actual.oneTime)
         assertEquals("$label purchaseCount", expected.whole("purchaseCount"), actual.purchaseCount)
 
         val expectedUsualWeek = expected.numberOrNull("usualWeek")

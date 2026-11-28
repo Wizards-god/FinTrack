@@ -9,6 +9,9 @@
 // is finished, so the "Page 2 of 5" footers can't be added at the end. Instead the whole report is
 // laid out twice. The first pass draws nothing and only counts the pages; the second pass draws
 // for real, with the page count known.
+//
+// A second difference is the same kind: PdfDocument can't make links either, so the pen notes where each
+// link goes and, once the file is written, core/pdf/PdfLinks.kt adds them to it as a PDF update.
 
 package me.parjanya.fintrack.export
 
@@ -33,6 +36,8 @@ import me.parjanya.fintrack.core.finance.netNote
 import me.parjanya.fintrack.core.finance.oneTimeIn
 import me.parjanya.fintrack.core.finance.spendingByMerchant
 import me.parjanya.fintrack.core.finance.summarizeTransactions
+import me.parjanya.fintrack.core.pdf.PdfLink
+import me.parjanya.fintrack.core.pdf.addLinksToPdf
 import me.parjanya.fintrack.core.finance.MerchantSpending
 import me.parjanya.fintrack.core.format.formatDateRange
 import me.parjanya.fintrack.core.format.formatDateWithYear
@@ -41,6 +46,7 @@ import me.parjanya.fintrack.core.format.formatMonthAndYear
 import me.parjanya.fintrack.core.format.formatShortDate
 import me.parjanya.fintrack.core.format.formatSignedMoney
 import me.parjanya.fintrack.core.format.javascriptToFixed
+import java.io.ByteArrayOutputStream
 import java.io.OutputStream
 import java.time.LocalDate
 import java.time.YearMonth
@@ -315,6 +321,9 @@ private class Pen(
     var pageCount = 0
         private set
 
+    /** The clickable rectangles drawn so far, for the PDF update that makes them links once the file is written. */
+    val links = mutableListOf<PdfLink>()
+
     private var page: PdfDocument.Page? = null
     private var canvas: Canvas? = null
 
@@ -339,10 +348,7 @@ private class Pen(
         rect(0f, 0f, PAGE_WIDTH, PAGE_HEIGHT, fill = theme.colors.page)
     }
 
-    /**
-     * "Made with FinTrack · fintrack.parjanya.me", centred under the footer, as on the website's report.
-     * Android's PDF writer can't make links, so the address is plain text (most PDF viewers link it).
-     */
+    /** "Made with FinTrack · fintrack.parjanya.me", centred under the footer, with the address clickable, as on the website's report. */
     private fun drawMadeWithFinTrack() {
         val colors = theme.colors
         val lead = "Made with FinTrack · "
@@ -352,6 +358,16 @@ private class Pen(
         val left = (CONTENT_LEFT + CONTENT_RIGHT) / 2f - (leadWidth + addressWidth) / 2f
         text(left, MADE_WITH_BASELINE, lead, size = size, color = colors.faint)
         text(left + leadWidth, MADE_WITH_BASELINE, WEBSITE_ADDRESS, size = size, color = colors.muted)
+        // The same rectangle as the website's: from the text's top to a little below its baseline.
+        link(left + leadWidth, MADE_WITH_BASELINE - size, addressWidth, size + 2f, "https://$WEBSITE_ADDRESS")
+    }
+
+    /**
+     * Makes a rectangle of the current page clickable, opening [url]. Like everything else its top-left
+     * corner is counted down from the top of the page; the link is written with PDF's own bottom-left origin.
+     */
+    fun link(left: Float, top: Float, width: Float, height: Float, url: String) {
+        links.add(PdfLink(pageIndex = pageCount - 1, left = left, bottom = PAGE_HEIGHT - top - height, width = width, height = height, url = url))
     }
 
     /** Finishes the last page. Call it once, when the report is drawn. */
@@ -536,8 +552,13 @@ fun createSpendingReport(
     // Second pass: draw for real, now that "Page n of m" can say m.
     val document = PdfDocument()
     try {
-        drawReport(Pen(document, theme, footerLabel, countingPen.pageCount))
-        document.writeTo(output)
+        val pen = Pen(document, theme, footerLabel, countingPen.pageCount)
+        drawReport(pen)
+
+        // The file is written to memory first, so the links can be added before it goes to the real output.
+        val written = ByteArrayOutputStream()
+        document.writeTo(written)
+        output.write(addLinksToPdf(written.toByteArray(), pen.links))
     } finally {
         document.close()
     }

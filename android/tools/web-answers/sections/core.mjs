@@ -23,6 +23,67 @@ function oneTimeTransactions() {
   ];
 }
 
+/**
+ * Small histories for "how long it lasts" (the burn rate), which leaves one-time purchases out. The website's clock is
+ * frozen on 2026-11-24, so the window is 2026-10-26 to 2026-11-24, and one-time card charges are looked at from
+ * 2026-09-21 (35 days before the window). Each history is one way the one-time money can sit.
+ */
+function burnRateHistories() {
+  const onCard = { acct: 'demo-card' };
+  const cardPayment = (id, date, dollars) => otherTransaction(id, date, 'Card Payment', -dollars, 'card_payment', 'Card Payment');
+  return [
+    // A one-time purchase from the bank, one on the card paid in the window, one on the card paid in the window but
+    // charged before it, and one not yet paid: only the card payments are reduced, and never below zero.
+    {
+      name: 'bank one-time, card one-time paid, card one-time from last month, card one-time not yet paid',
+      txns: [
+        purchase('br-1', '2026-11-20', 'Corner Shop', 50, 'Groceries'),
+        oneTimePurchase('br-2', '2026-11-10', 'SkyLine Airlines', 1598, 'Travel'),
+        oneTimePurchase('br-3', '2026-11-05', 'Hotel Harbor', 200, 'Travel', onCard),
+        oneTimePurchase('br-4', '2026-10-20', 'Laptop Store', 300, 'Shopping', onCard),
+        oneTimePurchase('br-5', '2026-11-23', 'Gadget Shop', 120, 'Shopping', onCard),
+        cardPayment('br-6', '2026-11-12', 350),
+        cardPayment('br-7', '2026-11-22', 300),
+      ],
+    },
+    // More one-time card money than card payments: the reduction stops at the payments, so nothing goes below zero.
+    {
+      name: 'card one-time bigger than the card payments',
+      txns: [
+        purchase('bb-1', '2026-11-02', 'Corner Shop', 40, 'Groceries'),
+        oneTimePurchase('bb-2', '2026-11-03', 'Hotel Harbor', 900, 'Travel', onCard),
+        cardPayment('bb-3', '2026-11-15', 250),
+      ],
+    },
+    // A one-time card charge from before the 35 days is too old to have been paid in the window.
+    {
+      name: 'card one-time too old to count',
+      txns: [
+        oneTimePurchase('bo-1', '2026-09-20', 'Laptop Store', 700, 'Shopping', onCard),
+        cardPayment('bo-2', '2026-10-28', 400),
+        purchase('bo-3', '2026-11-01', 'Corner Shop', 25, 'Groceries'),
+      ],
+    },
+    // One-time card charges with no card payment at all, and a one-time purchase a day before the window (not in it).
+    {
+      name: 'card one-time with no card payment',
+      txns: [
+        oneTimePurchase('bn-1', '2026-11-08', 'Hotel Harbor', 300, 'Travel', onCard),
+        oneTimePurchase('bn-2', '2026-10-25', 'SkyLine Airlines', 500, 'Travel'),
+        purchase('bn-3', '2026-11-09', 'Corner Shop', 35, 'Groceries'),
+      ],
+    },
+    // Nothing one-time: the pace is what it always was.
+    {
+      name: 'no one-time',
+      txns: [
+        purchase('bz-1', '2026-11-09', 'Corner Shop', 35, 'Groceries'),
+        cardPayment('bz-2', '2026-11-14', 80),
+      ],
+    },
+  ];
+}
+
 export default async function exportCore() {
   const database = await loadDemoDatabase();
   const totals = await importWebModule('finance/totals.js');
@@ -50,7 +111,14 @@ export default async function exportCore() {
   const oneTimeMade = await madeUpDatabase('one-time', oneTimeTransactions(), { categories: categoriesWithoutOneTime });
   const oneTimeDatabase = oneTimeMade.database;
 
+  const burnRates = [];
+  for (const history of burnRateHistories()) {
+    const made = await madeUpDatabase(history.name, history.txns);
+    burnRates.push({ input: madeUpInput(made), burnRate: spendable.recentBurnRate(made.database, 30) });
+  }
+
   save('core.json', {
+    burnRates,
     today,
     transactionIdsNewestFirst: database.transactions.map((transaction) => transaction.id),
     months: database.months,

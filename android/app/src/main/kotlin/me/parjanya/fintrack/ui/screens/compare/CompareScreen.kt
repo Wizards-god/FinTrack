@@ -57,10 +57,13 @@ import me.parjanya.fintrack.core.finance.CategoryChange
 import me.parjanya.fintrack.core.finance.ComparePeriod
 import me.parjanya.fintrack.core.finance.ComparedPeriod
 import me.parjanya.fintrack.core.finance.MerchantChange
+import me.parjanya.fintrack.core.finance.ONE_TIME_CATEGORY
+import me.parjanya.fintrack.core.finance.ONE_TIME_GROUP
 import me.parjanya.fintrack.core.finance.MerchantSpending
 import me.parjanya.fintrack.core.finance.PeriodComparison
 import me.parjanya.fintrack.core.finance.comparePeriods
 import me.parjanya.fintrack.core.finance.groupPaletteSlot
+import me.parjanya.fintrack.core.finance.netNote
 import me.parjanya.fintrack.core.finance.percentChange
 import me.parjanya.fintrack.core.finance.periodFromText
 import me.parjanya.fintrack.core.finance.rangeText
@@ -69,12 +72,14 @@ import me.parjanya.fintrack.core.format.formatMoney
 import me.parjanya.fintrack.core.format.formatMonthAndYear
 import me.parjanya.fintrack.core.format.formatSignedMoney
 import me.parjanya.fintrack.core.format.formatDateWithYear
+import me.parjanya.fintrack.core.roundToCents
 import me.parjanya.fintrack.ui.components.ButtonStyle
 import me.parjanya.fintrack.ui.components.Card
 import me.parjanya.fintrack.ui.components.ColorDot
 import me.parjanya.fintrack.ui.components.EmptyState
 import me.parjanya.fintrack.ui.components.FinTrackButton
 import me.parjanya.fintrack.ui.components.FinTrackScreen
+import me.parjanya.fintrack.ui.components.HatchedDot
 import me.parjanya.fintrack.ui.components.NoteBox
 import me.parjanya.fintrack.ui.components.RowDivider
 import me.parjanya.fintrack.ui.components.SentencePart
@@ -488,8 +493,9 @@ private fun TotalsTiles(comparison: PeriodComparison) {
     }
 
     // One-time purchases are not in "Spent", so when either period has any, each period's total is shown under it.
+    val hasOneTime = a.totals.oneTime > 0.004 || b.totals.oneTime > 0.004
     var oneTimeNote: List<SentencePart>? = null
-    if (a.totals.oneTime > 0.004 || b.totals.oneTime > 0.004) {
+    if (hasOneTime) {
         oneTimeNote = listOf(
             SentencePart("+ "),
             SentencePart(formatMoney(b.totals.oneTime), isAmount = true),
@@ -540,6 +546,8 @@ private fun TotalsTiles(comparison: PeriodComparison) {
                 change = b.totals.net - a.totals.net,
                 goodDirection = GoodDirection.UP,
                 percent = null,
+                // One-time purchases are in net but not in "Spent", so say so when either period has any (as Overview does).
+                oneTimeNote = if (hasOneTime) listOf(SentencePart(netNote(1.0))) else null,
                 isAmount = true,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
@@ -659,17 +667,62 @@ private fun CategoriesCard(comparison: PeriodComparison) {
         title = "By category",
         subtitle = "Gray bar ${comparison.a.shortLabel}, colored bar ${comparison.b.shortLabel} · biggest change first",
     ) {
-        if (categories.isEmpty()) {
+        // The empty state is for when there is no spending of any kind; one-time purchases alone still get their row.
+        val hasOneTime = comparison.a.totals.oneTime > 0.004 || comparison.b.totals.oneTime > 0.004
+        if (categories.isEmpty() && !hasOneTime) {
             EmptyState(title = "No spending in either period", message = "Nothing to compare yet.")
             return@Card
         }
 
         // Every bar is measured against the biggest amount in either period, so the rows can be compared with each other.
-        val largestAmount = maxOf(categories.maxOf { row -> maxOf(row.a, row.b) }, 0.01)
+        val largestAmount = maxOf(categories.maxOfOrNull { row -> maxOf(row.a, row.b) } ?: 0.0, 0.01)
         categories.forEachIndexed { index, row ->
             if (index > 0) RowDivider(Modifier.padding(vertical = 10.dp))
             CategoryRow(row, largestAmount)
         }
+        if (hasOneTime) {
+            if (categories.isNotEmpty()) RowDivider(Modifier.padding(vertical = 10.dp))
+            OneTimeRow(comparison.a, comparison.b)
+        }
+    }
+}
+
+/** The One-time row under the categories: no bars (it isn't regular spending), just both amounts and the change. */
+@Composable
+private fun OneTimeRow(periodA: ComparedPeriod, periodB: ComparedPeriod) {
+    val colors = FinTrackTheme.colors
+    val type = FinTrackTheme.type
+    val oneTimeA = periodA.totals.oneTime
+    val oneTimeB = periodB.totals.oneTime
+    val change = roundToCents(oneTimeB - oneTimeA)
+    val row = CategoryChange(
+        category = ONE_TIME_CATEGORY,
+        group = ONE_TIME_GROUP,
+        a = oneTimeA,
+        b = oneTimeB,
+        change = change,
+        percentChange = percentChange(oneTimeA, change),
+    )
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            HatchedDot(colors.paletteColor(groupPaletteSlot(ONE_TIME_GROUP)))
+            Text(
+                text = ONE_TIME_CATEGORY,
+                style = type.body.copy(fontWeight = FontWeight.Medium),
+                color = colors.text,
+                maxLines = 1,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = "${formatMoney(oneTimeA)} → ${formatMoney(oneTimeB)}",
+                style = type.secondary.copy(fontFeatureSettings = "tnum"),
+                color = colors.muted,
+                modifier = Modifier.hiddenWhenPrivate(),
+            )
+        }
+        CategoryChangeText(row)
+        Text(text = "Not in the categories above", style = type.caption, color = colors.faint)
     }
 }
 

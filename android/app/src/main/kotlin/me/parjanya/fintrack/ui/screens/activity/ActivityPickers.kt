@@ -51,7 +51,7 @@ private val SEARCH_TIPS = listOf(
     ">50  <=20  =12.50  10..50" to "By amount, whether money went out or came in",
     "cat:food" to "A category or a whole group",
     "m:target  acct:card" to "A merchant, an account",
-    "type:refund" to "spend, refund, in, family, income, transfer, card, tuition, invest, void",
+    "type:refund" to "spend, refund, in, family, income, transfer, card, tuition, invest, onetime, void. type:spend doesn’t include one-time purchases",
     "is:flagged" to "Also pending, excluded, in, out",
     "has:receipt" to "Also note, time",
     "on:2026-09-05  month:2026-09" to "A day or a month. Looks through every month",

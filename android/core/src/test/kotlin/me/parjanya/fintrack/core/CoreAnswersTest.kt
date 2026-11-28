@@ -111,11 +111,34 @@ class CoreAnswersTest {
             purchasesUpTo(made.database, farFuture, includeOneTime = true).map { it.transaction.id },
         )
 
-        // One-time money still left the account, so the burn rate counts it.
+        // One-time money is left out of the pace and reported on its own.
         val expectedBurn = oneTime.obj("burnRate")
         val burnRate = recentBurnRate(made.database, today, days = 30)
         assertAmount("burn total", expectedBurn.number("total"), burnRate.total)
+        assertAmount("burn one-time", expectedBurn.number("oneTime"), burnRate.oneTime)
         assertAmount("burn per day", expectedBurn.number("perDay"), burnRate.perDay)
+    }
+
+    @Test
+    fun `the pace leaves one-time purchases out, whichever way they were paid`() {
+        val histories = web.list("burnRates").objects()
+        assertTrue("the answers should hold every way one-time money can sit", histories.size >= 5)
+
+        for (history in histories) {
+            val made = MadeUpDatabase(history.obj("input"))
+            val expected = history.obj("burnRate")
+            // The export script freezes the website's clock on the demo's last day, so both use the same window.
+            val burnRate = recentBurnRate(made.database, today, days = 30)
+            assertAmount("${made.name} total", expected.number("total"), burnRate.total)
+            assertAmount("${made.name} one-time", expected.number("oneTime"), burnRate.oneTime)
+            assertAmount("${made.name} per day", expected.number("perDay"), burnRate.perDay)
+        }
+
+        // The first history, worked out by hand: card payments of 650 are reduced by the 620 of one-time card
+        // charges (the 120 not yet paid included, the cap keeps it from going below zero), the bank trip is left out whole.
+        val first = histories.first().obj("burnRate")
+        assertAmount("hand-worked total", 80.0, first.number("total"))
+        assertAmount("hand-worked one-time", 1598.0 + 620.0, first.number("oneTime"))
     }
 
     @Test

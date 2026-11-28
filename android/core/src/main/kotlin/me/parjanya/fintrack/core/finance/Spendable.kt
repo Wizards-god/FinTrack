@@ -40,9 +40,14 @@ fun spendableMoney(database: Database): SpendableMoney {
     return SpendableMoney(bankAccounts, creditCards, cash, owed, spendable = roundToCents(cash - owed))
 }
 
+/** How far before the window a one-time card charge can sit and still be paid off inside it (a card bill covers about a month of charges). */
+private const val CARD_CHARGE_LOOKBACK_DAYS = 35L
+
 data class BurnRate(
-    /** Money that left your bank accounts over the window. */
+    /** Money that left your bank accounts for regular purchases and card bills over the window. */
     val total: Double,
+    /** The one-time money taken out of the count, for the "not counting $X one-time" note. */
+    val oneTime: Double,
     val perDay: Double,
     val days: Int,
     val start: LocalDate,
@@ -50,30 +55,46 @@ data class BurnRate(
 )
 
 /**
- * Money that left your bank accounts for purchases and card bills over the last `days` days, ending today.
+ * Money that left your bank accounts for regular purchases and card bills over the last `days` days, ending today.
  * Card charges count when you pay the card, not when you swipe, so nothing is counted twice.
  * Transfers between your own accounts, tuition and investing aren't counted at all.
+ *
+ * One-time purchases are left out, so one big trip doesn't make the money look like it runs out in days:
+ *   - one made straight from a bank account is simply not counted;
+ *   - one put on the card is inside the card payments, so those payments are reduced by the one-time card
+ *     money (charges minus refunds), never by more than the card payments of the window, and never below zero.
+ *     A one-time charge that isn't paid yet is already in what you owe on the card, so nothing is left to remove.
+ * The card charges looked at start 35 days before the window, so a payment early in the window that covers
+ * last month's one-time charge is reduced too.
  */
 fun recentBurnRate(database: Database, today: LocalDate, days: Int = 30): BurnRate {
     val end = today
     val start = today.minusDays((days - 1).toLong())
+    val cardChargesFrom = start.minusDays(CARD_CHARGE_LOOKBACK_DAYS)
 
-    var leftYourAccounts = 0.0
+    var regularPurchases = 0.0 // bank purchases, one-time ones left out
+    var cardPayments = 0.0
+    var bankOneTime = 0.0
+    var cardOneTime = 0.0 // one-time charges (minus refunds) on the card, from 35 days before the window
     for (transaction in database.transactions) {
-        if (transaction.date < start || transaction.date > end) continue
+        if (transaction.date > end) continue
         val account = database.accounts[transaction.accountId]
-        if (account != null && account.isCreditCard) continue
+        val onCard = account != null && account.isCreditCard
+        val inWindow = transaction.date >= start
 
         for (part in transaction.parts) {
-            // One-time purchases left your account just like any other purchase.
-            if (part.kind.isSpending || part.kind.isOneTime) {
-                leftYourAccounts += -part.amount
-            } else if (part.kind == Kind.CARD_PAYMENT && part.amount < 0) {
-                leftYourAccounts += -part.amount
+            if (part.kind.isOneTime) {
+                if (onCard && transaction.date >= cardChargesFrom) cardOneTime += -part.amount
+                else if (!onCard && inWindow) bankOneTime += -part.amount
+            } else if (!onCard && inWindow) {
+                if (part.kind.isSpending) regularPurchases += -part.amount
+                else if (part.kind == Kind.CARD_PAYMENT && part.amount < 0) cardPayments += -part.amount
             }
         }
     }
 
-    val total = roundToCents(maxOf(leftYourAccounts, 0.0))
-    return BurnRate(total = total, perDay = roundToCents(total / days), days = days, start = start, end = end)
+    val removedFromCardPayments = minOf(maxOf(cardOneTime, 0.0), cardPayments)
+    val total = roundToCents(maxOf(regularPurchases + cardPayments - removedFromCardPayments, 0.0))
+    val oneTime = roundToCents(maxOf(bankOneTime, 0.0) + removedFromCardPayments)
+    return BurnRate(total = total, oneTime = oneTime, perDay = roundToCents(total / days), days = days, start = start, end = end)
 }
