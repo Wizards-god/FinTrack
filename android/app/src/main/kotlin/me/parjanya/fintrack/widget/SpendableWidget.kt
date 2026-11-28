@@ -91,7 +91,8 @@ private fun SpendableContent(figures: SpendableFigures, palette: WidgetPalette, 
         // One cell tall: Spendable at the left, this month's spending at the right.
         Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = GlanceModifier.defaultWeight()) {
-                WidgetLabel("Spendable", palette, compact = true, freshness = freshness)
+                // "as of" follows the label here: at the far right it ran into "Spent in November".
+                WidgetLabel("Spendable", palette, compact = true, freshness = freshness, freshnessBesideLabel = true)
                 Text(text = figures.spendable, style = bigNumberStyle, maxLines = 1)
             }
             Column(horizontalAlignment = Alignment.End) {

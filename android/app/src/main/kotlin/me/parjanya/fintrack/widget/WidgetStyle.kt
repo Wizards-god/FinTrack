@@ -206,7 +206,8 @@ fun NotConnectedYet(palette: WidgetPalette) {
 /**
  * The small label at the top of a widget: "Spendable", "Budgets"… Quiet, the way One UI labels its widgets.
  * When [freshness] is given, "as of Tue" sits at the right end of the same line, grey, or amber when the
- * data is late.
+ * data is late. With [freshnessBesideLabel] it follows the label instead ("Spendable · as of 1:20 am"),
+ * for a label that shares its row with another column, where the right end would run into it.
  */
 @Composable
 fun WidgetLabel(
@@ -215,6 +216,7 @@ fun WidgetLabel(
     modifier: GlanceModifier = GlanceModifier,
     compact: Boolean = false,
     freshness: DataFreshness? = null,
+    freshnessBesideLabel: Boolean = false,
 ) {
     val label = TextStyle(color = palette.muted, fontSize = if (compact) 13.sp else 15.sp, fontWeight = FontWeight.Medium)
     if (freshness == null) {
@@ -222,10 +224,19 @@ fun WidgetLabel(
         return
     }
 
+    val freshnessStyle = TextStyle(color = if (freshness.isLate) palette.warning else palette.muted, fontSize = 12.sp)
+    if (freshnessBesideLabel) {
+        Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+            Text(text = text, style = label, maxLines = 1)
+            Text(text = " · ${freshness.text}", style = freshnessStyle, maxLines = 1)
+        }
+        return
+    }
+
     Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(text = text, style = label, maxLines = 1)
         Spacer(GlanceModifier.defaultWeight())
-        Text(text = freshness.text, style = TextStyle(color = if (freshness.isLate) palette.warning else palette.muted, fontSize = 12.sp), maxLines = 1)
+        Text(text = freshness.text, style = freshnessStyle, maxLines = 1)
     }
 }
 
