@@ -36,12 +36,19 @@ data class ConfirmAction(
 )
 
 /**
+ * @param content something to show between the message and the buttons (a row of thumbnails), or nothing
  * @param actions the buttons, top to bottom; each runs, then the sheet closes
  * @param onDismiss the sheet should close (swiped away, tapped outside, or after a button)
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ConfirmSheet(title: String, message: String, actions: List<ConfirmAction>, onDismiss: () -> Unit) {
+fun ConfirmSheet(
+    title: String,
+    message: String,
+    actions: List<ConfirmAction>,
+    onDismiss: () -> Unit,
+    content: (@Composable () -> Unit)? = null,
+) {
     val colors = FinTrackTheme.colors
     val type = FinTrackTheme.type
 
@@ -74,6 +81,7 @@ fun ConfirmSheet(title: String, message: String, actions: List<ConfirmAction>, o
         ) {
             Text(text = title, style = type.cardTitle, color = colors.text)
             Text(text = message, style = type.body, color = colors.text)
+            content?.invoke()
 
             Column(modifier = Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 for (action in actions) {

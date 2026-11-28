@@ -84,6 +84,8 @@ import me.parjanya.fintrack.ui.screens.flow.FlowScreen
 import me.parjanya.fintrack.ui.screens.insights.InsightsScreen
 import me.parjanya.fintrack.ui.screens.overview.OverviewScreen
 import me.parjanya.fintrack.ui.screens.review.ReviewScreen
+import me.parjanya.fintrack.ui.screens.share.ShareScreenshotsSheet
+import me.parjanya.fintrack.ui.screens.share.uploadingBanner
 import me.parjanya.fintrack.ui.screens.spendable.SpendableScreen
 import me.parjanya.fintrack.ui.screens.transaction.TransactionSheet
 import me.parjanya.fintrack.ui.theme.FinTrackTheme
@@ -179,6 +181,8 @@ fun AppFrame(
     val notes by viewModel.notes.collectAsStateWithLifecycle()
     val waitingOnPhone by viewModel.waitingOnPhone.collectAsStateWithLifecycle()
     val needsSignIn by viewModel.needsSignIn.collectAsStateWithLifecycle()
+    val sharedScreenshots by viewModel.sharedScreenshotsToConfirm.collectAsStateWithLifecycle()
+    val uploadProgress by viewModel.uploadProgress.collectAsStateWithLifecycle()
 
     // The notices every page shows under its title: offline, the sync's alerts, a late sync, an incomplete
     // download, a saved copy.
@@ -208,6 +212,9 @@ fun AppFrame(
             },
         )
     }
+    // "Uploading screenshots, 2 of 5" shows at the top of every page while files are going up.
+    val progress = uploadProgress
+    val bannersWithProgress = if (progress == null) banners else banners + uploadingBanner(progress)
     val page = PageContext(
         database = ready.database,
         settings = ready.settings,
@@ -255,7 +262,7 @@ fun AppFrame(
         CompositionLocalProvider(
             LocalBottomClearance provides tabBarClearance,
             LocalAmountsHidden provides preferences.amountsHidden,
-            LocalBanners provides banners,
+            LocalBanners provides bannersWithProgress,
         ) {
             NavHost(
                 navController = navController,
@@ -356,6 +363,16 @@ fun AppFrame(
 
             if (isExporting) {
                 ExportSheet(page = page, onDismiss = { isExporting = false })
+            }
+
+            // Images or PDFs shared to FinTrack: asks whether to upload them (they are already copied onto the phone).
+            if (sharedScreenshots.isNotEmpty()) {
+                ShareScreenshotsSheet(
+                    screenshots = sharedScreenshots,
+                    copyOf = viewModel::copyOf,
+                    onUpload = viewModel::uploadSharedScreenshots,
+                    onCancel = viewModel::cancelSharedScreenshots,
+                )
             }
         }
     }

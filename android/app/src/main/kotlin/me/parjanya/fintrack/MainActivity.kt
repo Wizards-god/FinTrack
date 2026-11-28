@@ -4,6 +4,8 @@ package me.parjanya.fintrack
 
 import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -24,8 +26,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.core.content.ContextCompat
 import android.widget.Toast
 import androidx.fragment.app.FragmentActivity
+import me.parjanya.fintrack.data.RememberedSource
 import me.parjanya.fintrack.security.LockScreen
 import me.parjanya.fintrack.security.canLockApp
 import me.parjanya.fintrack.security.showUnlockPrompt
@@ -94,6 +98,27 @@ class MainActivity : FragmentActivity() {
             val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
                 viewModel.setNotificationsEnabled(granted)
             }
+            // Short messages from the view model ("Uploaded 5 screenshots. Tonight's sync reads them.") as toasts.
+            LaunchedEffect(Unit) {
+                viewModel.messages.collect { message -> Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show() }
+            }
+
+            // The "nightly sync didn't run" heads-up and the "sign in again" notice need the same permission as the
+            // morning summary, so it is asked for once, after Google Drive is connected (or on the next start-up if
+            // that was never done). The answer is not used for anything: a "no" is remembered and never asked again.
+            val askedAboutNotificationsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+            val isLocked = appLock.isLocked && loadedPreferences.appLockEnabled
+            val isReadyWithDrive = state is AppState.Ready && loadedPreferences.rememberedSource == RememberedSource.DRIVE
+            LaunchedEffect(isReadyWithDrive, isLocked, consentScreen, loadedPreferences.notificationPermissionAsked) {
+                if (!isReadyWithDrive || isLocked || consentScreen != null || loadedPreferences.notificationPermissionAsked) return@LaunchedEffect
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return@LaunchedEffect // older Android allows them already
+
+                // Remembered before asking, so that however it is answered (or if the app is closed meanwhile) it is asked once.
+                viewModel.onNotificationPermissionAsked()
+                val alreadyAllowed = ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                if (!alreadyAllowed) askedAboutNotificationsLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+
             val setNotificationsEnabled: (Boolean) -> Unit = { enabled ->
                 val mustAskFirst = enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                 if (mustAskFirst) {
@@ -208,6 +233,13 @@ class MainActivity : FragmentActivity() {
      * "Note for tonight" shortcut (fintrack://open/note) open Review with Write a note.
      */
     private fun askedFor(intent: Intent?) {
+        // Images or a PDF shared to FinTrack: copied onto the phone, then a sheet asks whether to upload them.
+        val sharedFiles = sharedFilesIn(intent)
+        if (sharedFiles.isNotEmpty()) {
+            viewModel.receiveShare(sharedFiles)
+            return
+        }
+
         val sharedText = if (intent?.action == Intent.ACTION_SEND) intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() else null
         if (sharedText != null) {
             pendingLink = Route.Review
@@ -222,6 +254,28 @@ class MainActivity : FragmentActivity() {
             return
         }
         routeForLink(link)?.let { route -> pendingLink = route }
+    }
+
+    /** The files a share carries (ACTION_SEND for one, ACTION_SEND_MULTIPLE for several), or none when it is text or something else. */
+    private fun sharedFilesIn(intent: Intent?): List<Uri> {
+        if (intent == null) return emptyList()
+        if (intent.action != Intent.ACTION_SEND && intent.action != Intent.ACTION_SEND_MULTIPLE) return emptyList()
+
+        val uris = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (intent.action == Intent.ACTION_SEND_MULTIPLE) {
+                intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+            } else {
+                listOfNotNull(intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java))
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            if (intent.action == Intent.ACTION_SEND_MULTIPLE) {
+                intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
+            } else {
+                listOfNotNull(intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
+            }
+        }
+        return uris
     }
 
     override fun onStart() {

@@ -213,10 +213,19 @@ private fun MoneyInVsSpendingCard(months: List<MonthTotals>) {
     Card(title = "Money in vs spending", subtitle = "Per month, newest first") {
         months.asReversed().forEachIndexed { index, month ->
             if (index > 0) RowDivider(Modifier.padding(vertical = 6.dp))
-            val net = month.moneyIn - month.spent
+            // The spending line is everything that went out, so what's kept agrees with the Net tile.
+            val wentOut = month.spent + month.oneTime
+            val net = month.moneyIn - wentOut
             LabelValueRow(label = formatMonthAndYear(month.month), value = "", isStrong = true)
             LabelValueRow(label = "Money in", value = formatMoney(month.moneyIn), isAmount = true, valueColor = colors.positive)
-            LabelValueRow(label = "Spent", value = formatMoney(month.spent), isAmount = true)
+            LabelValueRow(label = "Spent", value = formatMoney(wentOut), isAmount = true)
+            if (month.oneTime > 0.004) {
+                SentenceWithAmounts(
+                    parts = listOf(SentencePart("incl. "), SentencePart(formatMoney(month.oneTime), isAmount = true), SentencePart(" one-time")),
+                    style = FinTrackTheme.type.caption,
+                    color = colors.faint,
+                )
+            }
             LabelValueRow(
                 label = if (net >= 0) "Kept" else "Ran over",
                 value = formatMoney(kotlin.math.abs(net)),

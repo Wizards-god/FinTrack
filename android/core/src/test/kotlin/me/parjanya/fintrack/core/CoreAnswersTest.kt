@@ -12,6 +12,7 @@ import me.parjanya.fintrack.core.finance.cardCoverage
 import me.parjanya.fintrack.core.finance.firstTransactionDate
 import me.parjanya.fintrack.core.finance.hasOneTimePart
 import me.parjanya.fintrack.core.finance.monthlyTotals
+import me.parjanya.fintrack.core.finance.netNote
 import me.parjanya.fintrack.core.finance.oneTimeIn
 import me.parjanya.fintrack.core.finance.paceAgainstLastMonth
 import me.parjanya.fintrack.core.finance.purchasesUpTo
@@ -25,6 +26,7 @@ import me.parjanya.fintrack.core.finance.summarizeTransactions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 import java.time.YearMonth
@@ -174,9 +176,26 @@ class CoreAnswersTest {
             val row = rows[index]
             assertEquals(expected.text("month"), row.month.toString())
             assertAmount("${row.month} spent", expected.number("spent"), row.spent)
+            assertAmount("${row.month} oneTime", expected.number("oneTime"), row.oneTime)
             assertAmount("${row.month} moneyIn", expected.number("moneyIn"), row.moneyIn)
             assertAmountsByKey("${row.month} spentByGroup", expected.getValue("spentByGroup").asNumberPairs(), row.spentByGroup)
         }
+    }
+
+    @Test
+    fun `the note under Net says when one-time purchases are included`() {
+        val expected = web.obj("netNotes")
+        assertEquals(expected.text("withoutOneTime"), netNote(0.0))
+        assertEquals(expected.text("withOneTime"), netNote(12.5))
+    }
+
+    @Test
+    fun `net is money in minus spending and one-time purchases`() {
+        // The made-up history holds one-time purchases, so its net is not simply money in minus spending.
+        val made = MadeUpDatabase(web.obj("oneTime").obj("input"))
+        val totals = summarizeTransactions(made.database, made.database.transactions)
+        assertTrue("the made-up history needs some one-time spending", totals.oneTime > 0)
+        assertAmount("net", totals.moneyIn - totals.spent - totals.oneTime, totals.net)
     }
 
     @Test

@@ -38,6 +38,8 @@ import me.parjanya.fintrack.core.format.formatMonthAndYear
 import me.parjanya.fintrack.core.format.formatShortMonthName
 import me.parjanya.fintrack.core.format.formatSignedMoney
 import me.parjanya.fintrack.ui.components.LocalAmountsHidden
+import me.parjanya.fintrack.ui.components.SentencePart
+import me.parjanya.fintrack.ui.components.SentenceWithAmounts
 import me.parjanya.fintrack.ui.components.hiddenWhenPrivate
 import me.parjanya.fintrack.ui.components.pressable
 import me.parjanya.fintrack.ui.theme.FinTrackTheme
@@ -67,7 +69,9 @@ fun MonthColumns(months: List<YearMonthRow>, modifier: Modifier = Modifier) {
     val moneyInColor = colors.paletteColor(3)
     val spentColor = colors.paletteColor(2)
 
-    val tallest = remember(months) { maxOf(months.maxOfOrNull { month -> maxOf(month.moneyIn, month.spent) } ?: 0.0, 0.01) }
+    // The spending column is everything that went out (one-time purchases included), so its difference
+    // agrees with the Left over tile.
+    val tallest = remember(months) { maxOf(months.maxOfOrNull { month -> maxOf(month.moneyIn, month.spent + month.oneTime) } ?: 0.0, 0.01) }
     var selectedMonth by remember(months) { mutableStateOf<YearMonth?>(null) }
     val amountsAreHidden = LocalAmountsHidden.current
 
@@ -78,7 +82,7 @@ fun MonthColumns(months: List<YearMonthRow>, modifier: Modifier = Modifier) {
                 val spokenLabel = if (amountsAreHidden) {
                     formatMonthAndYear(month.month)
                 } else {
-                    "${formatMonthAndYear(month.month)}, money in ${formatMoney(month.moneyIn)}, spending ${formatMoney(month.spent)}"
+                    "${formatMonthAndYear(month.month)}, money in ${formatMoney(month.moneyIn)}, spending ${formatMoney(month.spent + month.oneTime)}"
                 }
 
                 Column(
@@ -114,7 +118,7 @@ fun MonthColumns(months: List<YearMonthRow>, modifier: Modifier = Modifier) {
                                     )
                                 }
                                 drawColumn(month.moneyIn, pairLeft, moneyInColor)
-                                drawColumn(month.spent, pairLeft + columnWidth + GAP_BETWEEN_COLUMNS.toPx(), spentColor)
+                                drawColumn(month.spent + month.oneTime, pairLeft + columnWidth + GAP_BETWEEN_COLUMNS.toPx(), spentColor)
 
                                 // The baseline the columns stand on.
                                 drawLine(colors.axisLine, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = 1.dp.toPx())
@@ -164,15 +168,17 @@ private fun SelectedMonthDetails(month: YearMonthRow, moneyInColor: androidx.com
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(modifier = Modifier.size(8.dp).clip(RoundedCornerShape(2.dp)).drawBehind { drawRect(spentColor) })
-            Text(
-                text = "Spending ${formatMoney(month.spent)}",
-                style = type.secondary,
-                color = colors.muted,
-                modifier = Modifier.hiddenWhenPrivate(),
-            )
+            // "Spending $X (incl. $Y one-time)": only the amounts blur under Hide amounts.
+            val spendingParts = mutableListOf(SentencePart("Spending "), SentencePart(formatMoney(month.spent + month.oneTime), isAmount = true))
+            if (month.oneTime > 0.004) {
+                spendingParts.add(SentencePart(" (incl. "))
+                spendingParts.add(SentencePart(formatMoney(month.oneTime), isAmount = true))
+                spendingParts.add(SentencePart(" one-time)"))
+            }
+            SentenceWithAmounts(parts = spendingParts, style = type.secondary, color = colors.muted)
         }
         Text(
-            text = "Difference ${formatSignedMoney(month.moneyIn - month.spent)}",
+            text = "Difference ${formatSignedMoney(month.moneyIn - month.spent - month.oneTime)}",
             style = type.secondary,
             color = colors.faint,
             modifier = Modifier.hiddenWhenPrivate(),

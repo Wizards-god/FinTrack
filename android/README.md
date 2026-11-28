@@ -124,10 +124,18 @@ and notes haven't reached Drive and offers **Send first** (runs the sync, signs 
 A one-off spend (a plane ticket, say) would distort the month, so it lives in its own **One-time**
 category with its own kind, `one_off`, and stays out of spent this month, per day, pace, projection,
 budgets, the forecast, streaks and the unusual-activity baselines. It still shows beside them, in the
-website's words: "+ $389.00 one-time" under Spent on Overview (a link to those purchases), a hatched
-**One-time** row under *Where it went* ("Not in the totals above"), a note on the Budgets card, Activity's
+website's words: "+ $389.00 one-time" under Spent on Overview (a link to those purchases), a **One-time**
+row under *Where it went* ("Not in the totals above"), a note on the Budgets card, Activity's
 summary line, Flow, Compare, the merchant page, the year in review, the PDF and Ask ("how much one-time
 this month"). It still counts as money that left your accounts, so the card check and Spendable stay right.
+
+- **Net counts it.** Net is money in minus spending minus one-time purchases: it is about all the money in
+  and out. Overview's Net, Compare's Net, the year's Left over, the PDF's Net and Ask's "saved / left over"
+  answer all follow, and the note under Net reads "Money in minus spending, one-time included" when the period
+  has one-time spending. In *Money in vs spending* (Flow, and the year's month by month) the spending column
+  is spending plus one-time ("Spending $X (incl. $Y one-time)"), so its difference agrees with Net.
+- **The One-time row has no bar** (Overview, the PDF). The other categories' bars are scaled to the largest
+  regular category only, so a huge one-time purchase never shrinks them.
 
 - A one-time purchase remembers the category it came from (`was` in the database): "One-time · was Travel".
   **Edit** can move any purchase into One-time and back (it offers *Move back to Travel*), and an
@@ -164,6 +172,11 @@ image) and an **Open receipt** button that opens the file in Drive.
 Once Google Drive is connected, the app downloads the database by itself every morning at about 5 am
 (the nightly job finishes around 1 am), with the app closed. Android picks the exact minute to save
 battery, and waits for a connection. Opening the app syncs again if the copy is more than 10 minutes old.
+
+Android's "Allow FinTrack to send notifications?" is asked once, right after Google Drive is connected (or at the
+next start-up, if Drive was connected before this was added), because the "nightly sync didn't run" heads-up
+and the "sign in again" notice need it too. A "no" is remembered and not asked again; **Accounts → Morning
+summary** asks on its own if you switch it on later.
 
 Turn on **Accounts → Morning summary** and a notification follows each sync, with the same words as
 the ntfy message from `sync/morning_notification.py` (a test checks they match).
@@ -244,6 +257,27 @@ the same as a `.txt` dropped in the FinTrack folder: "The cash deposit on Aug 17
 
 The nightly runbook needs no change: a `.txt` whose name doesn't start with "FinTrack app" is already
 treated as an override note.
+
+## Share to FinTrack
+
+Share screenshots (a card's activity, say) or a receipt PDF to FinTrack from the gallery, a banking app or
+a browser, one or many, and they go into the FinTrack folder in Drive, the inbox tonight's sync reads. Text
+shared to FinTrack still opens *Write a note*.
+
+- A sheet asks **"Upload 5 screenshots to FinTrack?"**, with a small picture of each, and **Upload** or
+  **Cancel**. Each file keeps its own name (a clash with a file already there becomes `Screenshot (2).png`)
+  and its real type. Up to 50 at a time; anything that isn't an image or a PDF is left out.
+- Nothing is lost: before the sheet even appears, every file is copied into the app's private storage
+  (the gallery's `content://` addresses stop working later). **Cancel** deletes the copies.
+- Uploading needs `drive.file`, the same permission as saving notes and edits: Google asks once.
+- What can't go now (offline, sign-in needed) waits on the phone and goes at the next sync, the 5 am one
+  included, like edits and notes. A notice at the top of every page shows the progress ("Uploading
+  screenshots, 2 of 5 done."), then a toast says "Uploaded 5 screenshots. Tonight's sync reads them." and the
+  copies are deleted from the phone. Sign out warns about screenshots that haven't gone, as it does for notes.
+- Without Drive connected the app says "Connect Google Drive to upload screenshots." (in the demo, "In the
+  demo, nothing is uploaded.") and keeps nothing.
+- The website has the same thing as **Review → Add screenshots**, which uploads the files you choose
+  straight away.
 
 ## Bixby
 
@@ -333,6 +367,14 @@ GitHub CLI signed in:
 gh secret set ANDROID_DEBUG_KEYSTORE --repo Wizards-god/FinTrack --body ([Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:USERPROFILE\.android\debug.keystore")))
 ```
 
+**Keep a copy of `%USERPROFILE%\.android\debug.keystore` somewhere safe and private**: a password
+manager's file attachment, or an encrypted USB drive. Not in the repository, and not in plain cloud storage.
+It is the only copy of the key. Losing it (a reinstalled Windows, a new PC) means a new key, and a new key has
+a new SHA-1, so Google sign-in stops working until you add a new Android client for that SHA-1 in Google
+Cloud (see *Connecting Google Drive*), and the phone needs FinTrack uninstalled once before a build signed
+with the new key will install. Uninstalling clears the app's data, so anything still waiting on the phone
+(notes, edits, screenshots) should be sent first.
+
 Without it the workflow stops with a message saying so, and it also stops if the secret holds any key
 but the one above (it compares the key's SHA-1 with `16:1A:6B:…:92:91` before building). The key is
 handed to Gradle by its path (`-Pfintrack.keystore`), because Gradle on GitHub's servers would
@@ -361,8 +403,8 @@ merchants, Compare, Flow, moves between accounts, changes and settings made in t
 activity, marked as fine, this week, no-spend streaks, subscriptions, the year in review, *What could
 that have been?*, Ask (about 9,300 questions over nine databases), one-time purchases (the kind, moving in and out, totals, anomalies, Ask), the verse shuffle, JavaScript-style rounding, the notices at the top of pages, and the morning
 summary (against the Python script, including a missed night), the "Couldn't apply" card (which refusals
-show, their words and titles), the download checks, the widgets' "as of" line, and the words for what is
-waiting on the phone.
+show, their words and titles), the download checks, the widgets' "as of" line, the words for what is
+waiting on the phone (screenshots included), and the rules for shared screenshots (which files, unique names).
 
 The app keeps its own copies of the website's demo data (`app/src/main/assets/demo`) and verse list
 (`app/src/main/assets/verses.json`), so it builds without the website. When either changes on `main`,
@@ -384,6 +426,7 @@ android/
     notify/Notifier.kt       notifications, and the lock-screen check
     notify/HeadsUps.kt       which heads-ups are due after a sync (unusual activity, budgets, forecast)
     data/Notes.kt            notes for the nightly sync: kept on the phone, sent to the FinTrack folder
+    data/ScreenshotQueue.kt  images and PDFs shared to FinTrack: copied onto the phone, then uploaded to Drive
     data/EditQueues.kt       edits made in the app that haven't reached Drive yet
     export/                  the PDF spending report, and the sheet that makes and shares it
     security/                Lock FinTrack: the fingerprint prompt and the lock screen

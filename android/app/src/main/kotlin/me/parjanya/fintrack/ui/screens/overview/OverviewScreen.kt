@@ -43,6 +43,7 @@ import me.parjanya.fintrack.core.finance.Pace
 import me.parjanya.fintrack.core.finance.SubscriptionAlert
 import me.parjanya.fintrack.core.finance.SubscriptionAlertType
 import me.parjanya.fintrack.core.finance.monthlyTotals
+import me.parjanya.fintrack.core.finance.netNote
 import me.parjanya.fintrack.core.finance.subscriptionWatch
 import me.parjanya.fintrack.core.finance.Period
 import me.parjanya.fintrack.core.finance.Totals
@@ -319,7 +320,7 @@ private fun StatTiles(page: PageContext, totals: Totals) {
             StatTile(
                 label = "Net",
                 value = formatSignedMoney(totals.net),
-                note = "Money in minus spending",
+                note = netNote(totals.oneTime),
                 valueColor = if (totals.net > 0) colors.positive else colors.text,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )

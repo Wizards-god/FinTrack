@@ -7,7 +7,10 @@
     <!-- Knowing whether the phone is online, for the "You're offline" banner. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
-    <!-- The morning summary. Android asks you before the first one (Accounts > Morning summary). -->
+    <!--
+        The morning summary, and the heads-ups ("the nightly sync didn't run", "sign in again"). Android asks you once,
+        after Google Drive is connected; Accounts > Morning summary asks again only if you switch the summary on.
+    -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!--
@@ -87,6 +90,18 @@
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
+            </intent-filter>
+
+            <!--
+                Images and PDFs shared to FinTrack (a screenshot of a card's activity, a receipt) open a sheet that
+                asks whether to upload them to the FinTrack folder in Drive (MainActivity.askedFor, data/ScreenshotQueue.kt).
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="application/pdf" />
             </intent-filter>
 
             <!-- The shortcuts shown when you press and hold the app icon. -->

@@ -98,6 +98,10 @@ class DailySyncWorker(context: Context, parameters: WorkerParameters) : Coroutin
             if (app.notes.all.value.isNotEmpty()) {
                 runCatching { app.notes.sendAndCheck(DriveClient(token), data.database.folderId) }
             }
+            // And screenshots shared to FinTrack that couldn't go at the time (offline, sign-in needed).
+            if (preferences.savingAllowed && app.screenshots.waitingCount() > 0) {
+                runCatching { app.screenshots.sendAll(DriveClient(token), data.database.folderId) }
+            }
             // The same for edits made in the app (a category, a budget…) that couldn't go at the time.
             if (preferences.savingAllowed && app.repository.hasEditsToSend()) {
                 runCatching { app.repository.sendEdits(token) }

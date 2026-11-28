@@ -75,6 +75,8 @@ export default async function exportCore() {
       pace: totals.paceAgainstLastMonth(database, month),
     })),
     monthlyTotals: totals.monthlyTotals(database).map((row) => ({ ...row, spentByGroup: pairs(row.spentByGroup) })),
+    // The note under a Net figure, without and with one-time purchases.
+    netNotes: { withoutOneTime: totals.netNote(0), withOneTime: totals.netNote(12.5) },
     spendable: { cash: money.cash, owed: money.owed, spendable: money.spendable },
     burnRate: spendable.recentBurnRate(database, 30),
     cardCoverage: card.cardCoverage(database),

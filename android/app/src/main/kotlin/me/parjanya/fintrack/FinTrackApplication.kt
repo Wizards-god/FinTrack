@@ -14,6 +14,7 @@ import me.parjanya.fintrack.data.AppPreferences
 import me.parjanya.fintrack.data.DatabaseRepository
 import me.parjanya.fintrack.data.EditQueues
 import me.parjanya.fintrack.data.Notes
+import me.parjanya.fintrack.data.ScreenshotQueue
 import me.parjanya.fintrack.data.SentItems
 import me.parjanya.fintrack.data.drive.GoogleAuth
 import me.parjanya.fintrack.export.forgetOldReports
@@ -28,6 +29,7 @@ class FinTrackApplication : Application() {
     val googleAuth: GoogleAuth by lazy { GoogleAuth(this) }
     val notifier: Notifier by lazy { Notifier(this) }
     val notes: Notes by lazy { Notes(this, sentItems) }
+    val screenshots: ScreenshotQueue by lazy { ScreenshotQueue(this) }
 
     /** Work that belongs to the whole process rather than to one screen. */
     private val processScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
