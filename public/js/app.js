@@ -34,6 +34,7 @@ import { removeAmountTooltips, togglePrivacy } from './ui/privacy.js';
 import { bannersHtml, shellHtml } from './ui/shell.js';
 import { applyTheme, goToNextTheme, matchBrowserBarToTheme, themeFollowsDevice } from './ui/theme-switch.js';
 import { closeTransactionSheet, isSheetOpen, openTransactionSheet } from './ui/transaction-sheet.js';
+import { siteFooterHtml } from './ui/site-footer.js';
 import { verseActions, verseFooterHtml } from './ui/verse.js';
 import { welcomeHtml } from './ui/welcome.js';
 import { accountsPage } from './views/accounts.js';
@@ -289,7 +290,7 @@ function render() {
   // The notices sit in their own box, so they can be redrawn without touching the page below (refreshBanners).
   // Arriving somewhere gets a new verse at the foot. A redraw of the same page (a sync, a new month) keeps the one you were reading.
   const verse = verseFooterHtml({ pickNew: arrivedSomewhereNew });
-  pageElement.innerHTML = `<div id="banners">${bannersHtml(state.database, { downloadLooksIncomplete: state.downloadLooksIncomplete })}</div>` + header + page.html + verse;
+  pageElement.innerHTML = `<div id="banners">${bannersHtml(state.database, { downloadLooksIncomplete: state.downloadLooksIncomplete })}</div>` + header + page.html + verse + siteFooterHtml();
   // Bars draw themselves in when you arrive on a page, not every time the same page redraws (see "motion" in app.css).
   pageElement.classList.toggle('just-arrived', arrivedSomewhereNew);
   page.mount?.(pageElement); // charts and filters need the page in the document before they can attach

@@ -258,7 +258,7 @@ function pendingReceiptsCard(pendingReceipts) {
 
 function syncLogCard(database) {
   const newestFirst = database.syncLog.slice().reverse().slice(0, LOG_ENTRIES_SHOWN);
-  const entries = newestFirst.map((entry) => `<div><time>${escapeHtml(formatTimeAgo(entry.at))} · ${escapeHtml(entry.by)}</time>${escapeHtml(entry.summary)}</div>`).join('');
+  const entries = newestFirst.map((entry) => `<div><time>${escapeHtml(formatTimeAgo(entry.at))} · ${escapeHtml(entry.by)}</time>${escapeHtmlMarkingAmounts(entry.summary)}</div>`).join('');
 
   return `<section class="card span-12">
       <details ${newestFirst.length ? 'open' : ''}><summary><h2 class="card-title" style="display:inline">Sync log</h2></summary>

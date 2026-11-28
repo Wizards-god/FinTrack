@@ -227,6 +227,9 @@ export function createPdfDocument({ title = '', author = '' } = {}) {
   // Each page is a list of drawing instructions, written out as its content stream at the end.
   const pages = [];
   let currentPage = null;
+  // The clickable links on each page (same order as pages): { x, y, width, height, url }, from the top.
+  const linksByPage = [];
+  let currentLinks = null;
 
   function draw(instructions) {
     if (!currentPage) throw new Error('Call addPage() before drawing on the PDF.');
@@ -259,7 +262,9 @@ export function createPdfDocument({ title = '', author = '' } = {}) {
     /** Starts a new page; everything drawn from now on goes on it. Returns its page number (1, 2, …). */
     addPage() {
       currentPage = [];
+      currentLinks = [];
       pages.push(currentPage);
+      linksByPage.push(currentLinks);
       return pages.length;
     },
 
@@ -267,6 +272,16 @@ export function createPdfDocument({ title = '', author = '' } = {}) {
     goToPage(pageNumber) {
       if (!pages[pageNumber - 1]) throw new Error(`There is no page ${pageNumber}.`);
       currentPage = pages[pageNumber - 1];
+      currentLinks = linksByPage[pageNumber - 1];
+    },
+
+    /**
+     * Makes a rectangle of the current page clickable, opening `url` (draw the text that shows there
+     * yourself). The rectangle's top-left corner is at (x, y), measured from the top like everything else.
+     */
+    link(x, y, width, height, url) {
+      if (!currentLinks) throw new Error('Call addPage() before adding a link.');
+      currentLinks.push({ x, y, width, height, url });
     },
 
     get pageCount() {
@@ -324,7 +339,7 @@ export function createPdfDocument({ title = '', author = '' } = {}) {
     /** The finished file as bytes. */
     toBytes() {
       if (!pages.length) pages.push([]); // a PDF needs at least one page, even a blank one
-      return serializeDocument(pages, { title, author });
+      return serializeDocument(pages, linksByPage, { title, author });
     },
 
     /** The finished file, ready to download. */
@@ -379,8 +394,8 @@ const BOLD_FONT_OBJECT = 4;
 const INFO_OBJECT = 5;
 const FIRST_PAGE_OBJECT = 6;
 
-/** Turns the pages' drawing instructions into a complete PDF file. */
-function serializeDocument(pages, { title, author }) {
+/** Turns the pages' drawing instructions, and their links (one list per page), into a complete PDF file. */
+function serializeDocument(pages, linksByPage, { title, author }) {
   const file = createByteWriter();
   const objectOffsets = []; // objectOffsets[n] = the byte where object n starts
 
@@ -411,8 +426,14 @@ function serializeDocument(pages, { title, author }) {
   const fontResources = `/Font << /${FONTS.regular.resourceName} ${REGULAR_FONT_OBJECT} 0 R /${FONTS.bold.resourceName} ${BOLD_FONT_OBJECT} 0 R >>`;
 
   pages.forEach((instructions, pageIndex) => {
+    // Links are annotations on the page: a rectangle (from the bottom, as PDF counts) and the address it opens.
+    const annotations = linksByPage[pageIndex].map((link) => {
+      const rect = [link.x, PAGE_HEIGHT - link.y - link.height, link.x + link.width, PAGE_HEIGHT - link.y].map(pdfNumber).join(' ');
+      return `<< /Type /Annot /Subtype /Link /Rect [${rect}] /Border [0 0 0] /A << /S /URI /URI ${pdfStringLiteral(toWinAnsiCodes(link.url))} >> >>`;
+    });
+    const annotationsEntry = annotations.length ? ` /Annots [${annotations.join(' ')}]` : '';
     writeObject(pageObjectNumber(pageIndex), `<< /Type /Page /Parent ${PAGE_LIST_OBJECT} 0 R /MediaBox [0 0 ${PAGE_WIDTH} ${PAGE_HEIGHT}] `
-      + `/Resources << ${fontResources} >> /Contents ${contentObjectNumber(pageIndex)} 0 R >>`);
+      + `/Resources << ${fontResources} >> /Contents ${contentObjectNumber(pageIndex)} 0 R${annotationsEntry} >>`);
 
     // Every instruction is plain ASCII (see pdfStringLiteral), so its length in characters is its length in bytes.
     const stream = instructions.join('\n');

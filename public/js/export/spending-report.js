@@ -75,6 +75,8 @@ const CONTENT_TOP = 54;
 const CONTENT_BOTTOM = PAGE_HEIGHT - 66; // nothing but the footer goes below this
 const FOOTER_RULE_Y = PAGE_HEIGHT - 48;
 const FOOTER_BASELINE = PAGE_HEIGHT - 34;
+const MADE_WITH_BASELINE = PAGE_HEIGHT - 22; // a second, centred footer line: where the report came from
+const WEBSITE_ADDRESS = 'fintrack.parjanya.me';
 
 // Helvetica's capital letters are 0.718 of the font size tall. Used to center a line of text
 // vertically in a row: the baseline goes half a capital's height below the row's middle.
@@ -389,7 +391,8 @@ function drawSummaryBoxes(layout, totals, dayCount) {
     // One-time purchases are not in "Spent"; a second small line says how much there was.
     { label: 'Spent', value: formatMoney(totals.spent), note: spentPerDay, note2: totals.oneTime > 0.004 ? `+ ${formatMoney(totals.oneTime)} one-time` : '' },
     { label: 'Money in', value: formatMoney(totals.moneyIn), note: familySupport },
-    { label: 'Net', value: formatSignedMoney(totals.net), note: netNote(totals.oneTime), color: totals.net > 0 ? colors.positive : colors.text },
+    // The box is narrow: under "Net", "One-time included" says what the website's longer note says.
+    { label: 'Net', value: formatSignedMoney(totals.net), note: totals.oneTime > 0.004 ? 'One-time included' : netNote(totals.oneTime), color: totals.net > 0 ? colors.positive : colors.text },
     { label: 'Purchases', value: String(totals.purchaseCount), note: purchasesPerDay },
   ];
 
@@ -738,5 +741,18 @@ function drawFooters(pdf, period) {
     pdf.line(CONTENT_LEFT, FOOTER_RULE_Y, CONTENT_RIGHT, FOOTER_RULE_Y, { color: colors.border, width: 0.5 });
     pdf.text(CONTENT_LEFT, FOOTER_BASELINE, footerLabel, { size: 8, color: colors.faint });
     pdf.text(CONTENT_RIGHT, FOOTER_BASELINE, `Page ${pageNumber} of ${pdf.pageCount}`, { size: 8, color: colors.faint, align: 'right' });
+    drawMadeWithFinTrack(pdf);
   }
+}
+
+/** "Made with FinTrack · fintrack.parjanya.me", centred under the footer, with the address clickable. */
+function drawMadeWithFinTrack(pdf) {
+  const lead = 'Made with FinTrack · ';
+  const size = 7;
+  const leadWidth = pdf.measureText(lead, 'regular', size);
+  const addressWidth = pdf.measureText(WEBSITE_ADDRESS, 'regular', size);
+  const left = (CONTENT_LEFT + CONTENT_RIGHT) / 2 - (leadWidth + addressWidth) / 2;
+  pdf.text(left, MADE_WITH_BASELINE, lead, { size, color: colors.faint });
+  pdf.text(left + leadWidth, MADE_WITH_BASELINE, WEBSITE_ADDRESS, { size, color: colors.muted });
+  pdf.link(left + leadWidth, MADE_WITH_BASELINE - size, addressWidth, size + 2, `https://${WEBSITE_ADDRESS}`);
 }
