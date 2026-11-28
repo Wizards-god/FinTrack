@@ -61,7 +61,7 @@ Type words to find them anywhere in a transaction (merchant, bank text, note, ca
 | `cat:food` | a category, or a whole group: `cat:food` finds Dining Out and Groceries |
 | `m:target` or `merchant:target` | a merchant |
 | `acct:card` | an account |
-| `type:refund` | a kind: spend, refund, in, family, income, transfer, card, tuition, invest, void, onetime |
+| `type:refund` | a kind: spend, refund, in, family, income, transfer, card, tuition, invest, void, onetime (`type:spend` doesn't include one-time purchases) |
 | `is:flagged` | also `is:pending`, `is:excluded`, `is:in` (money arrived) and `is:out` (money left) |
 | `has:receipt` | also `has:note` and `has:time` |
 | `on:2026-09-05` | that day (`on:2026-09` is the whole month) |
@@ -95,7 +95,7 @@ If the nightly sync last wrote the data more than 27 hours ago, a notice says so
 
 ## One-time purchases
 
-A one-off spend (a plane ticket, say) would distort the month, so it goes in its own **One-time** category with its own kind, `one_off`. It stays out of spent this month, per day, pace, projection, budgets, the forecast, streaks and the unusual-activity baselines, but it still shows beside them wherever totals appear: "$851.18 + $389.00 one-time" on Overview, the One-time row ("Not in the totals above", with no bar, so it never shrinks the other bars) under spending by category, Flow, Compare, the year in review, a merchant's page, the PDF and Ask ("how much one-time this month"). It still counts as money that left my accounts, so Net (money in minus spending) takes it off too, the "Money in vs spending" columns include it, and the card check and Spendable's balance stay right (its "how long it lasts" pace leaves one-time purchases out, and says how much, so one trip doesn't look like money running out), and a flight charged twice is still flagged as a possible duplicate.
+A one-off spend (a plane ticket, say) would distort the month, so it goes in its own **One-time** category with its own kind, `one_off`. It stays out of spent this month, per day, pace, projection, budgets, the forecast, streaks and the unusual-activity baselines, but it still shows beside them wherever totals appear: "$851.18 + $389.00 one-time" on Overview, the One-time row ("Not in the totals above", with no bar, so it never shrinks the other bars) under spending by category, Flow, Compare, the year in review, a merchant's page, the PDF, the weekly digest ("Plus $389.00 one-time, not counted.") and Ask ("how much one-time this month", and a "Plus … one-time, not counted" sentence after a spending total). It still counts as money that left my accounts, so Net (money in minus spending) takes it off too, the "Money in vs spending" columns include it, and the card check and Spendable's balance stay right (its "how long it lasts" pace leaves one-time purchases out, and says how much, so one trip doesn't look like money running out), and a flight charged twice is still flagged as a possible duplicate.
 
 A one-time purchase remembers the category it came from ("One-time · was Travel", stored as `was` in the database), and moving it back to a spending category restores it. **Edit** can move any purchase in or out, and an *Unusually large* item has a one-tap **Mark as one-time**. Either way it is the usual category change, so nothing new is sent to Drive.
 
