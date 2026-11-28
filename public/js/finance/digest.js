@@ -26,7 +26,7 @@ const UPCOMING_NAMED = 3; // "Coming up: A, B and C" names three at most, then "
  *     upcoming,         recurring charges due in the next 7 days (see upcomingCharges)
  *     anomalies,        unusual items from these 7 days, leaving out the ones `isDismissed` says you marked as fine
  *     headline,         "You spent $142.10 this week, 12% less than usual."
- *     lines }           2 to 4 short sentences for a notification or a card
+ *     lines }           2 to 5 short sentences for a notification or a card
  *
  * headline and lines are plain text with the amounts written in, for notifications. On screen, build
  * the markup from the numbers instead, so each amount can sit in a .num element (privacy mode blurs those).
