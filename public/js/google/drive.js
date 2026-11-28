@@ -213,6 +213,26 @@ export async function createBinaryFile({ name, parentId, blob, mimeType }) {
   return { id: created.id, name: created.name };
 }
 
+/**
+ * The names of the files FinTrack can see directly inside a folder (with the "files FinTrack created"
+ * permission, that is the files it put there itself). Used to give an upload a name nothing there has.
+ */
+export async function listFileNames(parentId) {
+  const names = [];
+  let pageToken;
+  do {
+    const page = await driveRequest('/files', {
+      q: `'${parentId}' in parents and trashed = false`,
+      fields: 'nextPageToken,files(name)',
+      pageSize: '1000',
+      ...(pageToken ? { pageToken } : {}),
+    });
+    names.push(...(page.files || []).map((file) => file.name));
+    pageToken = page.nextPageToken;
+  } while (pageToken);
+  return names;
+}
+
 /** Replaces the content of a file FinTrack created earlier. */
 export async function updateFileText(fileId, text, mimeType = 'text/plain') {
   const uploadAddress = `${DRIVE_UPLOAD_API}/files/${encodeURIComponent(fileId)}?${new URLSearchParams({ uploadType: 'media', fields: 'id' })}`;
