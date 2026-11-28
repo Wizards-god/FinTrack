@@ -82,8 +82,15 @@ export function recentBurnRate(database, days = 30) {
  *   - one card's one-time charges never reduce a payment to another card.
  * The charges looked at start 35 days before the window, so a payment early in the window that covers last
  * month's one-time charge is reduced too. A payment that doesn't say which card it paid can use up any card's.
- * On the same day, charges are counted before payments, as a payment that day may well include them.
+ * On the same day, charges come first (a payment that day may well include them), then refunds (so a refund
+ * always finds its charge, whatever the times), then payments that name their card, then payments that don't.
  */
+/** Where an event goes among the same day's: charges, refunds, payments to a named card, then other payments. */
+function sameDayOrder(event) {
+  if (event.payment == null) return event.oneTime >= 0 ? 0 : 1;
+  return event.cardId != null ? 2 : 3;
+}
+
 function oneTimePaidOffByCardPayments(database, start, end) {
   const from = addDays(start, -CARD_CHARGE_LOOKBACK_DAYS);
   const events = []; // { date, cardId, oneTime } for charges and refunds, { date, cardId, payment } for payments
@@ -102,7 +109,7 @@ function oneTimePaidOffByCardPayments(database, start, end) {
       }
     }
   }
-  events.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.payment == null ? 0 : 1) - (b.payment == null ? 0 : 1)));
+  events.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : sameDayOrder(a) - sameDayOrder(b)));
 
   const stillOwed = new Map(); // card id → one-time money on it not yet paid off
   let paidOffInWindow = 0;
