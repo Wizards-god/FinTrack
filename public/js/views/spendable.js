@@ -197,6 +197,9 @@ function howLongItLasts(money, burnRate) {
     body = `<div class="stat-value num">${formatMoney(burnRate.perDay)}<span class="unit"> / day</span></div>
            <p class="card-sub" style="margin:4px 0 16px"><span class="num">${formatMoney(burnRate.total)}</span> left your accounts for purchases and card bills since ${escapeHtml(formatShortDate(burnRate.start))}${oneTimeNote}.</p>
            ${runway}`;
+  } else if (burnRate.oneTime > 0.004) {
+    // Only one-time purchases in the window: say so, rather than claim nothing left the accounts.
+    body = `<div class="empty"><b>No regular spending in the last 30 days</b><span class="num">${formatMoney(burnRate.oneTime)}</span> one-time left your accounts, not counted.</div>`;
   } else {
     body = '<div class="empty"><b>No spending in the last 30 days</b>Nothing left your accounts for purchases or card bills.</div>';
   }

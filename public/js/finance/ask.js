@@ -2224,8 +2224,9 @@ function answerCompare(context) {
  * when either had one-time purchases (a period with none is still named, so the sentence is easy to read).
  */
 function plusOneTimeInBoth(context, first, second) {
-  const oneTimeFirst = oneTimeOfPeriod(context, first.scope);
-  const oneTimeSecond = oneTimeOfPeriod(context, second.scope);
+  // Refunds can outweigh one-time purchases in a period; that period adds nothing one-time, not a negative amount.
+  const oneTimeFirst = Math.max(oneTimeOfPeriod(context, first.scope), 0);
+  const oneTimeSecond = Math.max(oneTimeOfPeriod(context, second.scope), 0);
   if (oneTimeFirst < 0.004 && oneTimeSecond < 0.004) return '';
   return ` Plus ${formatMoney(oneTimeFirst)} one-time ${first.phrase} and ${formatMoney(oneTimeSecond)} ${second.phrase}, not counted.`;
 }
