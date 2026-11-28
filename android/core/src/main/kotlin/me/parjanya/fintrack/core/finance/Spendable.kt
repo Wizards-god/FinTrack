@@ -105,8 +105,16 @@ private class CardEvent(val date: LocalDate, val cardId: String?, val oneTime: D
  *   - one card's one-time charges never reduce a payment to another card.
  * The charges looked at start 35 days before the window, so a payment early in the window that covers last
  * month's one-time charge is reduced too. A payment that doesn't say which card it paid can use up any card's.
- * On the same day, charges are counted before payments, as a payment that day may well include them.
+ * On the same day, charges come first (a payment that day may well include them), then refunds (so a refund
+ * always finds its charge, whatever the times), then payments that name their card, then payments that don't.
  */
+/** Where an event goes among the same day's: charges, refunds, payments to a named card, then other payments. */
+private fun sameDayOrder(event: CardEvent): Int = when {
+    event.payment == null -> if (event.oneTime >= 0) 0 else 1
+    event.cardId != null -> 2
+    else -> 3
+}
+
 private fun oneTimePaidOffByCardPayments(database: Database, start: LocalDate, end: LocalDate): Double {
     val from = start.minusDays(CARD_CHARGE_LOOKBACK_DAYS)
     val events = mutableListOf<CardEvent>()
@@ -125,8 +133,8 @@ private fun oneTimePaidOffByCardPayments(database: Database, start: LocalDate, e
             }
         }
     }
-    // A stable sort, as the website's: by day, and within a day charges before payments.
-    events.sortWith(compareBy<CardEvent> { it.date }.thenBy { if (it.payment == null) 0 else 1 })
+    // A stable sort, as the website's: by day, then in the same day's order.
+    events.sortWith(compareBy<CardEvent> { it.date }.thenBy(::sameDayOrder))
 
     val stillOwed = LinkedHashMap<String, Double>() // card id → one-time money on it not yet paid off, in first-seen order
     var paidOffInWindow = 0.0
@@ -138,12 +146,11 @@ private fun oneTimePaidOffByCardPayments(database: Database, start: LocalDate, e
             continue
         }
         var left = payment
-        for (cardId in stillOwed.keys) {
+        for (entry in stillOwed.entries) {
             if (left <= 0) break
-            if (event.cardId != null && cardId != event.cardId) continue
-            val owed = stillOwed.getValue(cardId)
-            val used = minOf(owed, left)
-            stillOwed[cardId] = owed - used
+            if (event.cardId != null && entry.key != event.cardId) continue
+            val used = minOf(entry.value, left)
+            entry.setValue(entry.value - used)
             left -= used
             if (event.date >= start) paidOffInWindow += used
         }

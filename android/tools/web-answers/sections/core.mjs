@@ -123,8 +123,22 @@ function burnRateHistories() {
         cardPayment('bt-3', '2026-11-05', 150, 'made-card-2'),
         oneTimePurchase('bt-4', '2026-11-12', 'Gadget Shop', 90, 'Shopping', onSecondCard),
         unnamedCardPayment('bt-5', '2026-11-14', 100),
-        oneTimePurchase('bt-6', '2026-11-18', 'Hotel Harbor', 60, 'Travel', onCard),
+        // Listed payment first, so only the same-day rule puts the charge before it.
         cardPayment('bt-7', '2026-11-18', 200),
+        oneTimePurchase('bt-6', '2026-11-18', 'Hotel Harbor', 60, 'Travel', onCard),
+      ],
+    },
+    // A refund timed after its charge on the same day still cancels it, so the next payment paid regular charges;
+    // and a refund of a charge from before the 35 days finds nothing owed, so it can't cancel a later charge.
+    {
+      name: 'card one-time refunded the same day, and a refund with no charge before it',
+      txns: [
+        otherTransaction('bs-1', '2026-09-25', 'Laptop Store', 150, 'one_off', 'One-time', { ...onCard, was: 'Shopping' }),
+        oneTimePurchase('bs-2', '2026-11-01', 'Gadget Shop', 120, 'Shopping', onCard),
+        cardPayment('bs-3', '2026-11-04', 120),
+        oneTimePurchase('bs-4', '2026-11-06', 'Hotel Harbor', 100, 'Travel', { ...onCard, time: '10:00' }),
+        otherTransaction('bs-5', '2026-11-06', 'Hotel Harbor', 100, 'one_off', 'One-time', { ...onCard, was: 'Travel', time: '15:00' }),
+        cardPayment('bs-6', '2026-11-10', 100),
       ],
     },
   ];

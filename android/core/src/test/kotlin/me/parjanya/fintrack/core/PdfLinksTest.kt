@@ -197,6 +197,11 @@ class PdfLinksTest {
             "a page with a string in it" to smallPdf(pageSix = pageObject(2).removeSuffix(">>") + "/Note (a >>endobj) >>"),
             // Rewriting page six twice would leave only the second copy's links.
             "a page listed twice" to smallPdf(topKids = "3 0 R 6 0 R 6 0 R"),
+            "a page whose dictionary doesn't close" to smallPdf(pageSix = pageObject(2) + " >>"),
+            // The same length, so the table still points at the header, which now names another object.
+            "a table entry pointing at another object" to text.replace("\n6 0 obj\n", "\n9 0 obj\n").toByteArray(Charsets.ISO_8859_1),
+            // The table points one byte into "16 0 obj", where "6 0 obj" looks like the right header.
+            "a table entry pointing inside a longer number" to text.replace("\n6 0 obj\n", "16 0 obj\n").toByteArray(Charsets.ISO_8859_1),
         )
         // Links on the first and the last page, so the page that already has annotations (page six) is one of them.
         for ((why, bytes) in notUnderstood) {
