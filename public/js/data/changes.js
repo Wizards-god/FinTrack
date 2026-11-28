@@ -481,23 +481,26 @@ export async function saveChange(change, app) {
  * Makes sure FinTrack may save to Drive before something is sent (used for changes and for notes).
  * True when it may. Otherwise it says why the thing stays on this device, and answers false.
  * Must be called straight from a click, because Google's question is a pop-up.
+ *
+ * `words` replaces the toasts when what is being sent isn't kept on this device meanwhile (screenshots
+ * are only uploaded when you choose them): { asking, declined, notAllowed }.
  */
-export async function makeSureSavingIsAllowed(app) {
+export async function makeSureSavingIsAllowed(app, words = {}) {
   if (hasWriteAccess() || wantsWriteAccess()) return true;
 
   // You said no (or closed Google's window) earlier in this visit: don't ask on every save. The thing
   // waits on this device; the Accounts page has the button to allow saving whenever you want.
   if (sessionStore.read(SAVING_DECLINED_KEY)) {
-    app.showToast('Saved on this device. Allow saving on the Accounts page to send it to Drive.');
+    app.showToast(words.declined || 'Saved on this device. Allow saving on the Accounts page to send it to Drive.');
     return false;
   }
 
   // First time: explain, then let Google ask.
-  app.showToast('Saved on this device. Google will now ask to let FinTrack save changes.');
+  app.showToast(words.asking || 'Saved on this device. Google will now ask to let FinTrack save changes.');
   const allowed = await askToAllowSaving();
   if (!allowed) {
     sessionStore.write(SAVING_DECLINED_KEY, true);
-    app.showToast('Not allowed, so it stays on this device. You can allow saving on the Accounts page.');
+    app.showToast(words.notAllowed || 'Not allowed, so it stays on this device. You can allow saving on the Accounts page.');
     return false;
   }
   return true;

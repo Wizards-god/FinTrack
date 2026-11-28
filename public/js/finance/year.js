@@ -52,12 +52,12 @@ export function yearsWithData(database) {
  *   startsMidYear                 true when the data starts after January 1 ("since Jul 20")
  *   isComplete                    false while the year is still under way
  *
- *   spent, moneyIn, net           the year's totals (net is money in minus spending); spending is the app's usual
+ *   spent, moneyIn, net           the year's totals (net is money in minus spending, one-time purchases included); spending is the app's usual
  *                                 definition, so transfers, card payments, investing and tuition stay out
  *   oneTime, oneTimePurchases     one-time purchases are not in `spent`: their total (refunds taken off), and each one as
  *                                 [{ id, date, merchant, amount, wasCategory }] newest first
  *   purchaseCount, averagePerDay  how many purchases, and spending per day over the days covered
- *   months                        [{ month, spent, moneyIn, isFull }], every month from the first to the last day covered
+ *   months                        [{ month, spent, oneTime, moneyIn, isFull }], every month from the first to the last day covered
  *   biggestMonth, quietestMonth   { month, spent } among the full months, or null (quietest also needs 2+ full months)
  *   topCategories                 [{ category, group, amount, share }] biggest first, share 0..1 of spending
  *   topMerchants                  [{ key, merchant, total, visits, category, group }] biggest first
@@ -150,7 +150,7 @@ function monthByMonth(database, transactions, { coveredFrom, coveredTo, today })
     const totals = summarizeTransactions(database, transactions.filter((transaction) => transaction.month === month));
     const startsBeforeTheData = `${month}-01` < coveredFrom;
     const notOverYet = lastDayOfMonth(month) >= today;
-    rows.push({ month, spent: totals.spent, moneyIn: totals.moneyIn, isFull: !startsBeforeTheData && !notOverYet });
+    rows.push({ month, spent: totals.spent, oneTime: totals.oneTime, moneyIn: totals.moneyIn, isFull: !startsBeforeTheData && !notOverYet });
   }
   return rows;
 }

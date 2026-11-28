@@ -57,7 +57,9 @@ export function flowPage({ database, period, setPeriod }) {
         label: formatShortMonthName(month.month),
         title: formatMonthAndYear(month.month),
         left: month.moneyIn,
-        right: Math.max(month.spent, 0),
+        // The spending bar is everything that went out, so its Net agrees with the Net tile.
+        right: Math.max(month.spent + month.oneTime, 0),
+        rightOneTime: month.oneTime,
       })),
     });
   };

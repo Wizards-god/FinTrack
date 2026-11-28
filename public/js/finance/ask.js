@@ -2296,14 +2296,16 @@ function answerSaved(context) {
 
   let headline;
   const left = formatMoney(Math.abs(totals.net));
+  // "Went out" is everything: one-time purchases are money out too, so the sum adds up.
+  const wentOut = formatMoney(totals.spent + totals.oneTime);
   if (parsed.options.yesNo) {
     headline = totals.net < 0
       ? `Yes. You spent ${left} more than came in${when}.`
-      : `No. ${formatMoney(totals.moneyIn)} came in and ${formatMoney(totals.spent)} went out${when}, so ${left} was left over.`;
+      : `No. ${formatMoney(totals.moneyIn)} came in and ${wentOut} went out${when}, so ${left} was left over.`;
   } else if (totals.net >= 0) {
-    headline = `${scope.underWay ? 'You’re' : 'You were'} ${left} ahead${soFar(scope)}${when}: ${formatMoney(totals.moneyIn)} came in and ${formatMoney(totals.spent)} went out.`;
+    headline = `${scope.underWay ? 'You’re' : 'You were'} ${left} ahead${soFar(scope)}${when}: ${formatMoney(totals.moneyIn)} came in and ${wentOut} went out.`;
   } else {
-    headline = `You spent ${left} more than came in${soFar(scope)}${when}: ${formatMoney(totals.moneyIn)} came in and ${formatMoney(totals.spent)} went out.`;
+    headline = `You spent ${left} more than came in${soFar(scope)}${when}: ${formatMoney(totals.moneyIn)} came in and ${wentOut} went out.`;
   }
 
   return {
@@ -2311,11 +2313,18 @@ function answerSaved(context) {
     rows: [
       { label: 'Money in', value: formatMoney(totals.moneyIn) },
       { label: 'Spending', value: formatMoney(totals.spent) },
+      ...(totals.oneTime > 0.004 ? [{ label: 'One-time', value: formatMoney(totals.oneTime) }] : []),
       { label: totals.net >= 0 ? 'Left over' : 'Short by', value: left },
     ],
     understood: understoodList(INTENT_LABELS.saved, [], [scope.period], null),
-    note: notesFor(context, scope, ['“Saved” here means money in minus spending. Tuition passed through, transfers between your accounts and money moved to investments aren’t counted either way.']),
+    note: notesFor(context, scope, [savedNote(totals)]),
   };
+}
+
+/** The explanation under a "saved / left over" answer. One-time purchases are in it, and it says so. */
+function savedNote(totals) {
+  const oneTimeSentence = totals.oneTime > 0.004 ? ' One-time purchases count here too.' : '';
+  return `“Saved” here means money in minus spending.${oneTimeSentence} Tuition passed through, transfers between your accounts and money moved to investments aren’t counted either way.`;
 }
 
 /* ---------- spendable, subscriptions, budget ---------- */

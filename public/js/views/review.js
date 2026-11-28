@@ -32,6 +32,7 @@ export function reviewPage({ database }) {
     ${couldntApplyCard(refused)}
     ${waitingForSyncCard(database)}
     ${notesCard(database)}
+    ${addScreenshotsCard(database)}
     ${missingScreenshotsCard(database, gaps)}
     ${unusualActivityCard(database, unusual)}
     ${FLAG_TYPES.map((flagType) => flaggedCard(database, flagType, flagged)).join('')}
@@ -137,6 +138,19 @@ function notesCard(database) {
       <div class="card-head"><div><h2 class="card-title">Notes for tonight’s sync</h2><p class="card-sub">Tell Claude what something was, or how to sort things from now on. The next nightly run applies every line.</p></div></div>
       ${notes.map((note) => noteItem(note, database.source)).join('')}
       <button class="btn primary" data-action="write-note" type="button" style="margin-top:${notes.length ? 12 : 0}px">${ICONS.edit}Write a note</button>
+      ${demoNote}
+    </section>`;
+}
+
+/**
+ * "Add screenshots": choose card screenshots or receipts and they go to your FinTrack folder in Drive, where
+ * tonight's sync reads them (data/screenshots.js).
+ */
+function addScreenshotsCard(database) {
+  const demoNote = database.source === 'demo' ? '<p class="small-print" style="margin:8px 0 0">In the demo, nothing is uploaded.</p>' : '';
+  return `<section class="card span-12">
+      <div class="card-head"><div><h2 class="card-title">Screenshots for tonight’s sync</h2><p class="card-sub">Card screenshots and receipts (images or PDFs) go straight to your FinTrack folder in Drive, and tonight’s run reads them.</p></div></div>
+      <button class="btn primary" data-action="add-screenshots" type="button">${ICONS.arrowUp}Add screenshots</button>
       ${demoNote}
     </section>`;
 }
