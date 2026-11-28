@@ -26,6 +26,17 @@ class WaitingOnPhoneTest {
     }
 
     @Test
+    fun `screenshots are counted on their own`() {
+        assertEquals("2 screenshots waiting on this phone", WaitingOnPhone(screenshots = 2).noticeSentence())
+        assertEquals("1 change and 3 screenshots waiting on this phone", WaitingOnPhone(edits = 1, screenshots = 3).noticeSentence())
+        assertEquals(
+            "1 note and 2 screenshots haven't reached Drive yet. Signing out deletes them.",
+            WaitingOnPhone(notes = 1, screenshots = 2).signOutWarning(),
+        )
+        assertFalse(WaitingOnPhone(screenshots = 1).isNothing)
+    }
+
+    @Test
     fun `nothing waiting is nothing`() {
         assertTrue(WaitingOnPhone().isNothing)
         assertFalse(WaitingOnPhone(notes = 1).isNothing)

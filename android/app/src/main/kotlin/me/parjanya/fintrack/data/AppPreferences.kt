@@ -88,6 +88,11 @@ data class PreferenceValues(
     val lateNoticeHiding: LateNoticeHiding? = null,
     /** The meta.updated the "nightly sync didn't run" heads-up was last posted for, so it comes once per missed night. */
     val lateSyncAlertedFor: String = "",
+    /**
+     * Android's "Allow FinTrack to send notifications?" has been asked once after Drive was connected, so it is
+     * never asked again, whatever the answer. (The morning summary switch asks on its own when it is turned on.)
+     */
+    val notificationPermissionAsked: Boolean = false,
 )
 
 /** Ids already sent are kept to this many; the oldest are dropped so the list can't grow forever (as on the website). */
@@ -109,6 +114,7 @@ class AppPreferences(private val context: Context) {
         val lateNoticeHiddenUntil = stringPreferencesKey("late_notice_hidden_until")
         val lateNoticeHiddenFor = stringPreferencesKey("late_notice_hidden_for")
         val lateSyncAlertedFor = stringPreferencesKey("late_sync_alerted_for")
+        val notificationPermissionAsked = booleanPreferencesKey("notification_permission_asked")
 
         // Each list of sent ids is stored as one piece of JSON text: a list of strings, in order.
         val notifiedUnusualActivity = stringPreferencesKey("notified_unusual_activity")
@@ -141,6 +147,7 @@ class AppPreferences(private val context: Context) {
             notifiedForecast = readIdList(stored[Keys.notifiedForecast]),
             lateNoticeHiding = readLateNoticeHiding(stored[Keys.lateNoticeHiddenUntil], stored[Keys.lateNoticeHiddenFor]),
             lateSyncAlertedFor = stored[Keys.lateSyncAlertedFor].orEmpty(),
+            notificationPermissionAsked = stored[Keys.notificationPermissionAsked] ?: false,
         )
     }
 
@@ -196,6 +203,11 @@ class AppPreferences(private val context: Context) {
     /** Remembers that the "nightly sync didn't run" heads-up was posted for the data last written at [updated]. */
     suspend fun setLateSyncAlertedFor(updated: String) {
         context.preferencesStore.edit { stored -> stored[Keys.lateSyncAlertedFor] = updated }
+    }
+
+    /** Remembers that Android's notification question was asked, so it is never asked again. */
+    suspend fun setNotificationPermissionAsked(asked: Boolean) {
+        context.preferencesStore.edit { stored -> stored[Keys.notificationPermissionAsked] = asked }
     }
 
     suspend fun setLastSummaryDate(date: String) {

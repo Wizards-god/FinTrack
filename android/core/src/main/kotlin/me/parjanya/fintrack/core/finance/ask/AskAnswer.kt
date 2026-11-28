@@ -27,6 +27,7 @@ import me.parjanya.fintrack.core.finance.oneTimeIn
 import me.parjanya.fintrack.core.finance.percentChange
 import me.parjanya.fintrack.core.finance.spendableMoney
 import me.parjanya.fintrack.core.finance.spendingByMerchant
+import me.parjanya.fintrack.core.finance.Totals
 import me.parjanya.fintrack.core.finance.summarizeTransactions
 import me.parjanya.fintrack.core.format.countOf
 import me.parjanya.fintrack.core.format.formatDateWithYear
@@ -902,17 +903,21 @@ private fun answerSaved(context: AnswerContext): AskAnswer {
     val whenText = whenWords(scope.period, null)
 
     val left = formatMoney(abs(totals.net))
+    // "Went out" is everything: one-time purchases are money out too, so the sum adds up.
+    val wentOut = formatMoney(totals.spent + totals.oneTime)
     val headline = if (parsed.options.yesNo) {
         if (totals.net < 0) {
             "Yes. You spent $left more than came in$whenText."
         } else {
-            "No. ${formatMoney(totals.moneyIn)} came in and ${formatMoney(totals.spent)} went out$whenText, so $left was left over."
+            "No. ${formatMoney(totals.moneyIn)} came in and $wentOut went out$whenText, so $left was left over."
         }
     } else if (totals.net >= 0) {
-        "${if (scope.underWay) "You’re" else "You were"} $left ahead${soFar(scope)}$whenText: ${formatMoney(totals.moneyIn)} came in and ${formatMoney(totals.spent)} went out."
+        "${if (scope.underWay) "You’re" else "You were"} $left ahead${soFar(scope)}$whenText: ${formatMoney(totals.moneyIn)} came in and $wentOut went out."
     } else {
-        "You spent $left more than came in${soFar(scope)}$whenText: ${formatMoney(totals.moneyIn)} came in and ${formatMoney(totals.spent)} went out."
+        "You spent $left more than came in${soFar(scope)}$whenText: ${formatMoney(totals.moneyIn)} came in and $wentOut went out."
     }
+
+    val oneTimeRows = if (totals.oneTime > 0.004) arrayOf(AskRow("One-time", formatMoney(totals.oneTime))) else emptyArray()
 
     return AskAnswered(
         intent = context.intent,
@@ -920,11 +925,18 @@ private fun answerSaved(context: AnswerContext): AskAnswer {
         rows = listOf(
             AskRow("Money in", formatMoney(totals.moneyIn)),
             AskRow("Spending", formatMoney(totals.spent)),
+            *oneTimeRows,
             AskRow(if (totals.net >= 0) "Left over" else "Short by", left),
         ),
         understood = understoodList(AskIntent.SAVED.label, emptyList(), listOf(scope.period), null),
-        note = notesFor(context, scope, listOf("“Saved” here means money in minus spending. Tuition passed through, transfers between your accounts and money moved to investments aren’t counted either way.")),
+        note = notesFor(context, scope, listOf(savedNote(totals))),
     )
+}
+
+/** The explanation under a "saved / left over" answer. One-time purchases are in it, and it says so. */
+private fun savedNote(totals: Totals): String {
+    val oneTimeSentence = if (totals.oneTime > 0.004) " One-time purchases count here too." else ""
+    return "“Saved” here means money in minus spending.$oneTimeSentence Tuition passed through, transfers between your accounts and money moved to investments aren’t counted either way."
 }
 
 /* ---------- spendable, subscriptions, budget ---------- */

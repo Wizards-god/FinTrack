@@ -133,6 +133,7 @@ class YearAnswersTest {
         for ((index, expectedRow) in expected.withIndex()) {
             val row = actual[index]
             assertAmount("$label ${row.month} spent", expectedRow.number("spent"), row.spent)
+            assertAmount("$label ${row.month} oneTime", expectedRow.number("oneTime"), row.oneTime)
             assertAmount("$label ${row.month} moneyIn", expectedRow.number("moneyIn"), row.moneyIn)
             assertEquals("$label ${row.month} isFull", expectedRow.flag("isFull"), row.isFull)
         }

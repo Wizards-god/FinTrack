@@ -21,7 +21,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
@@ -33,7 +32,6 @@ import me.parjanya.fintrack.ui.components.ColorDot
 import me.parjanya.fintrack.ui.components.EmptyState
 import me.parjanya.fintrack.ui.components.HatchedDot
 import me.parjanya.fintrack.ui.components.RowDivider
-import me.parjanya.fintrack.ui.components.drawHatchedRoundRect
 import me.parjanya.fintrack.ui.components.pressable
 import me.parjanya.fintrack.ui.theme.FinTrackTheme
 import me.parjanya.fintrack.ui.theme.Motion
@@ -46,7 +44,7 @@ data class BarRow(
     val value: Double,
     val color: Color,
     val onClick: (() -> Unit)? = null,
-    /** Drawn with diagonal stripes, for One-time: it reads as apart from the regular groups. */
+    /** For One-time: a striped dot and no bar, so it reads as apart from the regular groups. */
     val hatched: Boolean = false,
 )
 
@@ -62,8 +60,9 @@ private const val SMALLEST_BAR_FRACTION = 0.012f
  * [showShare] turns the percentage beside each amount on or off. It is on by default; turn it off for
  * bars that are not slices of a whole (an average for each day of the week, say).
  *
- * [oneTime], when given, adds a separate row below the others: a striped bar, no percentage, and "Not in the
- * totals above", because one-time purchases are not part of regular spending.
+ * [oneTime], when given, adds a separate row below the others: no bar, no percentage, and "Not in the
+ * totals above", because one-time purchases are not part of regular spending. It has no bar on purpose,
+ * so a huge one-time purchase never shrinks the regular categories' bars.
  */
 @Composable
 fun CategoryBars(
@@ -78,7 +77,8 @@ fun CategoryBars(
         return
     }
 
-    val largestValue = maxOf(rows.maxOfOrNull { row -> row.value } ?: 0.0, oneTime?.value ?: 0.0, 0.01)
+    // Scaled to the largest regular category only; the One-time row has no bar.
+    val largestValue = maxOf(rows.maxOfOrNull { row -> row.value } ?: 0.0, 0.01)
     val grandTotal = total ?: rows.sumOf { row -> maxOf(row.value, 0.0) }
 
     // One shared 0 → 1 that every bar multiplies its length by.
@@ -93,9 +93,8 @@ fun CategoryBars(
         }
 
         if (oneTime != null) {
-            val lengthFraction = (oneTime.value / largestValue).toFloat().coerceIn(SMALLEST_BAR_FRACTION, 1f)
             RowDivider(Modifier.padding(top = 6.dp))
-            CategoryBarRow(oneTime, percentOfTotal = 0, lengthFraction, showShare = false, grown = { grown.value })
+            CategoryBarRow(oneTime, percentOfTotal = 0, lengthFraction = null, showShare = false, grown = { grown.value })
             Text(
                 text = "Not in the totals above",
                 style = FinTrackTheme.type.caption,
@@ -106,8 +105,9 @@ fun CategoryBars(
     }
 }
 
+/** [lengthFraction] is null for a row that has no bar (One-time). */
 @Composable
-private fun CategoryBarRow(row: BarRow, percentOfTotal: Int, lengthFraction: Float, showShare: Boolean, grown: () -> Float) {
+private fun CategoryBarRow(row: BarRow, percentOfTotal: Int, lengthFraction: Float?, showShare: Boolean, grown: () -> Float) {
     val colors = FinTrackTheme.colors
     val type = FinTrackTheme.type
     val tappable = if (row.onClick != null) Modifier.pressable(onClickLabel = "Show in Activity", onClick = row.onClick) else Modifier
@@ -144,26 +144,18 @@ private fun CategoryBarRow(row: BarRow, percentOfTotal: Int, lengthFraction: Flo
 
         // The track, with the bar drawn straight onto it. Reading grown() while drawing means the
         // draw-in animation repaints the bar without recomposing the row.
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(BAR_HEIGHT)
-                .clip(Shapes.pill)
-                .drawBehind {
-                    drawRect(colors.track)
-                    val barSize = Size(size.width * lengthFraction * grown(), size.height)
-                    if (row.hatched) {
-                        drawHatchedRoundRect(
-                            stripeColor = row.color,
-                            backgroundColor = colors.track,
-                            topLeft = Offset.Zero,
-                            size = barSize,
-                            cornerRadius = CornerRadius(size.height / 2),
-                        )
-                    } else {
+        if (lengthFraction != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(BAR_HEIGHT)
+                    .clip(Shapes.pill)
+                    .drawBehind {
+                        drawRect(colors.track)
+                        val barSize = Size(size.width * lengthFraction * grown(), size.height)
                         drawRoundRect(color = row.color, size = barSize, cornerRadius = CornerRadius(size.height / 2))
-                    }
-                },
-        )
+                    },
+            )
+        }
     }
 }

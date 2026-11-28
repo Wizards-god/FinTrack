@@ -8,6 +8,7 @@ package me.parjanya.fintrack.data.drive
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -27,6 +28,12 @@ private const val DATABASE_FOLDER_NAME = "Database"
 /** How long to wait for Google before giving up, in milliseconds. */
 private const val CONNECT_TIMEOUT_MS = 15_000
 private const val READ_TIMEOUT_MS = 30_000
+
+/** Drive answers an upload only once it has all arrived, so a big file on a slow connection is given longer. */
+private const val UPLOAD_READ_TIMEOUT_MS = 120_000
+
+/** The kind kept with an uploaded screenshot or receipt, so FinTrack recognises its own uploads. */
+private const val SCREENSHOT_KIND = "screenshot"
 
 /** Opens a file in Drive's own viewer (the website's driveFileLink). */
 fun driveFileLink(fileId: String): String = "https://drive.google.com/file/d/${URLEncoder.encode(fileId, "UTF-8")}/view"
@@ -221,6 +228,61 @@ class DriveClient(private val accessToken: String) {
         return driveJson.decodeFromString<DriveFile>(answer).id
     }
 
+    /**
+     * Creates a file from one kept on this phone (a screenshot, a receipt PDF) in [parentId], with its own
+     * [mimeType]. Answers the new file's id.
+     *
+     * The file is streamed from disk rather than read into memory first, because a phone photo can be
+     * several megabytes and a batch of them would not fit.
+     */
+    fun createBinaryFile(name: String, parentId: String, file: File, mimeType: String): String {
+        val details = DriveNewFile(
+            name = name,
+            parents = listOf(parentId),
+            mimeType = mimeType,
+            appProperties = mapOf(APP_PROPERTY to SCREENSHOT_KIND),
+        )
+        val detailsJson = driveJson.encodeToString(DriveNewFile.serializer(), details)
+
+        // The same two-part "multipart" upload as createTextFile, but the content part is the raw bytes.
+        val boundary = "fintrack-${System.currentTimeMillis()}"
+        val lineBreak = "\r\n"
+        val beforeContent = "--$boundary${lineBreak}Content-Type: application/json; charset=UTF-8$lineBreak$lineBreak$detailsJson$lineBreak" +
+            "--$boundary${lineBreak}Content-Type: $mimeType$lineBreak$lineBreak"
+        val afterContent = "$lineBreak--$boundary--"
+        val beforeBytes = beforeContent.toByteArray(Charsets.UTF_8)
+        val afterBytes = afterContent.toByteArray(Charsets.UTF_8)
+
+        val address = "$DRIVE_UPLOAD_API/files?uploadType=multipart&fields=id"
+        val connection = URL(address).openConnection() as HttpURLConnection
+        try {
+            connection.connectTimeout = CONNECT_TIMEOUT_MS
+            connection.readTimeout = UPLOAD_READ_TIMEOUT_MS
+            connection.setRequestProperty("Authorization", "Bearer $accessToken")
+            connection.requestMethod = "POST"
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "multipart/related; boundary=$boundary")
+            // The length is known up front, so the body is sent as it is read instead of being held in memory.
+            connection.setFixedLengthStreamingMode(beforeBytes.size + file.length() + afterBytes.size)
+            connection.outputStream.use { stream ->
+                stream.write(beforeBytes)
+                file.inputStream().use { content -> content.copyTo(stream) }
+                stream.write(afterBytes)
+            }
+            return driveJson.decodeFromString<DriveFile>(readResponse(connection, hasBody = true)).id
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    /**
+     * The names of the files FinTrack can see directly inside a folder (with drive.file, the files it put
+     * there itself). Used to give an upload a name nothing there has.
+     */
+    fun listFileNames(parentId: String): List<String> {
+        return searchFiles("'$parentId' in parents and trashed = false").map { file -> file.name }
+    }
+
     /** Replaces the content of a file FinTrack created earlier (app-settings.json). */
     fun updateFileText(fileId: String, text: String, mimeType: String) {
         send("PATCH", "$DRIVE_UPLOAD_API/files/${encode(fileId)}?uploadType=media&fields=id", text, "$mimeType; charset=UTF-8")
@@ -281,21 +343,31 @@ class DriveClient(private val accessToken: String) {
                 connection.outputStream.use { stream -> stream.write(body.toByteArray(Charsets.UTF_8)) }
             }
 
-            val status = connection.responseCode
-            if (status == HttpURLConnection.HTTP_UNAUTHORIZED) throw SignInNeeded()
-            if (status !in 200..299) {
-                val detail = readError(connection)
-                // A save refused for lack of permission means FinTrack hasn't been allowed to save yet.
-                // Other refusals (too many requests, a full Drive) are reported as they are.
-                val isNoPermission = detail?.errors.orEmpty().any { error -> error.reason in NO_PERMISSION_REASONS }
-                if (status == HttpURLConnection.HTTP_FORBIDDEN && body != null && (detail == null || isNoPermission)) throw SavingNotAllowed()
-                throw DriveProblem(detail?.message?.ifEmpty { null } ?: "Drive returned $status")
-            }
-
-            return connection.inputStream.bufferedReader(Charsets.UTF_8).use { reader -> reader.readText() }
+            return readResponse(connection, hasBody = body != null)
         } finally {
             connection.disconnect()
         }
+    }
+
+    /**
+     * Reads Drive's answer to a request that has been sent, as text. An expired token, a refused save and
+     * other errors become the exceptions the callers know.
+     *
+     * @param hasBody true for a request that sends something (a save), where a 403 means "not allowed to save"
+     */
+    private fun readResponse(connection: HttpURLConnection, hasBody: Boolean): String {
+        val status = connection.responseCode
+        if (status == HttpURLConnection.HTTP_UNAUTHORIZED) throw SignInNeeded()
+        if (status !in 200..299) {
+            val detail = readError(connection)
+            // A save refused for lack of permission means FinTrack hasn't been allowed to save yet.
+            // Other refusals (too many requests, a full Drive) are reported as they are.
+            val isNoPermission = detail?.errors.orEmpty().any { error -> error.reason in NO_PERMISSION_REASONS }
+            if (status == HttpURLConnection.HTTP_FORBIDDEN && hasBody && (detail == null || isNoPermission)) throw SavingNotAllowed()
+            throw DriveProblem(detail?.message?.ifEmpty { null } ?: "Drive returned $status")
+        }
+
+        return connection.inputStream.bufferedReader(Charsets.UTF_8).use { reader -> reader.readText() }
     }
 
     /** Reads Google's error answer, or null when it sent none that can be read. */

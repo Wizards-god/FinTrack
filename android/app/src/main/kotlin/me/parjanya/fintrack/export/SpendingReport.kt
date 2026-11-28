@@ -29,6 +29,7 @@ import me.parjanya.fintrack.core.finance.Totals
 import me.parjanya.fintrack.core.finance.categoryLabel
 import me.parjanya.fintrack.core.finance.firstTransactionDate
 import me.parjanya.fintrack.core.finance.groupPaletteSlot
+import me.parjanya.fintrack.core.finance.netNote
 import me.parjanya.fintrack.core.finance.oneTimeIn
 import me.parjanya.fintrack.core.finance.spendingByMerchant
 import me.parjanya.fintrack.core.finance.summarizeTransactions
@@ -284,9 +285,9 @@ private class Cell(
 
 /**
  * One row of a bar chart: the name, the amount that sets the bar's length, and the bar's color.
- * A [isHatched] row (One-time) is drawn with diagonal stripes and has no percentage, because it isn't part of the total.
+ * An [isApart] row (One-time) has no bar and no percentage, because it isn't part of the total.
  */
-private class ChartRow(val label: String, val value: Double, val color: Int, val isHatched: Boolean = false)
+private class ChartRow(val label: String, val value: Double, val color: Int, val isApart: Boolean = false)
 
 /* -------------------------------------------------------------------------- */
 /* The pen: Android's PdfDocument behind a few drawing calls                  */
@@ -648,7 +649,7 @@ private fun drawSummaryBoxes(layout: Layout, totals: Totals, dayCount: Int) {
         // One-time purchases are not in "Spent"; a second small line says how much there was.
         SummaryBox("Spent", formatMoney(totals.spent), spentPerDay, secondNote = if (totals.oneTime > 0.004) "+ ${formatMoney(totals.oneTime)} one-time" else ""),
         SummaryBox("Money in", formatMoney(totals.moneyIn), familySupport),
-        SummaryBox("Net", formatSignedMoney(totals.net), "Money in minus spending", valueColor = if (totals.net > 0) colors.positive else colors.text),
+        SummaryBox("Net", formatSignedMoney(totals.net), netNote(totals.oneTime), valueColor = if (totals.net > 0) colors.positive else colors.text),
         SummaryBox("Purchases", totals.purchaseCount.toString(), purchasesPerDay),
     )
 
@@ -683,12 +684,13 @@ private fun drawSummaryBoxes(layout: Layout, totals: Totals, dayCount: Int) {
 /**
  * A horizontal bar chart, one row per item: "● Dining Out  ██████░░░░  $86.20  31%".
  * [rows] are biggest first. The biggest bar fills the track, and the percentages are of [total].
- * A hatched row (One-time) is drawn with diagonal stripes and gets no percentage.
+ * An apart row (One-time) gets no bar and no percentage, and it is left out of what the other bars are
+ * scaled to, so a huge one-time purchase never shrinks them.
  */
 private fun drawBarChart(layout: Layout, rows: List<ChartRow>, total: Double) {
     val pen = layout.pen
     val colors = layout.colors
-    val largestValue = maxOf(rows.maxOfOrNull { row -> row.value } ?: 0.0, 0.01)
+    val largestValue = maxOf(rows.filter { row -> !row.isApart }.maxOfOrNull { row -> row.value } ?: 0.0, 0.01)
     val trackWidth = BAR_RIGHT - BAR_LEFT
 
     for (row in rows) {
@@ -699,38 +701,17 @@ private fun drawBarChart(layout: Layout, rows: List<ChartRow>, total: Double) {
         pen.dot(BAR_DOT_CENTER, middle, 3.5f, row.color)
         pen.text(BAR_NAME_LEFT, baseline, pen.fitText(row.label, false, BAR_TEXT_SIZE, BAR_NAME_WIDTH), size = BAR_TEXT_SIZE, color = colors.text)
 
-        val barTop = middle - BAR_THICKNESS / 2f
-        val barLength = maxOf(2f, (row.value / largestValue).toFloat() * trackWidth) // even a tiny amount shows a sliver
-        pen.rect(BAR_LEFT, barTop, trackWidth, BAR_THICKNESS, fill = colors.track, radius = 2f)
-        if (row.isHatched) {
-            drawHatchedBar(pen, BAR_LEFT, barTop, barLength, BAR_THICKNESS, row.color)
-        } else {
+        if (!row.isApart) {
+            val barTop = middle - BAR_THICKNESS / 2f
+            val barLength = maxOf(2f, (row.value / largestValue).toFloat() * trackWidth) // even a tiny amount shows a sliver
+            pen.rect(BAR_LEFT, barTop, trackWidth, BAR_THICKNESS, fill = colors.track, radius = 2f)
             pen.rect(BAR_LEFT, barTop, barLength, BAR_THICKNESS, fill = row.color, radius = 2f)
         }
 
         pen.text(BAR_AMOUNT_RIGHT, baseline, formatMoney(row.value), size = BAR_TEXT_SIZE, color = colors.text, alignRight = true)
-        if (!row.isHatched) pen.text(BAR_SHARE_RIGHT, baseline, formatShare(row.value, total), size = 8f, color = colors.faint, alignRight = true)
+        if (!row.isApart) pen.text(BAR_SHARE_RIGHT, baseline, formatShare(row.value, total), size = 8f, color = colors.faint, alignRight = true)
 
         layout.y += BAR_ROW_HEIGHT
-    }
-}
-
-/**
- * A bar drawn as diagonal stripes, the way the app draws One-time. The PDF has no clipping, so each
- * stripe is trimmed by hand to stay between the bar's left and right ends.
- */
-private fun drawHatchedBar(pen: Pen, left: Float, top: Float, length: Float, thickness: Float, color: Int) {
-    val right = left + length
-    val stripeGap = 4f // distance between stripes along the bar
-    var startX = left - thickness
-    while (startX < right) {
-        // A stripe rises from (startX, bottom) to (startX + thickness, top). Cut off whatever sticks out.
-        val cutLeft = maxOf(0f, left - startX)
-        val cutRight = minOf(thickness, right - startX)
-        if (cutRight > cutLeft) {
-            pen.line(startX + cutLeft, top + thickness - cutLeft, startX + cutRight, top + thickness - cutRight, color, 1f)
-        }
-        startX += stripeGap
     }
 }
 
@@ -767,7 +748,7 @@ private fun drawCategorySection(layout: Layout, database: Database, totals: Tota
     } else {
         if (rows.isNotEmpty()) drawBarChart(layout, rows, totals.spent)
         if (hasOneTime) {
-            val oneTimeRow = ChartRow(ONE_TIME_GROUP, totals.oneTime, layout.groupColor(ONE_TIME_GROUP), isHatched = true)
+            val oneTimeRow = ChartRow(ONE_TIME_GROUP, totals.oneTime, layout.groupColor(ONE_TIME_GROUP), isApart = true)
             drawBarChart(layout, listOf(oneTimeRow), totals.spent)
             layout.makeRoomFor(12f)
             layout.pen.text(BAR_NAME_LEFT, layout.y + 8f, "Not in the totals above", size = 7.5f, color = layout.colors.faint)

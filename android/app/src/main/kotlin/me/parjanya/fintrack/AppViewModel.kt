@@ -9,9 +9,11 @@ package me.parjanya.fintrack
 import android.app.Application
 import android.app.PendingIntent
 import android.content.Intent
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -20,6 +22,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -34,12 +38,16 @@ import me.parjanya.fintrack.core.data.failedEdits
 import me.parjanya.fintrack.core.data.problemWith
 import me.parjanya.fintrack.core.data.DataSource
 import me.parjanya.fintrack.core.data.Database
+import me.parjanya.fintrack.core.data.MOST_SCREENSHOTS_AT_ONCE
 import me.parjanya.fintrack.core.finance.referenceDate
+import me.parjanya.fintrack.core.format.countOf
 import me.parjanya.fintrack.core.format.hideLateSyncNoticeFor
 import me.parjanya.fintrack.core.format.parseTimestamp
 import me.parjanya.fintrack.data.AppFont
 import me.parjanya.fintrack.data.IncompleteDownload
 import me.parjanya.fintrack.data.PendingNote
+import me.parjanya.fintrack.data.QueuedScreenshot
+import me.parjanya.fintrack.data.UploadProgress
 import me.parjanya.fintrack.data.SyncCancelled
 import me.parjanya.fintrack.data.PreferenceValues
 import me.parjanya.fintrack.data.drive.DownloadedFile
@@ -100,6 +108,9 @@ private const val EDIT_KEPT_MESSAGE = "Your change is saved on this phone and wi
 
 /** Shown when "Allow" in Saving changes couldn't reach Google; the website's wording. */
 private const val ALLOW_FAILED_MESSAGE = "Could not ask Google. Try again."
+
+/** Shown when screenshots couldn't be sent: they are not lost, they wait on the phone. */
+private const val SCREENSHOTS_KEPT_MESSAGE = "Your screenshots are saved on this phone and will be uploaded at the next sync."
 
 /** Coming back to the app after this long syncs again by itself, as the website does. */
 private val SYNC_AGAIN_AFTER: Duration = Duration.ofMinutes(10)
@@ -162,9 +173,34 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     /** Notes for the nightly sync that haven't been applied yet (see data/Notes.kt). */
     val notes: StateFlow<List<PendingNote>> = app.notes.all
 
-    /** What is still on this phone and hasn't reached Drive: edits and notes. */
-    val waitingOnPhone: StateFlow<WaitingOnPhone> = combine(app.editQueues.version, app.notes.all) { _, notes ->
-        WaitingOnPhone(edits = app.repository.editsWaitingOnPhone(), notes = notes.count { note -> !note.isSent })
+    /** Screenshots shared to FinTrack: the ones the sheet is asking about, and the ones waiting for Drive (data/ScreenshotQueue.kt). */
+    val screenshots: StateFlow<List<QueuedScreenshot>> = app.screenshots.all
+
+    /** The shared files the "Upload 5 screenshots to FinTrack?" sheet is asking about; empty when it has nothing to ask. */
+    val sharedScreenshotsToConfirm: StateFlow<List<QueuedScreenshot>> = app.screenshots.all
+        .map { queued -> queued.filter { screenshot -> !screenshot.confirmed } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** How far an upload of screenshots has got, or null when none is under way. */
+    val uploadProgress: StateFlow<UploadProgress?> = app.screenshots.progress
+
+    /** Where a shared file's copy on this phone is, for the sheet's thumbnails. */
+    fun copyOf(screenshot: QueuedScreenshot) = app.screenshots.fileFor(screenshot)
+
+    /**
+     * Short messages for the activity to show as toasts ("Uploaded 5 screenshots. …"). A channel rather than
+     * a flow with no memory, so one sent while the app is still starting up is shown once the screen is ready.
+     */
+    private val messageChannel = Channel<String>(Channel.UNLIMITED)
+    val messages = messageChannel.receiveAsFlow()
+
+    /** What is still on this phone and hasn't reached Drive: edits, notes and screenshots. */
+    val waitingOnPhone: StateFlow<WaitingOnPhone> = combine(app.editQueues.version, app.notes.all, app.screenshots.all) { _, notes, screenshots ->
+        WaitingOnPhone(
+            edits = app.repository.editsWaitingOnPhone(),
+            notes = notes.count { note -> !note.isSent },
+            screenshots = screenshots.count { screenshot -> screenshot.confirmed },
+        )
     }.flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.Eagerly, WaitingOnPhone())
 
     /** Changes and notes the nightly sync couldn't apply, for Review's "Couldn't apply" card (and its count). */
@@ -216,6 +252,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             app.preferences.setRememberedSource(RememberedSource.NONE)
             pickedPeriod.value = null
             app.notes.forgetAll() // the demo's notes were never sent anywhere
+            app.screenshots.forgetAll()
             app.repository.closeDemo()
         }
     }
@@ -342,8 +379,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             // If either can't go, its message is the one shown.
             if (savingAllowed()) {
                 val notesStatus = sendNotes(token)
+                val screenshotsStatus = sendScreenshots(token)
                 val editsStatus = sendEdits(token)
-                mutableSyncStatus.value = if (notesStatus is SyncStatus.Failed) notesStatus else editsStatus
+                mutableSyncStatus.value = listOf(notesStatus, screenshotsStatus).firstOrNull { status -> status is SyncStatus.Failed } ?: editsStatus
             } else {
                 mutableSyncStatus.value = SyncStatus.Idle
             }
@@ -454,6 +492,89 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         } catch (_: IOException) {
             SyncStatus.Failed("Your note is saved on this phone and will be sent at the next sync.")
         }
+    }
+
+    /* ---------------------------------------------------------------------- */
+    /* Screenshots shared to FinTrack                                         */
+    /* ---------------------------------------------------------------------- */
+
+    /**
+     * Images or PDFs were shared to FinTrack. Each is copied onto the phone straight away (a gallery address
+     * stops working later), then the sheet asks "Upload 5 screenshots to FinTrack?". Without Drive connected
+     * there is nowhere to send them, so that is said instead and nothing is kept.
+     */
+    fun receiveShare(uris: List<Uri>) {
+        viewModelScope.launch {
+            when (app.preferences.values.first().rememberedSource) {
+                RememberedSource.DEMO -> return@launch say("In the demo, nothing is uploaded.")
+                RememberedSource.NONE -> return@launch say("Connect Google Drive to upload screenshots.")
+                RememberedSource.DRIVE -> Unit
+            }
+
+            val result = app.screenshots.stage(app.contentResolver, uris)
+            when {
+                result.tooMany -> say("Choose up to $MOST_SCREENSHOTS_AT_ONCE files at a time.")
+                result.added == 0 -> say("Only images and PDFs can be uploaded.")
+                result.skipped > 0 -> say("Skipped ${countOf(result.skipped, "file")} that weren't images or PDFs.")
+            }
+        }
+    }
+
+    /** "Upload" on the sheet: queues the shared files for Drive and sends them now when Drive can be reached. */
+    fun uploadSharedScreenshots() {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { app.screenshots.confirmStaged() }
+            if (app.repository.current.value?.database?.source != DataSource.DRIVE) return@launch
+
+            // The first time, Google asks once for permission to save; the sync that follows a yes sends them.
+            val token = tokenThatMaySave(SCREENSHOTS_KEPT_MESSAGE)
+            if (token == null) {
+                say(SCREENSHOTS_KEPT_MESSAGE)
+                return@launch
+            }
+            val status = sendScreenshots(token)
+            if (status is SyncStatus.Failed) mutableSyncStatus.value = status
+        }
+    }
+
+    /** "Cancel" on the sheet (or swiping it away): the copies made of the shared files are deleted. */
+    fun cancelSharedScreenshots() {
+        viewModelScope.launch(Dispatchers.IO) { app.screenshots.discardStaged() }
+    }
+
+    /**
+     * Sends the screenshots waiting on the phone and says how it went. One that can't go stays for next
+     * time, so that is only a quiet message, never a lost file.
+     */
+    private suspend fun sendScreenshots(token: String): SyncStatus {
+        if (app.screenshots.waitingCount() == 0) return SyncStatus.Idle
+        val folderId = app.repository.current.value?.database?.folderId.orEmpty()
+        if (folderId.isEmpty()) return SyncStatus.Idle
+
+        var uploaded = 0
+        return try {
+            val total = app.screenshots.sendAll(DriveClient(token), folderId) { count -> uploaded = count }
+            say("Uploaded ${countOf(total, "screenshot")}. Tonight's sync reads ${if (total == 1) "it" else "them"}.")
+            SyncStatus.Idle
+        } catch (_: SavingNotAllowed) {
+            SyncStatus.Failed("Google didn't allow FinTrack to upload your screenshots. Check that drive.file is under Data Access in Google Cloud.")
+        } catch (_: SignInNeeded) {
+            app.googleAuth.forgetToken(token)
+            SyncStatus.Failed(screenshotsKeptMessage(uploaded))
+        } catch (_: IOException) {
+            SyncStatus.Failed(screenshotsKeptMessage(uploaded))
+        }
+    }
+
+    /** What to say when an upload stopped: how many went, and that the rest are safe on the phone. */
+    private fun screenshotsKeptMessage(uploaded: Int): String {
+        if (uploaded == 0) return SCREENSHOTS_KEPT_MESSAGE
+        return "Uploaded $uploaded. The rest are saved on this phone and will be uploaded at the next sync."
+    }
+
+    /** Shows a short message as a toast (the activity collects [messages]). */
+    private fun say(message: String) {
+        messageChannel.trySend(message)
     }
 
     /**
@@ -581,6 +702,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             app.preferences.setSavingAllowed(false)
             app.preferences.setSignedInEmail("")
             app.notes.forgetAll()
+            app.screenshots.forgetAll()
             app.repository.forgetEverything()
         }
     }
@@ -600,7 +722,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (!signOutAfterSending) return
         signOutAfterSending = false
 
-        val stillWaiting = app.repository.editsWaitingOnPhone() + app.notes.all.value.count { note -> !note.isSent }
+        val stillWaiting = app.repository.editsWaitingOnPhone() + app.notes.all.value.count { note -> !note.isSent } + app.screenshots.waitingCount()
         if (stillWaiting == 0) {
             signOut()
         } else {
@@ -698,6 +820,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     /** Switches "Lock FinTrack" on or off. The activity checks your fingerprint before switching it on. */
     fun setAppLockEnabled(enabled: Boolean) {
         viewModelScope.launch { app.preferences.setAppLockEnabled(enabled) }
+    }
+
+    /** Android's "Allow FinTrack to send notifications?" has been asked after Drive was connected; it is never asked again. */
+    fun onNotificationPermissionAsked() {
+        viewModelScope.launch { app.preferences.setNotificationPermissionAsked(true) }
     }
 
     fun setNotificationsEnabled(enabled: Boolean) {

@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import me.parjanya.fintrack.core.finance.DEFAULT_COMPARISONS
 import me.parjanya.fintrack.core.finance.ONE_TIME_CATEGORY
+import me.parjanya.fintrack.core.finance.netNote
 import me.parjanya.fintrack.core.finance.PreviousYear
 import me.parjanya.fintrack.core.finance.YearReview
 import me.parjanya.fintrack.core.finance.YearSubscription
@@ -263,7 +264,7 @@ private fun StatTiles(review: YearReview) {
                 label = "Left over",
                 value = formatSignedMoney(review.net),
                 isAmount = true,
-                note = "Money in minus spending",
+                note = netNote(review.oneTime),
                 valueColor = if (review.net > 0) colors.positive else colors.text,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
