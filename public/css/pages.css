@@ -14,7 +14,7 @@ body.pages {
 
 .pages-header,
 .pages-main,
-.pages-footer {
+.pages .site-footer {
   width: 100%;
   max-width: 720px;
   margin: 0 auto;
@@ -58,18 +58,8 @@ body.pages {
 .pages-lede { font-size: 17px; color: var(--text) !important; }
 .pages-updated { font-size: 13px; color: var(--faint) !important; margin-top: -4px; }
 
-.pages-footer {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 8px 24px;
-  padding-top: 20px;
-  padding-bottom: calc(28px + var(--safe-area-bottom));
-  border-top: 1px solid var(--border);
-  font-size: 13px;
-  color: var(--faint);
-}
-.pages-footer a { color: var(--muted); }
+/* The footer is the app's own (.site-footer in app.css), lined up with the column of text above. */
+.pages .site-footer { border-top: 1px solid var(--border); margin-top: 0; }
 
 /* ---------- error pages (404.html, 429.html) ---------- */
 
