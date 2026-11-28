@@ -1,6 +1,6 @@
 // "How much can I spend right now?" and "how long will it last?"
 
-import { addDays, toIsoDate, todayIsoDate } from '../core/format.js';
+import { toIsoDate, todayIsoDate } from '../core/format.js';
 import { roundToCents, sumBy } from '../core/math.js';
 import { isOneTimeKind, isSpendingKind } from './kinds.js';
 
@@ -29,9 +29,6 @@ export function spendableMoney(database) {
   return { bankAccounts, creditCards, cash, owed, spendable: roundToCents(cash - owed) };
 }
 
-/** How far before the window a one-time card charge can sit and still be paid off inside it (a card bill covers about a month of charges). */
-const CARD_CHARGE_LOOKBACK_DAYS = 35;
-
 /**
  * Money that left your bank accounts for regular purchases and card bills over the last `days` days.
  * Card charges count when you pay the card, not when you swipe, so nothing is counted twice.
@@ -40,7 +37,7 @@ const CARD_CHARGE_LOOKBACK_DAYS = 35;
  * One-time purchases are left out, so one big trip doesn't make the money look like it runs out in days:
  *   - one made straight from a bank account is simply not counted;
  *   - one put on the card is inside a later card payment, so that payment is reduced by the one-time money it
- *     paid off. See oneTimePaidOffByCardPayments for how the payments and the charges are matched up.
+ *     paid off. See oneTimePaidByCardPayments for how the payments and the charges are matched up.
  *
  * `oneTime` is the one-time money actually taken out of the count, for the "not counting $X one-time" note.
  */
@@ -64,7 +61,7 @@ export function recentBurnRate(database, days = 30) {
   }
 
   // Never more than the window's card payments, so the pace can't go below zero.
-  const removedFromCardPayments = Math.min(oneTimePaidOffByCardPayments(database, start, end), cardPayments);
+  const removedFromCardPayments = Math.min(oneTimePaidByCardPayments(database, start, end), cardPayments);
   const total = roundToCents(Math.max(regularPurchases + cardPayments - removedFromCardPayments, 0));
   const oneTime = roundToCents(Math.max(bankOneTime, 0) + removedFromCardPayments);
   return { total, oneTime, perDay: roundToCents(total / days), days, start, end };
@@ -73,60 +70,93 @@ export function recentBurnRate(database, days = 30) {
 /**
  * How much of the card payments made from `start` to `end` went to one-time card charges.
  *
- * Each card's one-time money still owed is followed day by day: a one-time charge adds to it, a refund of one
- * takes off (never below zero), and each payment to the card uses it up first, as far as the payment goes.
- * Only what the payments inside the window use up is counted. So:
- *   - a one-time charge made after the last payment isn't paid yet (it is in what you owe on the card), and
- *     takes nothing off;
- *   - a payment made before the window uses up the one-time charges it paid, so they aren't taken off again;
- *   - one card's one-time charges never reduce a payment to another card.
- * The charges looked at start 35 days before the window, so a payment early in the window that covers last
- * month's one-time charge is reduced too. A payment that doesn't say which card it paid can use up any card's.
- * On the same day, charges come first (a payment that day may well include them), then refunds (so a refund
- * always finds its charge, whatever the times), then payments that name their card, then payments that don't.
+ * A card payment pays the card's oldest charges first, regular and one-time alike, the way a statement does:
+ * paying last month's bill pays last month's charges, not this week's flight. So each card's history is walked
+ * in date order, from what was owed before its first itemized charge, keeping a queue of the charges not paid
+ * yet. A charge joins the end of the queue; a refund takes back the newest unpaid charge of its own kind
+ * (one-time or regular), and what is left of it pays the oldest charges, as any other credit does; a payment
+ * pays from the front. The one-time money that the payments made inside the window reached is what's counted.
+ * So a one-time charge still owed takes nothing off, and one a payment before the window paid isn't taken off
+ * again. A payment bigger than the card's known charges pays charges the screenshots haven't shown yet, which
+ * are regular. A payment that doesn't say which card it paid goes to the card the screenshots follow (or the
+ * first card there is). On the same day, charges come first, then refunds and other credits, then payments.
  */
-/** Where an event goes among the same day's: charges, refunds, payments to a named card, then other payments. */
-function sameDayOrder(event) {
-  if (event.payment == null) return event.oneTime >= 0 ? 0 : 1;
-  return event.cardId != null ? 2 : 3;
-}
+function oneTimePaidByCardPayments(database, start, end) {
+  const cardIds = [...database.accounts.values()].filter(isCreditCard).map((account) => account.id);
+  if (!cardIds.length) return 0;
+  const followedCardId = database.card && cardIds.includes(database.card.accountId) ? database.card.accountId : null;
+  const unnamedCardId = followedCardId ?? cardIds[0];
 
-function oneTimePaidOffByCardPayments(database, start, end) {
-  const from = addDays(start, -CARD_CHARGE_LOOKBACK_DAYS);
-  const events = []; // { date, cardId, oneTime } for charges and refunds, { date, cardId, payment } for payments
-  for (const transaction of database.transactions) {
-    if (transaction.date < from || transaction.date > end) continue;
+  // Oldest first, so the same day's charges keep their order (the list is newest first).
+  const events = []; // { date, cardId, order, charge | refund | credit | payment, oneTime, inWindow }
+  for (const transaction of [...database.transactions].reverse()) {
+    if (transaction.date > end || transaction.status === 'reversed') continue;
     const account = database.accounts.get(transaction.accountId);
     const onCard = Boolean(account && isCreditCard(account));
+    const date = transaction.date;
 
+    if (!onCard) {
+      // A payment seen from the bank's side: money that left your accounts toward a card.
+      for (const part of transaction.parts) {
+        if (part.kind !== 'card_payment' || part.amount >= 0) continue;
+        const paidCardId = cardIds.includes(transaction.counterpartyId) ? transaction.counterpartyId : unnamedCardId;
+        events.push({ date, cardId: paidCardId, order: 2, payment: -part.amount, inWindow: date >= start });
+      }
+      continue;
+    }
+
+    const cardId = transaction.accountId;
+    // A payment seen only from the card's side (its bank half isn't in the data) still pays the card, though
+    // the money didn't leave your accounts, so it is never counted.
+    const otherHalfIsHere = transaction.pairedId && database.transactionsById.has(transaction.pairedId);
     for (const part of transaction.parts) {
-      if (onCard && isOneTimeKind(part.kind)) {
-        events.push({ date: transaction.date, cardId: transaction.accountId, oneTime: -part.amount });
-      } else if (!onCard && part.kind === 'card_payment' && part.amount < 0) {
-        const paidCard = database.accounts.get(transaction.counterpartyId);
-        const cardId = paidCard && isCreditCard(paidCard) ? transaction.counterpartyId : null;
-        events.push({ date: transaction.date, cardId, payment: -part.amount });
+      const oneTime = isOneTimeKind(part.kind);
+      if (oneTime || isSpendingKind(part.kind)) {
+        if (part.amount < 0) events.push({ date, cardId, order: 0, charge: -part.amount, oneTime });
+        else if (part.amount > 0) events.push({ date, cardId, order: 1, refund: part.amount, oneTime });
+      } else if (part.kind === 'card_payment' && part.amount > 0 && !otherHalfIsHere) {
+        events.push({ date, cardId, order: 2, payment: part.amount, inWindow: false });
       }
     }
   }
-  events.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : sameDayOrder(a) - sameDayOrder(b)));
+  events.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.order - b.order));
 
-  const stillOwed = new Map(); // card id → one-time money on it not yet paid off
-  let paidOffInWindow = 0;
-  for (const event of events) {
-    if (event.payment == null) {
-      stillOwed.set(event.cardId, Math.max((stillOwed.get(event.cardId) ?? 0) + event.oneTime, 0));
-      continue;
-    }
-    let left = event.payment;
-    for (const [cardId, owed] of stillOwed) {
-      if (left <= 0) break;
-      if (event.cardId != null && cardId !== event.cardId) continue;
-      const used = Math.min(owed, left);
-      stillOwed.set(cardId, owed - used);
+  // Each card's unpaid charges, oldest first: { amount, oneTime }. What was owed before the first itemized
+  // charge is the oldest of all, and regular.
+  const unpaid = new Map(cardIds.map((cardId) => [cardId, []]));
+  if (followedCardId && database.card.openingOwed > 0) unpaid.get(followedCardId).push({ amount: database.card.openingOwed, oneTime: false });
+
+  let oneTimePaidInWindow = 0;
+  const payFromFront = (queue, amount, counted) => {
+    let left = amount;
+    while (left > 0 && queue.length) {
+      const oldest = queue[0];
+      const used = Math.min(oldest.amount, left);
+      oldest.amount -= used;
       left -= used;
-      if (event.date >= start) paidOffInWindow += used;
+      if (counted && oldest.oneTime) oneTimePaidInWindow += used;
+      if (oldest.amount <= 0) queue.shift();
+    }
+  };
+
+  for (const event of events) {
+    const queue = unpaid.get(event.cardId);
+    if (event.charge != null) {
+      queue.push({ amount: event.charge, oneTime: event.oneTime });
+    } else if (event.refund != null) {
+      // Take back the newest unpaid charge of the same kind first; anything left is a credit on the card.
+      let left = event.refund;
+      for (let index = queue.length - 1; index >= 0 && left > 0; index--) {
+        if (queue[index].oneTime !== event.oneTime) continue;
+        const used = Math.min(queue[index].amount, left);
+        queue[index].amount -= used;
+        left -= used;
+      }
+      for (let index = queue.length - 1; index >= 0; index--) if (queue[index].amount <= 0) queue.splice(index, 1);
+      payFromFront(queue, left, false);
+    } else {
+      payFromFront(queue, event.payment, event.inWindow);
     }
   }
-  return paidOffInWindow;
+  return oneTimePaidInWindow;
 }
