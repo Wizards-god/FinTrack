@@ -2,7 +2,7 @@
 // Checked by CoreAnswersTest.kt.
 
 import { importWebModule, loadDemoDatabase, pairs, readDemoJson, save } from '../lib.mjs';
-import { madeUpDatabase, madeUpInput, oneTimePurchase, otherTransaction, purchase, refund } from '../made-up-databases.mjs';
+import { madeUpDatabase, madeUpInput, moneyIn, oneTimePurchase, otherTransaction, purchase, refund } from '../made-up-databases.mjs';
 
 /**
  * A small made-up history with one-time purchases in every shape: a purchase, a refund of one, a split that holds a
@@ -156,11 +156,13 @@ function burnRateHistories() {
       ],
     },
     // What was owed before the first itemized charge comes first: the first payment pays it, the second the laptop
-    // and then charges the screenshots haven't shown.
+    // and then charges the screenshots haven't shown. A payment from before the screenshots began was already taken
+    // off what was owed then, so it pays nothing.
     {
       name: 'the card owed money before its first itemized charge',
       card: { acct: 'demo-card', limit: 2000, itemized_since: '2026-10-01', opening_owed: 400, snapshots: [] },
       txns: [
+        cardPayment('bc-0', '2026-09-15', 400),
         oneTimePurchase('bc-1', '2026-10-05', 'Laptop Store', 250, 'Shopping', onCard),
         cardPayment('bc-2', '2026-10-30', 400),
         cardPayment('bc-3', '2026-11-20', 300),
@@ -178,6 +180,19 @@ function burnRateHistories() {
         oneTimePurchase('bh-4', '2026-11-02', 'Hotel Harbor', 120, 'Travel', onCard),
         cardPayment('bh-5', '2026-11-10', 150, 'demo-card', { pair: 'bh-6' }),
         paymentOnCard('bh-6', '2026-11-10', 150, { pair: 'bh-5' }),
+      ],
+    },
+    // A reward on the card pays its oldest charge as a payment would, a void line is no charge, and a cancelled payment
+    // neither left the bank nor paid the card, so the one later payment pays the flight.
+    {
+      name: 'a reward on the card, a void line, and a cancelled payment',
+      txns: [
+        purchase('bw-1', '2026-10-28', 'Corner Shop', 100, 'Groceries', onCard),
+        moneyIn('bw-2', '2026-10-29', 'Card Rewards', 100, 'Bonuses & Rewards', 'income', onCard),
+        otherTransaction('bw-3', '2026-10-30', 'Corner Shop', -50, 'void', 'Void', onCard),
+        oneTimePurchase('bw-4', '2026-11-01', 'SkyLine Airlines', 300, 'Travel', onCard),
+        cardPayment('bw-5', '2026-11-05', 300, 'demo-card', { status: 'reversed' }),
+        cardPayment('bw-6', '2026-11-20', 300),
       ],
     },
   ];
