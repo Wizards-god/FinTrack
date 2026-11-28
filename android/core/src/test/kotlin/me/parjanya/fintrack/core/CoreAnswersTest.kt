@@ -122,7 +122,7 @@ class CoreAnswersTest {
     @Test
     fun `the pace leaves one-time purchases out, whichever way they were paid`() {
         val histories = web.list("burnRates").objects()
-        assertTrue("the answers should hold every way one-time money can sit", histories.size >= 9)
+        assertTrue("the answers should hold every way one-time money can sit", histories.size >= 13)
 
         for (history in histories) {
             val made = MadeUpDatabase(history.obj("input"))
@@ -134,19 +134,26 @@ class CoreAnswersTest {
             assertAmount("${made.name} per day", expected.number("perDay"), burnRate.perDay)
         }
 
-        // The first history, worked out by hand: the payments of 350 and 300 pay off the 300 charged last month and
-        // the 200 charged this month (500 in all); the 120 charged after the last payment isn't paid yet, so it takes
-        // nothing off. 50 + 650 - 500 = 200, and the bank trip is left out whole.
+        // The first history, worked out by hand: the payment of 350 pays the 300 laptop charged last month and 50 of the
+        // 200 hotel, the 300 pays the other 150 of the hotel and then nothing one-time (500 in all); the 120 charged
+        // after the last payment isn't paid yet, so it takes nothing off. 50 + 650 - 500 = 200, and the bank trip is
+        // left out whole.
         val first = histories.first().obj("burnRate")
         assertAmount("hand-worked total", 200.0, first.number("total"))
         assertAmount("hand-worked one-time", 1598.0 + 500.0, first.number("oneTime"))
 
-        // Two cards, worked out by hand: the 300 paid to the first card pays none of the second card's 200; the 150
-        // paid to the second card pays 150 of it, the 100 that names no card pays 100 of the 140 then left there, and
-        // the 200 paid the same day as the first card's 60 charge pays all of it. 750 - 310 = 440.
+        // Two cards, worked out by hand: the 300 paid to the first card finds nothing owed there; the 150 paid to the
+        // second card pays 150 of its 200; the 100 that names no card goes to the first card, which still owes nothing;
+        // the 200 paid the same day as the first card's 60 charge pays all of it. 750 - 210 = 540.
         val twoCards = histories.single { it.obj("input").text("name").startsWith("two cards") }.obj("burnRate")
-        assertAmount("two cards total", 440.0, twoCards.number("total"))
-        assertAmount("two cards one-time", 310.0, twoCards.number("oneTime"))
+        assertAmount("two cards total", 540.0, twoCards.number("total"))
+        assertAmount("two cards one-time", 210.0, twoCards.number("oneTime"))
+
+        // A statement paid weeks later, worked out by hand: the 300 paid on the 15th pays October's 300 of groceries,
+        // and the 500 on the 22nd pays 500 of the 800 flight. 800 - 500 = 300.
+        val lagging = histories.single { it.obj("input").text("name").startsWith("a statement paid weeks later") }.obj("burnRate")
+        assertAmount("statement paid later total", 300.0, lagging.number("total"))
+        assertAmount("statement paid later one-time", 500.0, lagging.number("oneTime"))
     }
 
     @Test

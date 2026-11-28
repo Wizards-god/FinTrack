@@ -132,9 +132,11 @@ summary line, Flow, Compare, the merchant page, the year in review, the PDF and 
 this month"). It still counts as money that left your accounts, so the card check and Spendable's balance
 stay right. Spendable's *How long it lasts* pace leaves one-time purchases out, and says how much, so one trip
 doesn't look like money running out: a bank one is left out whole, and a card payment is reduced by the one-time
-charges it paid off (each card's charges are matched to the payments that came after them, so one charged after
-the last payment, or already paid before the window, takes nothing off). The weekly *This week* card, Compare and
-Ask mention them beside their totals.
+charges it paid off. A card payment pays the card's oldest unpaid charges first, regular and one-time alike, as a
+statement does, so paying last month's bill isn't mistaken for paying this week's flight, and a one-time charge
+still owed, or already paid before the window, takes nothing off. Charges the screenshots haven't itemized yet
+can't be matched, so a payment bigger than the known charges counts as regular. The weekly *This week* card,
+Compare and Ask mention them beside their totals.
 
 - **Net counts it.** Net is money in minus spending minus one-time purchases: it is about all the money in
   and out. Overview's Net, Compare's Net, the year's Left over, the PDF's Net and Ask's "saved / left over"

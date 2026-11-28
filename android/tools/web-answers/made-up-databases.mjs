@@ -53,14 +53,16 @@ export function otherTransaction(id, date, merchant, amount, kind, category, ext
  * `today` is the day the database says it was last synced, which is "today" for anything that asks
  * referenceDate (the database is built as a demo one).
  *
- * `accounts` can be given to add accounts the demo doesn't have, such as a second card.
+ * `accounts` can be given to add accounts the demo doesn't have, such as a second card, and `card` to give the card
+ * details (meta.json's `card`: what was owed before the first itemized charge, and so on), which made-up databases
+ * otherwise go without.
  *
  * `categories` can be given to leave the demo's out, e.g. a list without the One-time category (as the nightly sync's
  * meta.json still is until it learns about one-time purchases), which the website then adds itself.
  *
  * Returns { name, today, meta, txns, database }. Use madeUpInput() for the part that is saved with the answers.
  */
-export async function madeUpDatabase(name, txns, { today = DEFAULT_TODAY, categories = DEMO_META.categories, accounts = DEMO_META.accounts } = {}) {
+export async function madeUpDatabase(name, txns, { today = DEFAULT_TODAY, categories = DEMO_META.categories, accounts = DEMO_META.accounts, card } = {}) {
   const { buildDatabase } = await importWebModule('data/records.js');
   const meta = {
     schema: 1,
@@ -70,6 +72,7 @@ export async function madeUpDatabase(name, txns, { today = DEFAULT_TODAY, catego
     external: DEMO_META.external,
     categories,
     months: [],
+    ...(card ? { card } : {}),
   };
   const database = buildDatabase({ meta, txns, source: 'demo', fetchedAt: '2026-10-16T08:00:00Z' });
   return { name, today, meta, txns, database };
