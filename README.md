@@ -38,7 +38,7 @@ At the foot of every page there's a short verse from Indian scripture, in Sanskr
 
 On a phone the tab bar has six tabs: Review is the flag button in the top bar, next to the theme button, with the same count of things waiting. The theme button goes round Same as device (the default), Light and Dark.
 
-On Review, **Add screenshots** uploads card screenshots, receipts or PDFs you choose straight to the FinTrack folder in Drive (it asks once for permission to save, like edits do; in the demo nothing is uploaded). **Write a note** saves a few plain-English lines for tonight's sync (a .txt file in the FinTrack folder in Drive, the same as a note from the Android app). In the demo notes just stay on this device. A merchant's page also shows a "Comes back on a schedule" card when it charges you regularly, and the month chart says which month cost most.
+On Review, **Add screenshots** uploads card screenshots, receipts or PDFs you choose straight to the FinTrack folder in Drive (it asks once for permission to save, like edits do, and then you press the button again to choose the files; a file whose name is already in the folder gets a "(2)" added; in the demo nothing is uploaded). **Write a note** saves a few plain-English lines for tonight's sync (a .txt file in the FinTrack folder in Drive, the same as a note from the Android app). In the demo notes just stay on this device. A merchant's page also shows a "Comes back on a schedule" card when it charges you regularly, and the month chart says which month cost most.
 
 ## About, Privacy and Terms, and the error pages
 
