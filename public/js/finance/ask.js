@@ -1797,7 +1797,7 @@ function answerShow(context) {
 
   const headline = transactions.length
     ? `${countOf(transactions.length, 'transaction')}${where}${when}, ${formatMoney(spent)} in total.${plusOneTime(context, scope)}`
-    : `No transactions${where}${when}.`;
+    : `No transactions${where}${when}.${plusOneTime(context, scope)}`;
   return {
     headline,
     understood: understoodList(INTENT_LABELS.show, parsed.subjects, [scope.period], parsed.weekdayFilter),
