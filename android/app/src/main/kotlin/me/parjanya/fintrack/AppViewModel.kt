@@ -524,7 +524,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun uploadSharedScreenshots() {
         viewModelScope.launch {
             withContext(Dispatchers.IO) { app.screenshots.confirmStaged() }
-            if (app.repository.current.value?.database?.source != DataSource.DRIVE) return@launch
+            if (app.repository.current.value?.database?.source != DataSource.DRIVE) {
+                // Drive is remembered but the saved copy is showing (an offline start): the files wait for a sync.
+                say(SCREENSHOTS_KEPT_MESSAGE)
+                return@launch
+            }
 
             // The first time, Google asks once for permission to save; the sync that follows a yes sends them.
             val token = tokenThatMaySave(SCREENSHOTS_KEPT_MESSAGE)
@@ -554,7 +558,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         var uploaded = 0
         return try {
             val total = app.screenshots.sendAll(DriveClient(token), folderId) { count -> uploaded = count }
-            say("Uploaded ${countOf(total, "screenshot")}. Tonight's sync reads ${if (total == 1) "it" else "them"}.")
+            // Zero means another send (the daily worker, a sync) took the queue while this one waited its turn.
+            if (total > 0) {
+                say("Uploaded ${countOf(total, "screenshot")}. Tonight's sync reads ${if (total == 1) "it" else "them"}.")
+            }
             SyncStatus.Idle
         } catch (_: SavingNotAllowed) {
             SyncStatus.Failed("Google didn't allow FinTrack to upload your screenshots. Check that drive.file is under Data Access in Google Cloud.")
