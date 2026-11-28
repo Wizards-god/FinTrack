@@ -52,6 +52,7 @@ import me.parjanya.fintrack.ui.components.FinTrackScreen
 import me.parjanya.fintrack.ui.components.LabelValueRow
 import me.parjanya.fintrack.ui.components.Meter
 import me.parjanya.fintrack.ui.components.RowDivider
+import me.parjanya.fintrack.ui.components.SentencePart
 import me.parjanya.fintrack.ui.components.hiddenWhenPrivate
 import me.parjanya.fintrack.ui.navigation.PageContext
 import me.parjanya.fintrack.ui.navigation.Route
@@ -262,7 +263,13 @@ private fun HowLongItLastsCard(money: SpendableMoney, burnRate: BurnRate, today:
     val runwayDays = if (burnRate.perDay > 0.01 && money.spendable > 0) floor(money.spendable / burnRate.perDay).toInt() else null
 
     Card(title = "How long it lasts", subtitle = "At your pace over the last $BURN_RATE_DAYS days") {
-        if (burnRate.total <= 0) {
+        if (burnRate.total <= 0 && burnRate.oneTime > 0.004) {
+            // Only one-time purchases in the window: say so, rather than claim nothing left the accounts.
+            EmptyState(
+                title = "No regular spending in the last $BURN_RATE_DAYS days",
+                messageParts = listOf(SentencePart(formatMoney(burnRate.oneTime), isAmount = true), SentencePart(" one-time left your accounts, not counted.")),
+            )
+        } else if (burnRate.total <= 0) {
             EmptyState(title = "No spending in the last $BURN_RATE_DAYS days", message = "Nothing left your accounts for purchases or card bills.")
         } else {
             Row(modifier = Modifier.hiddenWhenPrivate()) {

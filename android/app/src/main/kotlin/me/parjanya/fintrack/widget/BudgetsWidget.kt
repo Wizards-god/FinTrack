@@ -27,7 +27,6 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import me.parjanya.fintrack.core.finance.BudgetStatus
 import me.parjanya.fintrack.core.finance.budgetProgress
-import me.parjanya.fintrack.core.finance.summarizeTransactions
 import me.parjanya.fintrack.core.format.DataFreshness
 import me.parjanya.fintrack.core.format.formatMoney
 import me.parjanya.fintrack.core.format.formatMonthName
@@ -57,17 +56,16 @@ class BudgetsWidget : GlanceAppWidget() {
         val input = loadWidgetInput(context)
         val portraitHeight = portraitHeightDp(context, id)
         val month = YearMonth.from(input.today)
-        // One-time purchases are kept out of the budgets, so the line under the total says how much there was this month.
-        var oneTimeNote: String? = null
-        val lines: List<BudgetLine>? = input.data?.let { data ->
-            val progress = budgetProgress(data.database, data.settings.budgets, month, input.today)
-            val oneTime = summarizeTransactions(data.database, data.database.transactions.filter { it.month == month }).oneTime
-            if (progress.total != null && oneTime > 0.004) oneTimeNote = "+ ${input.amount(formatMoney(oneTime))} one-time, not counted"
+        val progress = input.data?.let { data -> budgetProgress(data.database, data.settings.budgets, month, input.today) }
+        val lines: List<BudgetLine>? = progress?.let {
             (listOfNotNull(progress.total) + progress.categories).map { row ->
                 val note = if (row.left < 0) "${formatMoney(-row.left)} over" else "${formatMoney(row.left)} left"
                 BudgetLine(row.name, row.share.toFloat().coerceIn(0f, 1f), input.amount(note), row.status)
             }
         }
+        // One-time purchases are kept out of the budgets, so the line under the total says how much there was this
+        // month: the same number as the Budgets card's note.
+        val oneTimeNote = if (progress?.total != null && progress.oneTime > 0.004) "+ ${input.amount(formatMoney(progress.oneTime))} one-time, not counted" else null
 
         provideContent {
             GlanceTheme {

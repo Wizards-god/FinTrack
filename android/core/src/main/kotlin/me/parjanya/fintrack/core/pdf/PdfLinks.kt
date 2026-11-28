@@ -6,9 +6,9 @@
 // an /Annots list), one Link annotation per link, a new cross-reference table that covers only those objects,
 // and a trailer whose /Prev points at the original table.
 //
-// This understands what Android's PDF writer (Skia) produces: a classic "xref" table, no object streams,
-// pages reached through the /Pages tree. If anything is not as expected, the original bytes come back
-// untouched, so a surprise costs the links and never the report.
+// This understands what Android's PDF writer (Skia) produces: a classic "xref" table, no object streams, no
+// encryption, pages reached through the /Pages tree, and page dictionaries with no strings in them. If anything
+// is not as expected, the original bytes come back untouched, so a surprise costs the links and never the report.
 
 package me.parjanya.fintrack.core.pdf
 
@@ -74,11 +74,15 @@ private class IncrementalUpdate(private val pdf: ByteArray) {
         val previousXref = lastStartXref()
         val trailer = readXrefTable(previousXref)
         if (trailer.contains("/Prev")) throw NotUnderstood("the file was already updated once")
+        // An encrypted file's new objects would have to be encrypted too, and its trailer keeps /Encrypt.
+        if (trailer.contains("/Encrypt")) throw NotUnderstood("the file is encrypted")
         val root = Regex("/Root\\s+(\\d+\\s+\\d+\\s+R)").find(trailer)?.groupValues?.get(1) ?: throw NotUnderstood("no /Root")
         val size = Regex("/Size\\s+(\\d+)").find(trailer)?.groupValues?.get(1)?.toInt() ?: throw NotUnderstood("no /Size")
         // The title and the file's ID are kept, so the new trailer describes the same document.
         val info = Regex("/Info\\s+\\d+\\s+\\d+\\s+R").find(trailer)?.value.orEmpty()
-        val id = Regex("/ID\\s*\\[[^\\]]*\\]").find(trailer)?.value.orEmpty()
+        // Only the hex form of the ID is copied: a written-out string could hold a "]" and be cut short.
+        val id = Regex("/ID\\s*\\[\\s*<[0-9A-Fa-f]*>\\s*<[0-9A-Fa-f]*>\\s*]").find(trailer)?.value.orEmpty()
+        if (id.isEmpty() && trailer.contains("/ID")) throw NotUnderstood("the file's ID isn't written in hex")
 
         val pageNumbers = pageObjectNumbers(root)
         val linksByPage = links.groupBy { link -> link.pageIndex }.toSortedMap()
@@ -93,7 +97,8 @@ private class IncrementalUpdate(private val pdf: ByteArray) {
             update.write("$number $generation obj\n$body\nendobj\n".toByteArray(Charsets.ISO_8859_1))
         }
 
-        var nextNumber = size
+        // New objects are numbered after every existing one, even if /Size says fewer, so none is overwritten.
+        var nextNumber = maxOf(size, (offsets.keys.maxOrNull() ?: 0) + 1)
         for ((pageIndex, pageLinks) in linksByPage) {
             val pageNumber = pageNumbers[pageIndex]
             val annotationNumbers = pageLinks.map { nextNumber++ }
@@ -176,12 +181,17 @@ private class IncrementalUpdate(private val pdf: ByteArray) {
     private fun dictionaryOf(number: Int): String {
         val offset = offsets[number] ?: throw NotUnderstood("object $number is not in the table")
         val header = OBJECT_HEADER.find(text, offset)
-        if (header == null || header.range.first != offset) throw NotUnderstood("object $number is not where the table says")
+        if (header == null || header.range.first != offset || header.groupValues[1].toInt() != number) throw NotUnderstood("object $number is not where the table says")
+        // "12 0 obj" found one byte into "112 0 obj" is not object 12.
+        if (offset > 0 && text[offset - 1].isDigit()) throw NotUnderstood("object $number is not where the table says")
         val bodyStart = header.range.last + 1
         val bodyEnd = text.indexOf("endobj", bodyStart)
         if (bodyEnd < 0) throw NotUnderstood("object $number never ends")
         val body = text.substring(bodyStart, bodyEnd).trim()
         if (!body.startsWith("<<") || !body.endsWith(">>") || body.contains("stream")) throw NotUnderstood("object $number is not a plain dictionary")
+        // A string could hold "endobj" or ">>" and so cut the dictionary short, and Skia's page dictionaries have none.
+        if (body.contains('(') || body.contains(')')) throw NotUnderstood("object $number holds a string")
+        if (Regex("<<").findAll(body).count() != Regex(">>").findAll(body).count()) throw NotUnderstood("object $number is not a whole dictionary")
         return body
     }
 
@@ -197,8 +207,11 @@ private class IncrementalUpdate(private val pdf: ByteArray) {
             ?: throw NotUnderstood("the catalog has no /Pages")
 
         val pages = mutableListOf<Int>()
+        // A page or node listed twice would be rewritten twice, and the second copy would drop the first one's links.
+        val seen = HashSet<Int>()
         fun walk(number: Int, level: Int) {
             if (level > MOST_TREE_LEVELS) throw NotUnderstood("the page tree is too deep")
+            if (!seen.add(number)) throw NotUnderstood("object $number is in the page tree twice")
             val dictionary = dictionaryOf(number)
             when {
                 PAGE_TREE_NODE.containsMatchIn(dictionary) -> {
@@ -231,7 +244,11 @@ private class IncrementalUpdate(private val pdf: ByteArray) {
         return "<< /Type /Annot /Subtype /Link /Rect [$rectangle] /Border [0 0 0] /A << /S /URI /URI (${pdfString(link.url)}) >> >>"
     }
 
-    private fun pdfNumber(value: Float): String = String.format(Locale.ROOT, "%.2f", value)
+    private fun pdfNumber(value: Float): String {
+        // "NaN" or "Infinity" would make the annotation unreadable.
+        if (!value.isFinite()) throw NotUnderstood("a link rectangle that isn't a real number")
+        return String.format(Locale.ROOT, "%.2f", value)
+    }
 
     /** The text of a PDF string: backslashes and parentheses are escaped, and only plain printable ASCII is allowed. */
     private fun pdfString(value: String): String {

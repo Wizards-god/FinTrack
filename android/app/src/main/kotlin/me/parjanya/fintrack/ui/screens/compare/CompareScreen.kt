@@ -547,7 +547,7 @@ private fun TotalsTiles(comparison: PeriodComparison) {
                 goodDirection = GoodDirection.UP,
                 percent = null,
                 // One-time purchases are in net but not in "Spent", so say so when either period has any (as Overview does).
-                oneTimeNote = if (hasOneTime) listOf(SentencePart(netNote(1.0))) else null,
+                oneTimeNote = if (hasOneTime) listOf(SentencePart(netNote(maxOf(a.totals.oneTime, b.totals.oneTime)))) else null,
                 isAmount = true,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
@@ -722,7 +722,7 @@ private fun OneTimeRow(periodA: ComparedPeriod, periodB: ComparedPeriod) {
             )
         }
         CategoryChangeText(row)
-        Text(text = "Not in the categories above", style = type.caption, color = colors.faint)
+        Text(text = "Not in the totals above", style = type.caption, color = colors.faint)
     }
 }
 

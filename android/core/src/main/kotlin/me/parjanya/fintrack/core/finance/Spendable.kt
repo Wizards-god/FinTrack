@@ -61,40 +61,92 @@ data class BurnRate(
  *
  * One-time purchases are left out, so one big trip doesn't make the money look like it runs out in days:
  *   - one made straight from a bank account is simply not counted;
- *   - one put on the card is inside the card payments, so those payments are reduced by the one-time card
- *     money (charges minus refunds), never by more than the card payments of the window, and never below zero.
- *     A one-time charge that isn't paid yet is already in what you owe on the card, so nothing is left to remove.
- * The card charges looked at start 35 days before the window, so a payment early in the window that covers
- * last month's one-time charge is reduced too.
+ *   - one put on the card is inside a later card payment, so that payment is reduced by the one-time money it
+ *     paid off. See [oneTimePaidOffByCardPayments] for how the payments and the charges are matched up.
  */
 fun recentBurnRate(database: Database, today: LocalDate, days: Int = 30): BurnRate {
     val end = today
     val start = today.minusDays((days - 1).toLong())
-    val cardChargesFrom = start.minusDays(CARD_CHARGE_LOOKBACK_DAYS)
 
     var regularPurchases = 0.0 // bank purchases, one-time ones left out
     var cardPayments = 0.0
     var bankOneTime = 0.0
-    var cardOneTime = 0.0 // one-time charges (minus refunds) on the card, from 35 days before the window
     for (transaction in database.transactions) {
-        if (transaction.date > end) continue
+        if (transaction.date < start || transaction.date > end) continue
         val account = database.accounts[transaction.accountId]
-        val onCard = account != null && account.isCreditCard
-        val inWindow = transaction.date >= start
+        if (account != null && account.isCreditCard) continue
 
         for (part in transaction.parts) {
-            if (part.kind.isOneTime) {
-                if (onCard && transaction.date >= cardChargesFrom) cardOneTime += -part.amount
-                else if (!onCard && inWindow) bankOneTime += -part.amount
-            } else if (!onCard && inWindow) {
-                if (part.kind.isSpending) regularPurchases += -part.amount
-                else if (part.kind == Kind.CARD_PAYMENT && part.amount < 0) cardPayments += -part.amount
-            }
+            if (part.kind.isOneTime) bankOneTime += -part.amount
+            else if (part.kind.isSpending) regularPurchases += -part.amount
+            else if (part.kind == Kind.CARD_PAYMENT && part.amount < 0) cardPayments += -part.amount
         }
     }
 
-    val removedFromCardPayments = minOf(maxOf(cardOneTime, 0.0), cardPayments)
+    // Never more than the window's card payments, so the pace can't go below zero.
+    val removedFromCardPayments = minOf(oneTimePaidOffByCardPayments(database, start, end), cardPayments)
     val total = roundToCents(maxOf(regularPurchases + cardPayments - removedFromCardPayments, 0.0))
     val oneTime = roundToCents(maxOf(bankOneTime, 0.0) + removedFromCardPayments)
     return BurnRate(total = total, oneTime = oneTime, perDay = roundToCents(total / days), days = days, start = start, end = end)
+}
+
+/** A one-time charge or refund on a card (`payment` null), or a payment to a card (`cardId` null when it names none). */
+private class CardEvent(val date: LocalDate, val cardId: String?, val oneTime: Double, val payment: Double?)
+
+/**
+ * How much of the card payments made from `start` to `end` went to one-time card charges.
+ *
+ * Each card's one-time money still owed is followed day by day: a one-time charge adds to it, a refund of one
+ * takes off (never below zero), and each payment to the card uses it up first, as far as the payment goes.
+ * Only what the payments inside the window use up is counted. So:
+ *   - a one-time charge made after the last payment isn't paid yet (it is in what you owe on the card), and
+ *     takes nothing off;
+ *   - a payment made before the window uses up the one-time charges it paid, so they aren't taken off again;
+ *   - one card's one-time charges never reduce a payment to another card.
+ * The charges looked at start 35 days before the window, so a payment early in the window that covers last
+ * month's one-time charge is reduced too. A payment that doesn't say which card it paid can use up any card's.
+ * On the same day, charges are counted before payments, as a payment that day may well include them.
+ */
+private fun oneTimePaidOffByCardPayments(database: Database, start: LocalDate, end: LocalDate): Double {
+    val from = start.minusDays(CARD_CHARGE_LOOKBACK_DAYS)
+    val events = mutableListOf<CardEvent>()
+    for (transaction in database.transactions) {
+        if (transaction.date < from || transaction.date > end) continue
+        val account = database.accounts[transaction.accountId]
+        val onCard = account != null && account.isCreditCard
+
+        for (part in transaction.parts) {
+            if (onCard && part.kind.isOneTime) {
+                events += CardEvent(transaction.date, transaction.accountId, oneTime = -part.amount, payment = null)
+            } else if (!onCard && part.kind == Kind.CARD_PAYMENT && part.amount < 0) {
+                val paidCard = database.accounts[transaction.counterpartyId]
+                val cardId = if (paidCard != null && paidCard.isCreditCard) transaction.counterpartyId else null
+                events += CardEvent(transaction.date, cardId, oneTime = 0.0, payment = -part.amount)
+            }
+        }
+    }
+    // A stable sort, as the website's: by day, and within a day charges before payments.
+    events.sortWith(compareBy<CardEvent> { it.date }.thenBy { if (it.payment == null) 0 else 1 })
+
+    val stillOwed = LinkedHashMap<String, Double>() // card id → one-time money on it not yet paid off, in first-seen order
+    var paidOffInWindow = 0.0
+    for (event in events) {
+        val payment = event.payment
+        if (payment == null) {
+            val cardId = event.cardId ?: continue
+            stillOwed[cardId] = maxOf((stillOwed[cardId] ?: 0.0) + event.oneTime, 0.0)
+            continue
+        }
+        var left = payment
+        for (cardId in stillOwed.keys) {
+            if (left <= 0) break
+            if (event.cardId != null && cardId != event.cardId) continue
+            val owed = stillOwed.getValue(cardId)
+            val used = minOf(owed, left)
+            stillOwed[cardId] = owed - used
+            left -= used
+            if (event.date >= start) paidOffInWindow += used
+        }
+    }
+    return paidOffInWindow
 }

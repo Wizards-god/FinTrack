@@ -25,15 +25,17 @@ class PdfLinksTest {
     private fun smallPdf(
         pageSix: String = pageObject(2),
         trailerExtra: String = "",
+        topKids: String = "3 0 R 6 0 R",
+        id: String = "/ID [<aa><bb>]",
     ): ByteArray {
         val bodies = listOf(
             "<< /Type /Catalog /Pages 2 0 R >>",
-            "<< /Type /Pages /Kids [3 0 R 6 0 R] /Count 3 >>",
+            "<< /Type /Pages /Kids [$topKids] /Count 3 >>",
             "<< /Type /Pages /Parent 2 0 R /Kids [4 0 R 5 0 R] /Count 2 >>",
             pageObject(3),
             pageObject(3),
             pageSix,
-            "<< /Length 21 >>\nstream\n0 0 m 10 10 l S % endobj\nendstream",
+            "<< /Length 24 >>\nstream\n0 0 m 10 10 l S % endobj\nendstream",
         )
         val file = ByteArrayOutputStream()
         file.write("%PDF-1.4\n%Óëéá\n".toByteArray(Charsets.ISO_8859_1))
@@ -45,7 +47,7 @@ class PdfLinksTest {
         val xrefAt = file.size()
         val table = StringBuilder("xref\n0 ${bodies.size + 1}\n0000000000 65535 f \n")
         for (offset in offsets) table.append(String.format("%010d 00000 n \n", offset))
-        table.append("trailer\n<< /Size ${bodies.size + 1} /Root 1 0 R /Info 2 0 R /ID [<aa><bb>] $trailerExtra >>\nstartxref\n$xrefAt\n%%EOF\n")
+        table.append("trailer\n<< /Size ${bodies.size + 1} /Root 1 0 R /Info 2 0 R $id $trailerExtra >>\nstartxref\n$xrefAt\n%%EOF\n")
         file.write(table.toString().toByteArray(Charsets.ISO_8859_1))
         return file.toByteArray()
     }
@@ -188,11 +190,33 @@ class PdfLinksTest {
             // The table's "xref" is gone, as it is when the file uses a cross-reference stream instead.
             "a cross-reference stream" to text.replace("xref\n0 8", "8 0 obj").toByteArray(Charsets.ISO_8859_1),
             "no startxref" to text.replace("startxref", "startxrf").toByteArray(Charsets.ISO_8859_1),
+            "an encrypted file" to smallPdf(trailerExtra = "/Encrypt 9 0 R"),
+            // A written-out ID could hold a "]", so only the hex form is copied into the new trailer.
+            "an ID written as strings" to smallPdf(id = "/ID [(a]b) (cd)]"),
+            // The "endobj" inside the string would cut the page short, just after a ">>".
+            "a page with a string in it" to smallPdf(pageSix = pageObject(2).removeSuffix(">>") + "/Note (a >>endobj) >>"),
+            // Rewriting page six twice would leave only the second copy's links.
+            "a page listed twice" to smallPdf(topKids = "3 0 R 6 0 R 6 0 R"),
         )
         // Links on the first and the last page, so the page that already has annotations (page six) is one of them.
         for ((why, bytes) in notUnderstood) {
             assertSame(why, bytes, addLinksToPdf(bytes, listOf(link(0), link(2))))
         }
+    }
+
+    @Test
+    fun `a link that isn't a real rectangle leaves the file unchanged`() {
+        val original = smallPdf()
+        assertSame(original, addLinksToPdf(original, listOf(link(0).copy(left = Float.NaN))))
+        assertSame(original, addLinksToPdf(original, listOf(link(0).copy(width = Float.POSITIVE_INFINITY))))
+    }
+
+    @Test
+    fun `new objects are numbered after every existing one, even when the trailer's size is too small`() {
+        val sizeTooSmall = String(smallPdf(), Charsets.ISO_8859_1).replace("/Size 8", "/Size 5").toByteArray(Charsets.ISO_8859_1)
+        val read = readLikeAViewer(addLinksToPdf(sizeTooSmall, listOf(link(0))))
+        assertEquals(listOf(8), annotationsOf(read, 4))
+        assertTrue(read.objects.getValue(7).contains("/Length 24"))
     }
 
     @Test

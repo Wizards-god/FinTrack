@@ -821,8 +821,9 @@ private fun answerCompare(context: AnswerContext): AskAnswer {
  * when either had one-time purchases (a period with none is still named, so the sentence is easy to read).
  */
 private fun plusOneTimeInBoth(context: AnswerContext, first: CompareSide, second: CompareSide): String {
-    val oneTimeFirst = oneTimeOfPeriod(context, first.scope.from, first.scope.to)
-    val oneTimeSecond = oneTimeOfPeriod(context, second.scope.from, second.scope.to)
+    // Refunds can outweigh one-time purchases in a period; that period adds nothing one-time, not a negative amount.
+    val oneTimeFirst = maxOf(oneTimeOfPeriod(context, first.scope.from, first.scope.to), 0.0)
+    val oneTimeSecond = maxOf(oneTimeOfPeriod(context, second.scope.from, second.scope.to), 0.0)
     if (oneTimeFirst < 0.004 && oneTimeSecond < 0.004) return ""
     return " Plus ${formatMoney(oneTimeFirst)} one-time ${first.phrase} and ${formatMoney(oneTimeSecond)} ${second.phrase}, not counted."
 }

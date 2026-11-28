@@ -131,7 +131,10 @@ row under *Where it went* ("Not in the totals above"), a note on the Budgets car
 summary line, Flow, Compare, the merchant page, the year in review, the PDF and Ask ("how much one-time
 this month"). It still counts as money that left your accounts, so the card check and Spendable's balance
 stay right. Spendable's *How long it lasts* pace leaves one-time purchases out, and says how much, so one trip
-doesn't look like money running out; the weekly *This week* card, Compare and Ask mention them beside their totals.
+doesn't look like money running out: a bank one is left out whole, and a card payment is reduced by the one-time
+charges it paid off (each card's charges are matched to the payments that came after them, so one charged after
+the last payment, or already paid before the window, takes nothing off). The weekly *This week* card, Compare and
+Ask mention them beside their totals.
 
 - **Net counts it.** Net is money in minus spending minus one-time purchases: it is about all the money in
   and out. Overview's Net, Compare's Net, the year's Left over, the PDF's Net and Ask's "saved / left over"
@@ -403,11 +406,14 @@ matches, field by field, to the cent. The answers aren't kept in git: they're ma
 website's code, the demo data or the scripts change, so the tests always check against the website
 as it is now. That step needs Node.js, and Python for the morning summary.
 
-146 tests across 32 suites: the database, totals, spending, spendable (including how long it lasts with one-time purchases left out), the card, formatting, the search
-language, recurring charges, the 30-day forecast, patterns, the month-end projection, budgets,
-merchants, Compare, Flow, moves between accounts, changes and settings made in the app, unusual
-activity, marked as fine, this week, no-spend streaks, subscriptions, the year in review, *What could
-that have been?*, Ask (about 9,300 questions over nine databases), one-time purchases (the kind, moving in and out, totals, anomalies, Ask), the verse shuffle, the PDF report's links (on a hand-written PDF read back the way a viewer reads it), JavaScript-style rounding, the notices at the top of pages, and the morning
+148 tests across 32 suites: the database, totals, spending, spendable (including how long it lasts with
+one-time purchases left out), the card, formatting, the search language, recurring charges, the 30-day
+forecast, patterns, the month-end projection, budgets, merchants, Compare, Flow, moves between accounts,
+changes and settings made in the app, unusual activity, marked as fine, this week, no-spend streaks,
+subscriptions, the year in review, *What could that have been?*, Ask (about 9,300 questions over nine
+databases), one-time purchases (the kind, moving in and out, totals, anomalies, Ask), the verse shuffle,
+the PDF report's links (on a hand-written PDF read back the way a viewer reads it, and files they must
+leave alone), JavaScript-style rounding, the notices at the top of pages, and the morning
 summary (against the Python script, including a missed night), the "Couldn't apply" card (which refusals
 show, their words and titles), the download checks, the widgets' "as of" line, the words for what is
 waiting on the phone (screenshots included), and the rules for shared screenshots (which files, unique names).
