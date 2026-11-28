@@ -191,6 +191,8 @@ private const val CONTENT_TOP = 54f
 private const val CONTENT_BOTTOM = PAGE_HEIGHT - 66f // nothing but the footer goes below this
 private const val FOOTER_RULE_Y = PAGE_HEIGHT - 48f
 private const val FOOTER_BASELINE = PAGE_HEIGHT - 34f
+private const val MADE_WITH_BASELINE = PAGE_HEIGHT - 22f // a second, centred footer line: where the report came from
+private const val WEBSITE_ADDRESS = "fintrack.parjanya.me"
 
 // Helvetica's capital letters are 0.718 of the font size tall. Used to center a line of text
 // vertically in a row: the baseline goes half a capital's height below the row's middle.
@@ -337,6 +339,21 @@ private class Pen(
         rect(0f, 0f, PAGE_WIDTH, PAGE_HEIGHT, fill = theme.colors.page)
     }
 
+    /**
+     * "Made with FinTrack · fintrack.parjanya.me", centred under the footer, as on the website's report.
+     * Android's PDF writer can't make links, so the address is plain text (most PDF viewers link it).
+     */
+    private fun drawMadeWithFinTrack() {
+        val colors = theme.colors
+        val lead = "Made with FinTrack · "
+        val size = 7f
+        val leadWidth = measureText(lead, isBold = false, size = size)
+        val addressWidth = measureText(WEBSITE_ADDRESS, isBold = false, size = size)
+        val left = (CONTENT_LEFT + CONTENT_RIGHT) / 2f - (leadWidth + addressWidth) / 2f
+        text(left, MADE_WITH_BASELINE, lead, size = size, color = colors.faint)
+        text(left + leadWidth, MADE_WITH_BASELINE, WEBSITE_ADDRESS, size = size, color = colors.muted)
+    }
+
     /** Finishes the last page. Call it once, when the report is drawn. */
     fun finish() {
         finishPage()
@@ -349,6 +366,7 @@ private class Pen(
         line(CONTENT_LEFT, FOOTER_RULE_Y, CONTENT_RIGHT, FOOTER_RULE_Y, colors.border, 0.5f)
         text(CONTENT_LEFT, FOOTER_BASELINE, footerLabel, size = 8f, color = colors.faint)
         text(CONTENT_RIGHT, FOOTER_BASELINE, "Page $pageCount of $totalPages", size = 8f, color = colors.faint, alignRight = true)
+        drawMadeWithFinTrack()
         document?.finishPage(finishedPage)
         page = null
         canvas = null
@@ -649,7 +667,8 @@ private fun drawSummaryBoxes(layout: Layout, totals: Totals, dayCount: Int) {
         // One-time purchases are not in "Spent"; a second small line says how much there was.
         SummaryBox("Spent", formatMoney(totals.spent), spentPerDay, secondNote = if (totals.oneTime > 0.004) "+ ${formatMoney(totals.oneTime)} one-time" else ""),
         SummaryBox("Money in", formatMoney(totals.moneyIn), familySupport),
-        SummaryBox("Net", formatSignedMoney(totals.net), netNote(totals.oneTime), valueColor = if (totals.net > 0) colors.positive else colors.text),
+        // The box is narrow: under "Net", "One-time included" says what the app's longer note says (as on the website's report).
+        SummaryBox("Net", formatSignedMoney(totals.net), if (totals.oneTime > 0.004) "One-time included" else netNote(totals.oneTime), valueColor = if (totals.net > 0) colors.positive else colors.text),
         SummaryBox("Purchases", totals.purchaseCount.toString(), purchasesPerDay),
     )
 

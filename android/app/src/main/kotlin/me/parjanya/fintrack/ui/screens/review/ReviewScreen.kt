@@ -35,6 +35,9 @@ import me.parjanya.fintrack.core.format.formatShortDate
 import me.parjanya.fintrack.core.format.formatTimeAgo
 import me.parjanya.fintrack.ui.components.AmountText
 import me.parjanya.fintrack.ui.components.Card
+import me.parjanya.fintrack.ui.components.SentenceWithAmounts
+import me.parjanya.fintrack.ui.components.SentencePart
+import me.parjanya.fintrack.core.format.splitAmounts
 import me.parjanya.fintrack.ui.components.CardLink
 import me.parjanya.fintrack.ui.components.BannerStack
 import me.parjanya.fintrack.ui.components.ButtonStyle
@@ -396,7 +399,12 @@ private fun SyncLogCard(database: Database) {
         newestFirst.forEachIndexed { index, entry ->
             if (index > 0) RowDivider(Modifier.padding(vertical = 10.dp))
             Text(text = "${formatTimeAgo(entry.at, now)} · ${entry.by}", style = type.caption, color = colors.faint)
-            Text(text = entry.summary, style = type.secondary, color = colors.muted)
+            // The amounts in a summary blur under Hide amounts, the words stay readable (as on the website).
+            SentenceWithAmounts(
+                parts = splitAmounts(entry.summary).map { part -> SentencePart(part.text, isAmount = part.isAmount) },
+                style = type.secondary,
+                color = colors.muted,
+            )
         }
     }
 }
