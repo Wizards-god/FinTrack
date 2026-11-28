@@ -4,11 +4,13 @@
 // The periods live in the address bar, so a comparison can be bookmarked and Back steps through them.
 
 import { escapeHtml } from '../core/dom.js';
+import { roundToCents } from '../core/math.js';
 import { goTo } from '../core/navigation.js';
 import { addDays, formatMoney, formatSignedMoney, lastDayOfMonth, MINUS_SIGN } from '../core/format.js';
 import { compareHref, comparePeriods, percentChange, periodFromText, rangeText } from '../finance/compare.js';
-import { groupColor } from '../finance/kinds.js';
+import { groupColor, ONE_TIME_CATEGORY } from '../finance/kinds.js';
 import { merchantHref } from '../finance/merchants.js';
+import { netNote } from '../finance/totals.js';
 import { ICONS } from '../icons.js';
 import { monthChoiceGroups } from '../ui/period-picker.js';
 import { attachSelectMenu, selectMenuHtml } from '../ui/select-menu.js';
@@ -237,7 +239,10 @@ function moneyInTile({ a, b }) {
 function netTile({ a, b }) {
   const signedMoneyHtml = (amount) => `<span class="num">${formatSignedMoney(amount)}</span>`;
   const changeText = changeHtml(b.totals.net - a.totals.net, { goodDirection: 'up' });
-  return totalTile('Net', signedMoneyHtml(b.totals.net), changeText, signedMoneyHtml(a.totals.net), a);
+  // One-time purchases are in net but not in "Spent", so say so when either period has any (as Overview does).
+  const hasOneTime = a.totals.oneTime > 0.004 || b.totals.oneTime > 0.004;
+  const notes = hasOneTime ? [netNote(1)] : [];
+  return totalTile('Net', signedMoneyHtml(b.totals.net), changeText, signedMoneyHtml(a.totals.net), a, notes);
 }
 
 function purchasesTile({ a, b }) {
@@ -254,7 +259,8 @@ function categoriesCard({ a, b, categories }) {
   const head = `<div class="card-head"><div><h2 class="card-title">By category</h2>`
     + `<p class="card-sub">Grey bar ${escapeHtml(a.shortLabel)}, colored bar ${escapeHtml(b.shortLabel)} · biggest change first</p></div></div>`;
 
-  if (!categories.length) {
+  const hasOneTime = a.totals.oneTime > 0.004 || b.totals.oneTime > 0.004;
+  if (!categories.length && !hasOneTime) {
     return `<section class="card span-12">${head}<div class="empty"><b>No spending in either period</b>Nothing to compare yet.</div></section>`;
   }
 
@@ -262,7 +268,24 @@ function categoriesCard({ a, b, categories }) {
   const largestAmount = Math.max(...categories.flatMap((row) => [row.a, row.b]), 0.01);
   const rows = categories.map((row) => categoryRow(row, largestAmount, a, b)).join('');
 
-  return `<section class="card span-12">${head}<div class="compare-rows">${rows}</div></section>`;
+  return `<section class="card span-12">${head}<div class="compare-rows">${rows}</div>${hasOneTime ? oneTimeRow(a, b) : ''}</section>`;
+}
+
+/** The One-time row under the categories: no bars (it isn't regular spending), just both amounts and the change. */
+function oneTimeRow(periodA, periodB) {
+  const oneTimeA = periodA.totals.oneTime;
+  const oneTimeB = periodB.totals.oneTime;
+  const change = roundToCents(oneTimeB - oneTimeA);
+  const row = { change, percentChange: percentChange(oneTimeA, change), b: oneTimeB };
+  const label = `${ONE_TIME_CATEGORY}: ${formatMoney(oneTimeA)} in ${periodA.shortLabel}, ${formatMoney(oneTimeB)} in ${periodB.shortLabel}`;
+
+  return `<div class="bars-apart"><div class="compare-row is-apart" role="group" aria-label="${escapeHtml(label)}">
+      <span class="bar-name"><span class="dot hatched"></span><span>${escapeHtml(ONE_TIME_CATEGORY)}</span></span>
+      <span class="compare-figures">
+        <span class="num">${formatMoney(oneTimeA)} → ${formatMoney(oneTimeB)}</span>
+        ${categoryChange(row)}
+      </span>
+    </div><p class="bar-note">Not in the categories above</p></div>`;
 }
 
 function categoryRow(row, largestAmount, periodA, periodB) {

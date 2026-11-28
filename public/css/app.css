@@ -858,6 +858,8 @@ a.stat-link { text-decoration: none; color: inherit; transition: border-color 25
 .compare-rows { display: flex; flex-direction: column; }
 .compare-row { display: grid; grid-template-columns: minmax(110px, 168px) 1fr auto; align-items: center; gap: 14px; padding: 9px 0; border-bottom: 1px solid var(--border); }
 .compare-row:last-child { border-bottom: 0; }
+.compare-row.is-apart { border-bottom: 0; padding-bottom: 0; }
+.compare-row.is-apart .compare-figures { grid-column: 3; }
 .compare-bars { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .compare-bar { display: block; height: 6px; border-radius: 0 3px 3px 0; min-width: 2px; transform-origin: left; }
 .compare-bar.is-empty { min-width: 0; }
@@ -868,6 +870,7 @@ a.stat-link { text-decoration: none; color: inherit; transition: border-color 25
 @media (max-width: 599px) {
   .compare-row { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; }
   .compare-bars { grid-column: 1 / -1; grid-row: 2; }
+  .compare-row.is-apart .compare-figures { grid-column: 2; }
 }
 
 /* "Campus Burrito · $33.84 → $45.81 · +$11.97": one place whose spending moved. The row itself is

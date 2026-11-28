@@ -1718,15 +1718,22 @@ function answerTotal(context) {
 }
 
 /**
+ * The one-time purchases of a period, for a question about all regular spending: 0 when the question is
+ * narrowed to a subject or to some weekdays (the one-time purchases wouldn't be part of that anyway).
+ */
+function oneTimeOfPeriod(context, scope) {
+  const { database, parsed } = context;
+  if (parsed.subjects.length || parsed.weekdayFilter) return 0;
+  const inPeriod = database.transactions.filter((transaction) => transaction.date >= scope.from && transaction.date <= scope.to);
+  return summarizeTransactions(database, inPeriod).oneTime;
+}
+
+/**
  * " Plus $389.00 one-time, not counted." for a question about all regular spending in a period that
- * also had one-time purchases. Nothing when the question is narrowed to a subject or to some weekdays
- * (the one-time purchases wouldn't be part of that anyway), or when there were none.
+ * also had one-time purchases. Nothing when the question is narrowed (see oneTimeOfPeriod), or when there were none.
  */
 function plusOneTime(context, scope) {
-  const { database, parsed } = context;
-  if (parsed.subjects.length || parsed.weekdayFilter) return '';
-  const inPeriod = database.transactions.filter((transaction) => transaction.date >= scope.from && transaction.date <= scope.to);
-  const oneTime = summarizeTransactions(database, inPeriod).oneTime;
+  const oneTime = oneTimeOfPeriod(context, scope);
   return oneTime > 0.004 ? ` Plus ${formatMoney(oneTime)} one-time, not counted.` : '';
 }
 
@@ -1789,7 +1796,7 @@ function answerShow(context) {
   const when = whenWords(scope.period, parsed.weekdayFilter);
 
   const headline = transactions.length
-    ? `${countOf(transactions.length, 'transaction')}${where}${when}, ${formatMoney(spent)} in total.`
+    ? `${countOf(transactions.length, 'transaction')}${where}${when}, ${formatMoney(spent)} in total.${plusOneTime(context, scope)}`
     : `No transactions${where}${when}.`;
   return {
     headline,
@@ -1906,7 +1913,7 @@ function answerAverage(context) {
     : [];
 
   return {
-    headline: `You spend about ${formatMoney(average)} a ${unit}${where}${when}, averaged over ${over}.`,
+    headline: `You spend about ${formatMoney(average)} a ${unit}${where}${when}, averaged over ${over}.${plusOneTime(context, scope)}`,
     rows: [
       { label: 'Spent in total', value: formatMoney(spent) },
       { label: unit === 'week' ? 'Weeks averaged over' : 'Days averaged over', value: unit === 'week' ? String(weeks) : String(dayCount) },
@@ -1960,7 +1967,7 @@ function averagePerWholeMonths(context, scope, unit) {
   if (unit === 'year') notes.push('A yearly figure here is the monthly average times 12.');
 
   return {
-    headline: `You spend about ${formatMoney(average)} a ${unit}${where}${when}, averaged over ${countOf(whole.length, 'whole month')} (${monthNames}).`,
+    headline: `You spend about ${formatMoney(average)} a ${unit}${where}${when}, averaged over ${countOf(whole.length, 'whole month')} (${monthNames}).${plusOneTime(context, range)}`,
     rows: [
       { label: 'Spent in those months', value: formatMoney(spent) },
       { label: 'Whole months averaged over', value: String(whole.length) },
@@ -2173,6 +2180,7 @@ function answerCompare(context) {
   } else {
     headline = `You spent ${formatMoney(first.spent)}${where} ${first.phrase} and ${formatMoney(second.spent)} ${second.phrase}${periodWords}${days}: ${difference.text} ${second.phrase} than ${first.phrase}.`;
   }
+  if (comparingPeriods) headline += plusOneTimeInBoth(context, first, second);
 
   const rows = [
     { label: capitalize(first.name), value: formatMoney(first.spent) },
@@ -2209,6 +2217,17 @@ function answerCompare(context) {
     understood: understoodList(INTENT_LABELS.compare, comparingPeriods ? parsed.subjects : [], periods, parsed.weekdayFilter, comparingPeriods ? [] : [`${first.name} against ${second.name}`]),
     note: notes.filter(Boolean).join(' '),
   };
+}
+
+/**
+ * " Plus $389.00 one-time in March and $0.00 in April, not counted." under a comparison of two periods,
+ * when either had one-time purchases (a period with none is still named, so the sentence is easy to read).
+ */
+function plusOneTimeInBoth(context, first, second) {
+  const oneTimeFirst = oneTimeOfPeriod(context, first.scope);
+  const oneTimeSecond = oneTimeOfPeriod(context, second.scope);
+  if (oneTimeFirst < 0.004 && oneTimeSecond < 0.004) return '';
+  return ` Plus ${formatMoney(oneTimeFirst)} one-time ${first.phrase} and ${formatMoney(oneTimeSecond)} ${second.phrase}, not counted.`;
 }
 
 /* ---------- money in, invested, saved ---------- */

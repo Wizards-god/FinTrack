@@ -192,8 +192,10 @@ function howLongItLasts(money, burnRate) {
     } else if (money.spendable < 0) {
       runway = '<p class="card-sub">Nothing to run down: spendable is below zero.</p>';
     }
+    // One-time purchases aren't in the pace, so say how much was left out.
+    const oneTimeNote = burnRate.oneTime > 0.004 ? `, not counting <span class="num">${formatMoney(burnRate.oneTime)}</span> one-time` : '';
     body = `<div class="stat-value num">${formatMoney(burnRate.perDay)}<span class="unit"> / day</span></div>
-           <p class="card-sub" style="margin:4px 0 16px"><span class="num">${formatMoney(burnRate.total)}</span> left your accounts for purchases and card bills since ${escapeHtml(formatShortDate(burnRate.start))}.</p>
+           <p class="card-sub" style="margin:4px 0 16px"><span class="num">${formatMoney(burnRate.total)}</span> left your accounts for purchases and card bills since ${escapeHtml(formatShortDate(burnRate.start))}${oneTimeNote}.</p>
            ${runway}`;
   } else {
     body = '<div class="empty"><b>No spending in the last 30 days</b>Nothing left your accounts for purchases or card bills.</div>';

@@ -11,7 +11,7 @@ import { addDays, addMonths, countOf, formatMoney, formatMonthName, formatShortD
 import { sumBy } from '../core/math.js';
 import { findAnomalies, UNUSUAL_WINDOW_DAYS } from '../finance/anomalies.js';
 import { compareHref } from '../finance/compare.js';
-import { weeklyDigest } from '../finance/digest.js';
+import { oneTimeSentence, weeklyDigest } from '../finance/digest.js';
 import { allowedCategoryKinds } from '../data/records.js';
 import { groupColor, ONE_TIME_KIND } from '../finance/kinds.js';
 import { merchantHref } from '../finance/merchants.js';
@@ -194,9 +194,14 @@ function thisWeekCard(database, digest, { isAlone }) {
     usualWeekNote = `<p class="small-print insight-note">A usual week, the average of the 4 before this one, comes to ${usualWeek}.</p>`;
   }
 
+  // One-time purchases aren't in the headline's number, so a sentence under it says they exist.
+  const oneTimeNote = oneTimeSentence(digest)
+    ? `<p class="small-print insight-note">${escapeHtmlMarkingAmounts(oneTimeSentence(digest))}</p>` : '';
+
   return `<section class="card ${isAlone ? 'span-12' : 'span-7'}">
       ${cardHeadHtml('This week', `${escapeHtml(range)}${comparedWith}`)}
       <p class="insight-lead">${escapeHtmlMarkingAmounts(digest.headline)}</p>
+      ${oneTimeNote}
       ${usualWeekNote}
       ${topCategoriesHtml(digest.topCategories)}
       ${biggestPurchaseHtml(database, digest.biggestPurchase)}

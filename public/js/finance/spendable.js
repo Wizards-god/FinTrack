@@ -1,6 +1,6 @@
 // "How much can I spend right now?" and "how long will it last?"
 
-import { toIsoDate, todayIsoDate } from '../core/format.js';
+import { addDays, toIsoDate, todayIsoDate } from '../core/format.js';
 import { roundToCents, sumBy } from '../core/math.js';
 import { isOneTimeKind, isSpendingKind } from './kinds.js';
 
@@ -29,28 +29,52 @@ export function spendableMoney(database) {
   return { bankAccounts, creditCards, cash, owed, spendable: roundToCents(cash - owed) };
 }
 
+/** How far before the window a one-time card charge can sit and still be paid off inside it (a card bill covers about a month of charges). */
+const CARD_CHARGE_LOOKBACK_DAYS = 35;
+
 /**
- * Money that left your bank accounts for purchases and card bills over the last `days` days.
+ * Money that left your bank accounts for regular purchases and card bills over the last `days` days.
  * Card charges count when you pay the card, not when you swipe, so nothing is counted twice.
  * Transfers between your own accounts, tuition and investing aren't counted at all.
+ *
+ * One-time purchases are left out, so one big trip doesn't make the money look like it runs out in days:
+ *   - one made straight from a bank account is simply not counted;
+ *   - one put on the card is inside the card payments, so those payments are reduced by the one-time card
+ *     money (charges minus refunds), never by more than the card payments of the window, and never below zero.
+ *     A one-time charge that isn't paid yet is already in what you owe on the card, so nothing is left to remove.
+ * The card charges looked at start 35 days before the window, so a payment early in the window that covers
+ * last month's one-time charge is reduced too.
+ *
+ * `oneTime` is the one-time money actually taken out of the count, for the "not counting $X one-time" note.
  */
 export function recentBurnRate(database, days = 30) {
   const end = todayIsoDate();
   const start = toIsoDate(new Date(Date.now() - (days - 1) * ONE_DAY_MS));
+  const cardChargesFrom = addDays(start, -CARD_CHARGE_LOOKBACK_DAYS);
 
-  let leftYourAccounts = 0;
+  let regularPurchases = 0; // bank purchases, one-time ones left out
+  let cardPayments = 0;
+  let bankOneTime = 0;
+  let cardOneTime = 0; // one-time charges (minus refunds) on the card, from 35 days before the window
   for (const transaction of database.transactions) {
-    if (transaction.date < start || transaction.date > end) continue;
+    if (transaction.date > end) continue;
     const account = database.accounts.get(transaction.accountId);
-    if (account && isCreditCard(account)) continue;
+    const onCard = Boolean(account && isCreditCard(account));
+    const inWindow = transaction.date >= start;
 
     for (const part of transaction.parts) {
-      // One-time purchases left your account just like any other purchase.
-      if (isSpendingKind(part.kind) || isOneTimeKind(part.kind)) leftYourAccounts += -part.amount;
-      else if (part.kind === 'card_payment' && part.amount < 0) leftYourAccounts += -part.amount;
+      if (isOneTimeKind(part.kind)) {
+        if (onCard && transaction.date >= cardChargesFrom) cardOneTime += -part.amount;
+        else if (!onCard && inWindow) bankOneTime += -part.amount;
+      } else if (!onCard && inWindow) {
+        if (isSpendingKind(part.kind)) regularPurchases += -part.amount;
+        else if (part.kind === 'card_payment' && part.amount < 0) cardPayments += -part.amount;
+      }
     }
   }
 
-  const total = roundToCents(Math.max(leftYourAccounts, 0));
-  return { total, perDay: roundToCents(total / days), days, start, end };
+  const removedFromCardPayments = Math.min(Math.max(cardOneTime, 0), cardPayments);
+  const total = roundToCents(Math.max(regularPurchases + cardPayments - removedFromCardPayments, 0));
+  const oneTime = roundToCents(Math.max(bankOneTime, 0) + removedFromCardPayments);
+  return { total, oneTime, perDay: roundToCents(total / days), days, start, end };
 }
