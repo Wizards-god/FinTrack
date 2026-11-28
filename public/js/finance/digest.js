@@ -18,6 +18,7 @@ const UPCOMING_NAMED = 3; // "Coming up: A, B and C" names three at most, then "
  * The 7 days ending `today` (today included):
  *   { from, to,
  *     spent, purchaseCount,
+ *     oneTime,          one-time purchases of the week (refunds taken off): money out that isn't in `spent`
  *     usualWeek,        average spending of the 4 weeks before, or null with no history to compare
  *     changePercent,    this week against usualWeek, e.g. −12 for 12% less; null without a usualWeek
  *     topCategories,    up to 3: [{ category, group, amount }], biggest first
@@ -48,6 +49,7 @@ export function weeklyDigest(database, { today = referenceDate(database), isDism
     from,
     to,
     spent: totals.spent,
+    oneTime: totals.oneTime,
     purchaseCount: purchases.length,
     usualWeek,
     changePercent,
@@ -111,7 +113,8 @@ function topCategoriesIn(database, totals) {
 
 /** "You spent $142.10 this week, 12% less than usual." */
 function headlineFor(digest) {
-  if (digest.purchaseCount === 0) return 'No purchases this week.';
+  // A week whose only purchase was one-time still had purchases, just not regular ones.
+  if (digest.purchaseCount === 0) return digest.oneTime > 0.004 ? 'No regular purchases this week.' : 'No purchases this week.';
 
   const spentThisWeek = `You spent ${formatMoney(digest.spent)} this week`;
   if (digest.changePercent == null) return `${spentThisWeek}.`;
@@ -123,7 +126,12 @@ function headlineFor(digest) {
   return `${spentThisWeek}, ${digest.changePercent}% more than usual.`;
 }
 
-/** Two to four short sentences: where it went, the biggest purchase, what's coming up, and anything unusual. */
+/** "Plus $389.00 one-time, not counted." Empty when the week had no one-time purchases. */
+export function oneTimeSentence(digest) {
+  return digest.oneTime > 0.004 ? `Plus ${formatMoney(digest.oneTime)} one-time, not counted.` : '';
+}
+
+/** Two to five short sentences: where it went, the biggest purchase, one-time purchases, what's coming up, and anything unusual. */
 function linesFor(digest) {
   const lines = [];
 
@@ -136,6 +144,8 @@ function linesFor(digest) {
     const purchase = digest.biggestPurchase;
     lines.push(`Biggest purchase: ${formatMoney(spendingIn(purchase))} at ${purchase.merchant} on ${formatShortDate(purchase.date)}.`);
   }
+
+  if (digest.oneTime > 0.004) lines.push(oneTimeSentence(digest));
 
   if (digest.upcoming.length) {
     lines.push(`Coming up: ${upcomingText(digest.upcoming)}.`);

@@ -41,7 +41,7 @@ const SEARCH_TIPS = [
   ['>50  <=20  =12.50  10..50', 'By amount, whether money went out or came in'],
   ['cat:food', 'A category or a whole group'],
   ['m:target  acct:card', 'A merchant, an account'],
-  ['type:refund', 'spend, refund, in, family, income, transfer, card, tuition, invest, void'],
+  ['type:refund', 'spend, refund, in, family, income, transfer, card, tuition, invest, onetime, void. type:spend doesn’t include one-time purchases'],
   ['is:flagged', 'Also pending, excluded, in, out'],
   ['has:receipt', 'Also note, time'],
   ['on:2026-09-05  month:2026-09', 'A day or a month. Looks through every month'],
