@@ -101,14 +101,16 @@ private fun BudgetsContent(lines: List<BudgetLine>, label: String, oneTimeNote: 
     val spareHeight = height - HEIGHT_FOR_LABEL_AND_PADDING - HEIGHT_PER_BUDGET * shown.size
     val noteToShow = if (oneTimeNote != null && spareHeight >= HEIGHT_FOR_ONE_TIME_NOTE) oneTimeNote else null
     for ((index, line) in shown.withIndex()) {
-        BudgetLineView(line, palette)
-        if (index == 0 && noteToShow != null) Text(text = noteToShow, style = noteStyle(palette.muted), maxLines = 1, modifier = GlanceModifier.padding(top = 2.dp))
+        BudgetLineView(line, palette, oneTimeNote = if (index == 0) noteToShow else null)
     }
 }
 
-/** One budget: its name and what's left on one line, its bar under it. */
+/**
+ * One budget: its name and what's left on one line, its bar under it. [oneTimeNote] goes under the bar, inside
+ * the same container, so it doesn't count as one more of the column's 10 children.
+ */
 @Composable
-private fun BudgetLineView(line: BudgetLine, palette: WidgetPalette) {
+private fun BudgetLineView(line: BudgetLine, palette: WidgetPalette, oneTimeNote: String? = null) {
     Column(modifier = GlanceModifier.fillMaxWidth().padding(top = 6.dp)) {
         val color = when (line.status) {
             BudgetStatus.OVER -> palette.negative
@@ -126,6 +128,7 @@ private fun BudgetLineView(line: BudgetLine, palette: WidgetPalette) {
             color = color,
             backgroundColor = palette.track,
         )
+        if (oneTimeNote != null) Text(text = oneTimeNote, style = noteStyle(palette.muted), maxLines = 1, modifier = GlanceModifier.padding(top = 2.dp))
     }
 }
 
