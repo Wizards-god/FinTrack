@@ -49,7 +49,8 @@ export function recentBurnRate(database, days = 30) {
   let cardPayments = 0;
   let bankOneTime = 0;
   for (const transaction of database.transactions) {
-    if (transaction.date < start || transaction.date > end) continue;
+    // A cancelled (reversed) one never left your accounts.
+    if (transaction.date < start || transaction.date > end || transaction.status === 'reversed') continue;
     const account = database.accounts.get(transaction.accountId);
     if (account && isCreditCard(account)) continue;
 
@@ -73,9 +74,11 @@ export function recentBurnRate(database, days = 30) {
  * A card payment pays the card's oldest charges first, regular and one-time alike, the way a statement does:
  * paying last month's bill pays last month's charges, not this week's flight. So each card's history is walked
  * in date order, from what was owed before its first itemized charge, keeping a queue of the charges not paid
- * yet. A charge joins the end of the queue; a refund takes back the newest unpaid charge of its own kind
- * (one-time or regular), and what is left of it pays the oldest charges, as any other credit does; a payment
- * pays from the front. The one-time money that the payments made inside the window reached is what's counted.
+ * yet. A charge joins the end of the queue (anything else that adds to what you owe, such as interest, is a
+ * regular charge); a refund takes back the newest unpaid charge of its own kind (one-time or regular), and what
+ * is left of it pays the oldest charges, as any other credit (such as a reward) does; a payment pays from the
+ * front. What was owed then is dated the first day the screenshots cover, so a payment from before that day was
+ * already taken off it and pays nothing here. The one-time money that the payments made inside the window reached is what's counted.
  * So a one-time charge still owed takes nothing off, and one a payment before the window paid isn't taken off
  * again. A payment bigger than the card's known charges pays charges the screenshots haven't shown yet, which
  * are regular. A payment that doesn't say which card it paid goes to the card the screenshots follow (or the
@@ -89,6 +92,10 @@ function oneTimePaidByCardPayments(database, start, end) {
 
   // Oldest first, so the same day's charges keep their order (the list is newest first).
   const events = []; // { date, cardId, order, charge | refund | credit | payment, oneTime, inWindow }
+  // What was owed before the first itemized charge: the oldest charge of all, and regular.
+  if (followedCardId && database.card.openingOwed > 0) {
+    events.push({ date: database.card.itemizedSince, cardId: followedCardId, order: -1, charge: database.card.openingOwed, oneTime: false });
+  }
   for (const transaction of [...database.transactions].reverse()) {
     if (transaction.date > end || transaction.status === 'reversed') continue;
     const account = database.accounts.get(transaction.accountId);
@@ -114,17 +121,18 @@ function oneTimePaidByCardPayments(database, start, end) {
       if (oneTime || isSpendingKind(part.kind)) {
         if (part.amount < 0) events.push({ date, cardId, order: 0, charge: -part.amount, oneTime });
         else if (part.amount > 0) events.push({ date, cardId, order: 1, refund: part.amount, oneTime });
-      } else if (part.kind === 'card_payment' && part.amount > 0 && !otherHalfIsHere) {
-        events.push({ date, cardId, order: 2, payment: part.amount, inWindow: false });
+      } else if (part.kind === 'card_payment') {
+        if (part.amount > 0 && !otherHalfIsHere) events.push({ date, cardId, order: 2, payment: part.amount, inWindow: false });
+      } else if (part.kind !== 'void') {
+        if (part.amount < 0) events.push({ date, cardId, order: 0, charge: -part.amount, oneTime: false });
+        else if (part.amount > 0) events.push({ date, cardId, order: 1, credit: part.amount });
       }
     }
   }
   events.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.order - b.order));
 
-  // Each card's unpaid charges, oldest first: { amount, oneTime }. What was owed before the first itemized
-  // charge is the oldest of all, and regular.
+  // Each card's unpaid charges, oldest first: { amount, oneTime }.
   const unpaid = new Map(cardIds.map((cardId) => [cardId, []]));
-  if (followedCardId && database.card.openingOwed > 0) unpaid.get(followedCardId).push({ amount: database.card.openingOwed, oneTime: false });
 
   let oneTimePaidInWindow = 0;
   const payFromFront = (queue, amount, counted) => {
@@ -154,6 +162,8 @@ function oneTimePaidByCardPayments(database, start, end) {
       }
       for (let index = queue.length - 1; index >= 0; index--) if (queue[index].amount <= 0) queue.splice(index, 1);
       payFromFront(queue, left, false);
+    } else if (event.credit != null) {
+      payFromFront(queue, event.credit, false);
     } else {
       payFromFront(queue, event.payment, event.inWindow);
     }
