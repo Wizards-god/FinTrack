@@ -12,7 +12,7 @@ import { groupColor, ONE_TIME_CATEGORY } from '../finance/kinds.js';
 import { projectMonthEnd } from '../finance/projection.js';
 import { spendableMoney } from '../finance/spendable.js';
 import { referenceDate } from '../finance/spending.js';
-import { isInPeriod, paceAgainstLastMonth, runningSpendingByDay, summarizeTransactions } from '../finance/totals.js';
+import { isInPeriod, netNote, paceAgainstLastMonth, runningSpendingByDay, summarizeTransactions } from '../finance/totals.js';
 import { ICONS } from '../icons.js';
 import { budgetsCardHtml } from '../ui/budgets.js';
 import { categoryBars } from '../ui/charts/category-bars.js';
@@ -59,7 +59,7 @@ export function overviewPage({ database, period, setPeriod }) {
       <section class="card stat">
         <div class="stat-label">Net</div>
         <div class="stat-value num ${totals.net > 0 ? 'positive' : ''}">${formatSignedMoney(totals.net)}</div>
-        <div class="stat-note">Money in minus spending</div>
+        <div class="stat-note">${netNote(totals.oneTime)}</div>
       </section>
       ${spendableTile(database)}
       ${investedTile(totals)}

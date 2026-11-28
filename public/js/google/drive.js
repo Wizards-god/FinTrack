@@ -187,6 +187,32 @@ export async function createTextFile({ name, parentId, text, mimeType = 'text/pl
   return { id: created.id, name: created.name };
 }
 
+/**
+ * Creates a new file from a File or Blob (a screenshot, a PDF), keeping its own mime type.
+ * Answers { id, name }.
+ */
+export async function createBinaryFile({ name, parentId, blob, mimeType }) {
+  const details = { name, parents: [parentId], mimeType };
+
+  // The same two-part "multipart" upload as createTextFile, but the content part is the raw bytes, so the
+  // request body is built from Blobs rather than a string.
+  const boundary = `fintrack-${crypto.randomUUID?.() || String(Math.random()).slice(2)}`;
+  const body = new Blob([
+    `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(details)}\r\n`,
+    `--${boundary}\r\nContent-Type: ${mimeType}\r\n\r\n`,
+    blob,
+    `\r\n--${boundary}--`,
+  ]);
+
+  const uploadAddress = `${DRIVE_UPLOAD_API}/files?${new URLSearchParams({ uploadType: 'multipart', fields: 'id,name' })}`;
+  const created = await sendToGoogle(uploadAddress, {
+    method: 'POST',
+    headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
+    body,
+  });
+  return { id: created.id, name: created.name };
+}
+
 /** Replaces the content of a file FinTrack created earlier. */
 export async function updateFileText(fileId, text, mimeType = 'text/plain') {
   const uploadAddress = `${DRIVE_UPLOAD_API}/files/${encodeURIComponent(fileId)}?${new URLSearchParams({ uploadType: 'media', fields: 'id' })}`;

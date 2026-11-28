@@ -38,7 +38,7 @@ At the foot of every page there's a short verse from Indian scripture, in Sanskr
 
 On a phone the tab bar has six tabs: Review is the flag button in the top bar, next to the theme button, with the same count of things waiting. The theme button goes round Same as device (the default), Light and Dark.
 
-On Review, **Write a note** saves a few plain-English lines for tonight's sync (a .txt file in the FinTrack folder in Drive, the same as a note from the Android app). In the demo notes just stay on this device. A merchant's page also shows a "Comes back on a schedule" card when it charges you regularly, and the month chart says which month cost most.
+On Review, **Add screenshots** uploads card screenshots, receipts or PDFs you choose straight to the FinTrack folder in Drive (it asks once for permission to save, like edits do; in the demo nothing is uploaded). **Write a note** saves a few plain-English lines for tonight's sync (a .txt file in the FinTrack folder in Drive, the same as a note from the Android app). In the demo notes just stay on this device. A merchant's page also shows a "Comes back on a schedule" card when it charges you regularly, and the month chart says which month cost most.
 
 ## About, Privacy and Terms, and the error pages
 
@@ -95,7 +95,7 @@ If the nightly sync last wrote the data more than 27 hours ago, a notice says so
 
 ## One-time purchases
 
-A one-off spend (a plane ticket, say) would distort the month, so it goes in its own **One-time** category with its own kind, `one_off`. It stays out of spent this month, per day, pace, projection, budgets, the forecast, streaks and the unusual-activity baselines, but it still shows beside them wherever totals appear: "$851.18 + $389.00 one-time" on Overview, the One-time row (hatched, "Not in the totals above") under spending by category, Flow, Compare, the year in review, a merchant's page, the PDF and Ask ("how much one-time this month"). It still counts as money that left my accounts, so the card check and Spendable stay right, and a flight charged twice is still flagged as a possible duplicate.
+A one-off spend (a plane ticket, say) would distort the month, so it goes in its own **One-time** category with its own kind, `one_off`. It stays out of spent this month, per day, pace, projection, budgets, the forecast, streaks and the unusual-activity baselines, but it still shows beside them wherever totals appear: "$851.18 + $389.00 one-time" on Overview, the One-time row ("Not in the totals above", with no bar, so it never shrinks the other bars) under spending by category, Flow, Compare, the year in review, a merchant's page, the PDF and Ask ("how much one-time this month"). It still counts as money that left my accounts, so Net (money in minus spending) takes it off too, the "Money in vs spending" columns include it, and the card check and Spendable stay right, and a flight charged twice is still flagged as a possible duplicate.
 
 A one-time purchase remembers the category it came from ("One-time · was Travel", stored as `was` in the database), and moving it back to a spending category restores it. **Edit** can move any purchase in or out, and an *Unusually large* item has a one-tap **Mark as one-time**. Either way it is the usual category change, so nothing new is sent to Drive.
 
@@ -223,6 +223,7 @@ public/                    everything the browser loads (this folder is what Ver
       search-query.js      the Activity search language: cat:, >50, on:…
       changes.js           edits made in the app: queue, apply on screen, send to Drive, undo
       notes.js             notes for tonight's sync, written on Review: kept on this device, sent to the FinTrack folder in Drive, undone
+      screenshots.js       Add screenshots on Review: images and PDFs uploaded to the FinTrack folder in Drive
       failed-edits.js      changes and notes the nightly sync couldn't apply: the Couldn't apply card, Redo and Dismiss
       download-check.js    the checks a download from Drive must pass before it replaces the saved copy
       settings.js          budgets, items marked as fine, saved searches, subscription decisions and comparisons, kept in app-settings.json
@@ -281,6 +282,6 @@ There's no build step and there are no dependencies. The only third parties the 
 - **No financial data in this repo.** The only data here is the made-up demo. My real data lives in my own Google Drive.
 - **No secrets in this repo.** The Google client ID in `config.js` is public by design: every web app that uses Google sign-in shows it to the browser. The OAuth client *secret* isn't used by FinTrack at all, and `.gitignore` keeps likely secret files out.
 - **Limited access.** The app reads Drive with `drive.readonly`. Only if I allow saving does it also get `drive.file`, which lets it create files and change only the files it created itself (my edit notes and `app-settings.json`). It can never change the database or any other file of mine. Only the nightly job writes to the database.
-- **Who can sign in.** While the Google OAuth app is in Testing mode with only my account as a test user, Google refuses everyone else, and anyone who opens the site sees the welcome screen and nothing more. If the app is published, anyone with a Google account can sign in, but FinTrack only ever reads that person's own Drive, so they'd find no data of mine (and no `FinTrack` folder of their own unless they set one up).
+- **Who can sign in.** The Google OAuth app is published (a Testing app's sign-ins expire every 7 days), so anyone with a Google account can sign in, after Google's "unverified app" screen. FinTrack only ever reads that person's own Drive, so they'd find no data of mine (and no `FinTrack` folder of their own unless they set one up). A Personal-mode Google Cloud project is the stricter choice: only its creator's account can sign in, with no expiry and no warning (SETUP.md has the steps).
 - **On the device.** The browser keeps a copy of the database in IndexedDB (local storage, where IndexedDB doesn't work), for instant start-up and offline use. **Sign out** (Accounts page) deletes it. The service worker's cache holds only FinTrack's own files, never anything from Google Drive. Changes and settings that haven't been sent yet wait here too. The Hide amounts setting stays in this browser only.
 - **Optional extra lock.** Vercel can put the whole site behind a Vercel login (SETUP.md, step 2).

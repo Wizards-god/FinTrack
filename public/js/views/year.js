@@ -13,6 +13,7 @@ import {
 import { groupColor, ONE_TIME_CATEGORY } from '../finance/kinds.js';
 import { merchantHref } from '../finance/merchants.js';
 import { referenceDate } from '../finance/spending.js';
+import { netNote } from '../finance/totals.js';
 import { yearInReview, yearsWithData } from '../finance/year.js';
 import { categoryBars } from '../ui/charts/category-bars.js';
 import { yearComparisonHtml } from '../ui/comparisons.js';
@@ -152,7 +153,7 @@ function moneyInTile(review) {
 
 function leftOverTile(review) {
   const colorClass = review.net > 0 ? 'positive' : '';
-  return statTile('Left over', `<span class="num ${colorClass}">${formatSignedMoney(review.net)}</span>`, 'Money in minus spending');
+  return statTile('Left over', `<span class="num ${colorClass}">${formatSignedMoney(review.net)}</span>`, netNote(review.oneTime));
 }
 
 function purchasesTile(review) {
@@ -195,7 +196,9 @@ function drawMonthColumns(chartElement, review) {
       label: formatShortMonthName(month.month),
       title: month.isFull ? formatMonthAndYear(month.month) : `${formatMonthAndYear(month.month)} (part of the month)`,
       left: month.moneyIn,
-      right: month.spent,
+      // The spending column is everything that went out, so its Net agrees with the Left over tile.
+      right: month.spent + month.oneTime,
+      rightOneTime: month.oneTime,
     })),
   });
 }

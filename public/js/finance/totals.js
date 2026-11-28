@@ -19,7 +19,8 @@ function addTo(map, key, amount) {
  * Totals for a list of transactions. Spending is positive: a $12 charge adds 12, a $5 refund takes 5 off.
  * Tuition, transfers, card payments, investing and cancelled items stay out of spending and money in.
  * One-time purchases are added up apart, in `oneTime` (money out is positive, a refund takes off), and
- * `oneTimeCount` counts the purchases (not the refunds). They are never part of `spent`.
+ * `oneTimeCount` counts the purchases (not the refunds). They are never part of `spent`, but they are still money
+ * out, so `net` (money in minus everything that went out) takes them off too.
  */
 export function summarizeTransactions(database, transactions) {
   const totals = {
@@ -69,8 +70,16 @@ export function summarizeTransactions(database, transactions) {
   for (const key of ['spent', 'oneTime', 'moneyIn', 'familySupport', 'invested', 'tuitionIn', 'tuitionOut']) {
     totals[key] = roundToCents(totals[key]);
   }
-  totals.net = roundToCents(totals.moneyIn - totals.spent);
+  totals.net = roundToCents(totals.moneyIn - totals.spent - totals.oneTime);
   return totals;
+}
+
+/**
+ * The small note under a Net figure (Overview, Year in review, the PDF). One-time purchases are in net but
+ * not in "spent", so when the period has any, the note says so rather than leaving the sum a mystery.
+ */
+export function netNote(oneTime) {
+  return oneTime > 0.004 ? 'Money in minus spending, one-time included' : 'Money in minus spending';
 }
 
 /**
@@ -117,10 +126,10 @@ export function paceAgainstLastMonth(database, month) {
   return { spentSoFar: thisMonth[thisMonth.length - 1].value, lastMonthByThen, previousMonth, day };
 }
 
-/** One row per month for the last few months: spending by group and money in. */
+/** One row per month for the last few months: spending by group, one-time purchases and money in. */
 export function monthlyTotals(database, monthCount = 6) {
   return database.months.slice(-monthCount).map((month) => {
     const totals = summarizeTransactions(database, database.transactions.filter((transaction) => transaction.month === month));
-    return { month, spent: totals.spent, moneyIn: totals.moneyIn, spentByGroup: totals.spentByGroup };
+    return { month, spent: totals.spent, oneTime: totals.oneTime, moneyIn: totals.moneyIn, spentByGroup: totals.spentByGroup };
   });
 }

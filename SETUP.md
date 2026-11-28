@@ -18,11 +18,11 @@ Sign in to Google Cloud with the Google account that owns the FinTrack folder in
    - App name: `FinTrack`.
    - Audience: **External**.
    - Support and contact email: your address.
-4. Under **Audience**:
-   - Leave the app in **Testing**.
-   - Under **Test users**, add your own Google account, and nobody else.
+4. Under **Audience**, click **Publish app** (**Google Auth Platform → Audience → Publish app**).
 
-   In Testing mode, Google refuses to sign in anyone who isn't a test user. You don't need Google's verification for personal use.
+   Don't leave it in **Testing**: Google ends a Testing app's sign-ins every 7 days, so you'd be signing in again each week. You don't need Google's verification for personal use. A published one-person app just shows an "unverified app" screen once (see below).
+
+   **Or keep it private:** create the project as a **Personal** one instead. Only the account that created it can sign in, with no 7-day expiry and no warning screen. It needs new client IDs (step 6), and the Android app's too.
 5. Under **Data Access → Add or remove scopes**, tick `.../auth/drive.readonly`, then **Update → Save**. That's the only scope FinTrack asks for until you turn on saving (step 6).
 6. Under **Clients**, open the **Web application** client (or create one), and add these addresses:
 
@@ -36,7 +36,7 @@ Sign in to Google Cloud with the Google account that owns the FinTrack folder in
 
 **The client secret:** FinTrack doesn't use it. Sign-in happens in the browser, so there's nothing to keep a secret. Don't keep it anywhere in this folder. If it ever ended up in a file here, delete that file. You can also reset the secret in the console; FinTrack keeps working.
 
-The first time you connect, Google says **"Google hasn't verified this app"**. That's expected for a personal app in Testing: click **Continue**.
+The first time you connect, Google says **"Google hasn't verified this app"**. That's expected for a personal app that isn't verified: click **Advanced → Go to FinTrack**. You only see it once.
 
 ## 2. Host it on Vercel (free)
 
@@ -138,7 +138,7 @@ The permission is `drive.file`. It lets FinTrack **create files in your Drive, a
 3. Tick `.../auth/drive.file` ("See, edit, create, and delete only the specific Google Drive files you use with this app"). Keep `.../auth/drive.readonly` ticked.
 4. Click **Update**, then **Save**.
 
-The app stays in **Testing**, so no Google verification is needed. You're the only test user, so you can grant it.
+The app is published but unverified, so no Google verification is needed. You're the only user, so you can grant it.
 
 **Turn it on in FinTrack:** open **Accounts → Saving changes → Allow**, or just try to save something and the app asks. Google shows a short consent screen once. If an old sign-in doesn't have the new permission yet, you're sent through it once and come straight back.
 

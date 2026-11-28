@@ -11,7 +11,7 @@ import { accountName } from '../data/records.js';
 import { categoryLabel, groupPaletteSlot, KIND_DESCRIPTIONS, ONE_TIME_GROUP, ONE_TIME_KIND } from '../finance/kinds.js';
 import { MOVE_KINDS } from '../finance/moves.js';
 import { firstTransactionDate, oneTimeIn, referenceDate, spendingByMerchant } from '../finance/spending.js';
-import { isInPeriod, summarizeTransactions } from '../finance/totals.js';
+import { isInPeriod, netNote, summarizeTransactions } from '../finance/totals.js';
 import { createPdfDocument, PAGE_HEIGHT, PAGE_WIDTH } from './pdf-document.js';
 
 /* -------------------------------------------------------------------------- */
@@ -389,7 +389,7 @@ function drawSummaryBoxes(layout, totals, dayCount) {
     // One-time purchases are not in "Spent"; a second small line says how much there was.
     { label: 'Spent', value: formatMoney(totals.spent), note: spentPerDay, note2: totals.oneTime > 0.004 ? `+ ${formatMoney(totals.oneTime)} one-time` : '' },
     { label: 'Money in', value: formatMoney(totals.moneyIn), note: familySupport },
-    { label: 'Net', value: formatSignedMoney(totals.net), note: 'Money in minus spending', color: totals.net > 0 ? colors.positive : colors.text },
+    { label: 'Net', value: formatSignedMoney(totals.net), note: netNote(totals.oneTime), color: totals.net > 0 ? colors.positive : colors.text },
     { label: 'Purchases', value: String(totals.purchaseCount), note: purchasesPerDay },
   ];
 
@@ -422,12 +422,13 @@ function drawSummaryBoxes(layout, totals, dayCount) {
 /**
  * A horizontal bar chart, one row per item: "● Dining Out  ██████░░░░  $86.20  31%".
  * rows: [{ label, value, color }], biggest first. The biggest bar fills the track, and the
- * percentages are of `total`. A row with `hatched: true` (One-time) is drawn with diagonal stripes
- * and gets no percentage, because it isn't part of the total.
+ * percentages are of `total`. A row with `apart: true` (One-time) gets no bar and no percentage, because it
+ * isn't part of the total; it is also left out of what the other bars are scaled to, so a huge one-time
+ * purchase never shrinks them.
  */
 function drawBarChart(layout, rows, total) {
   const { pdf } = layout;
-  const largestValue = Math.max(...rows.map((row) => row.value), 0.01);
+  const largestValue = Math.max(...rows.filter((row) => !row.apart).map((row) => row.value), 0.01);
   const trackWidth = BAR_CHART.barRight - BAR_CHART.barLeft;
 
   for (const row of rows) {
@@ -438,32 +439,17 @@ function drawBarChart(layout, rows, total) {
     drawDot(pdf, BAR_CHART.dotCenter, middle, 3.5, row.color);
     pdf.text(BAR_CHART.nameLeft, baseline, pdf.fitText(row.label, 'regular', BAR_TEXT_SIZE, BAR_CHART.nameWidth), { size: BAR_TEXT_SIZE, color: colors.text });
 
-    const barTop = middle - BAR_THICKNESS / 2;
-    const barLength = Math.max(2, (row.value / largestValue) * trackWidth); // even a tiny amount shows a sliver
-    pdf.rect(BAR_CHART.barLeft, barTop, trackWidth, BAR_THICKNESS, { fill: colors.track, radius: 2 });
-    if (row.hatched) drawHatchedBar(pdf, BAR_CHART.barLeft, barTop, barLength, BAR_THICKNESS, row.color);
-    else pdf.rect(BAR_CHART.barLeft, barTop, barLength, BAR_THICKNESS, { fill: row.color, radius: 2 });
+    if (!row.apart) {
+      const barTop = middle - BAR_THICKNESS / 2;
+      const barLength = Math.max(2, (row.value / largestValue) * trackWidth); // even a tiny amount shows a sliver
+      pdf.rect(BAR_CHART.barLeft, barTop, trackWidth, BAR_THICKNESS, { fill: colors.track, radius: 2 });
+      pdf.rect(BAR_CHART.barLeft, barTop, barLength, BAR_THICKNESS, { fill: row.color, radius: 2 });
+    }
 
     pdf.text(BAR_CHART.amountRight, baseline, formatMoney(row.value), { size: BAR_TEXT_SIZE, color: colors.text, align: 'right' });
-    if (!row.hatched) pdf.text(BAR_CHART.shareRight, baseline, formatShare(row.value, total), { size: 8, color: colors.faint, align: 'right' });
+    if (!row.apart) pdf.text(BAR_CHART.shareRight, baseline, formatShare(row.value, total), { size: 8, color: colors.faint, align: 'right' });
 
     layout.y += BAR_ROW_HEIGHT;
-  }
-}
-
-/**
- * A bar drawn as diagonal stripes, the way the app draws One-time. The PDF has no clipping, so each
- * stripe is trimmed by hand to stay between the bar's left and right ends.
- */
-function drawHatchedBar(pdf, left, top, length, thickness, color) {
-  const right = left + length;
-  const stripeGap = 4; // distance between stripes along the bar
-  for (let startX = left - thickness; startX < right; startX += stripeGap) {
-    // A stripe rises from (startX, bottom) to (startX + thickness, top). Cut off whatever sticks out.
-    const cutLeft = Math.max(0, left - startX);
-    const cutRight = Math.min(thickness, right - startX);
-    if (cutRight <= cutLeft) continue;
-    pdf.line(startX + cutLeft, top + thickness - cutLeft, startX + cutRight, top + thickness - cutRight, { color, width: 1 });
   }
 }
 
@@ -498,7 +484,7 @@ function drawCategorySection(layout, database, totals) {
   } else {
     if (rows.length) drawBarChart(layout, rows, totals.spent);
     if (hasOneTime) {
-      drawBarChart(layout, [{ label: ONE_TIME_GROUP, value: totals.oneTime, color: groupHexColor(ONE_TIME_GROUP), hatched: true }], totals.spent);
+      drawBarChart(layout, [{ label: ONE_TIME_GROUP, value: totals.oneTime, color: groupHexColor(ONE_TIME_GROUP), apart: true }], totals.spent);
       makeRoomFor(layout, 12);
       layout.pdf.text(BAR_CHART.nameLeft, layout.y + 8, 'Not in the totals above', { size: 7.5, color: colors.faint });
       layout.y += 12;

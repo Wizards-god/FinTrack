@@ -12,6 +12,7 @@ import {
 import { editActions, pendingChangesFor, sendUnsentChanges, useChangesFor, withPendingChanges } from './data/changes.js';
 import { failedEditActions, forgetSentItems, rememberWhatWasSent } from './data/failed-edits.js';
 import { forgetDemoNotes, forgetDriveNotes, noteActions, sendUnsentNotes } from './data/notes.js';
+import { screenshotActions } from './data/screenshots.js';
 import { buildDatabase } from './data/records.js';
 import { sendUnsentSettings, settingsActions, useSettingsFor } from './data/settings.js';
 import {
@@ -567,6 +568,7 @@ const ACTIONS = {
   ...editActions(app),
   ...settingsActions(app),
   ...noteActions(app),
+  ...screenshotActions(app),
   ...failedEditActions(app),
   ...budgetActions(app),
   ...yearActions(app),

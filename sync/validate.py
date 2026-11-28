@@ -382,7 +382,7 @@ def print_report(report, totals_by_month, transactions_by_id):
         one_time = -totals.get("one_off", 0)
         one_time_text = f" | one-time ${one_time:,.2f}" if one_time else ""
         print(f"{month}: spent ${spent:,.2f}{one_time_text} | money in ${money_in:,.2f} (family ${totals.get('family', 0):,.2f})"
-              f" | net ${money_in - spent:,.2f} | invested ${-totals.get('invest', 0):,.2f}")
+              f" | net ${money_in - spent - one_time:,.2f} | invested ${-totals.get('invest', 0):,.2f}")
     flagged = sum(1 for transaction in transactions_by_id.values() if transaction.get("flag"))
     print(f"{len(transactions_by_id)} transactions, {flagged} flagged, {len(report.errors)} errors, {len(report.warnings)} warnings")
 

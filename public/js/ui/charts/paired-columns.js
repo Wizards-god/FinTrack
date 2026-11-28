@@ -5,7 +5,8 @@ import { formatMoney } from '../../core/format.js';
 import { followPointer, gridLinesWithLabels, keySwatch, mountChart, niceAxis } from './chart-frame.js';
 
 /**
- * columns: [{ label, title, left, right }], the two values for each month.
+ * columns: [{ label, title, left, right, rightOneTime? }], the two values for each month. When the right bar
+ * includes one-time spending, `rightOneTime` is how much of it, and the tooltip says so.
  * left / right: { name, color } describe the two bars.
  */
 export function drawPairedColumns(container, { columns, height = 220, left, right }) {
@@ -51,9 +52,10 @@ export function drawPairedColumns(container, { columns, height = 220, left, righ
       }
 
       const difference = column.left - column.right;
+      const oneTimeNote = column.rightOneTime > 0.004 ? ` <small>(incl. ${formatMoney(column.rightOneTime)} one-time)</small>` : '';
       chart.showTooltip(`<div style="margin-bottom:4px"><b>${escapeHtml(column.title || column.label)}</b></div>
       <div class="row"><span>${keySwatch(left.color)}${escapeHtml(left.name)}</span><span class="num">${formatMoney(column.left)}</span></div>
-      <div class="row"><span>${keySwatch(right.color)}${escapeHtml(right.name)}</span><span class="num">${formatMoney(column.right)}</span></div>
+      <div class="row"><span>${keySwatch(right.color)}${escapeHtml(right.name)}</span><span class="num">${formatMoney(column.right)}${oneTimeNote}</span></div>
       <div class="row" style="margin-top:4px;border-top:1px solid var(--border);padding-top:4px"><span>Net</span><b class="num">${difference >= 0 ? '+' : '−'}${formatMoney(Math.abs(difference))}</b></div>`,
       padding.left + layout.bandWidth * columnIndex + layout.bandWidth / 2, pointerY);
     },
