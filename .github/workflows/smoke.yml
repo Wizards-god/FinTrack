@@ -34,6 +34,10 @@ jobs:
       - name: Install the headless browser
         run: npx playwright install --with-deps chromium
 
+      # The accessibility list's matching rules, tested on their own first: fast, and needs no browser.
+      - name: Test the accessibility list filter
+        run: node --test a11y-filter.test.js
+
       - name: Open every demo page
         run: npx playwright test
 
