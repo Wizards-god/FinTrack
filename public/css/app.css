@@ -611,7 +611,9 @@ a.split-row { text-decoration: none; color: inherit; }
 .export-hint { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); }
 @media (hover: hover) and (pointer: fine) { .export-option:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); } }
 
-.export-download { width: 100%; height: 40px; margin-top: 4px; font-size: 14px; }
+/* Download PDF and Download CSV side by side, sharing the width. */
+.export-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 4px; }
+.export-download { width: 100%; height: 40px; font-size: 14px; }
 
 /* ---------- dropdown menu ---------- */
 
