@@ -601,11 +601,11 @@ function compareCard(database) {
     </section>`;
 }
 
-/** The PDF spending report. The button's data-action="export" opens the export sheet (app.js). */
+/** The PDF spending report (and the CSV beside it). The button's data-action="export" opens the export sheet (app.js). */
 function reportCard() {
   return `<section class="card span-6">
       ${cardHeadHtml('Spending report', 'A PDF to keep or share')}
-      <p class="hero-note">A summary of any month or range of dates: totals, categories and places, with the full list of transactions if you want it.</p>
+      <p class="hero-note">A summary of any month or range of dates: totals, categories and places, with the full list of transactions if you want it. The same sheet makes a CSV of every transaction, for a spreadsheet.</p>
       <div class="insight-actions"><button type="button" class="btn small" data-action="export">Make a PDF report</button></div>
     </section>`;
 }

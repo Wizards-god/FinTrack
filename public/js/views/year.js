@@ -64,7 +64,7 @@ export function yearPage({ database, params }) {
 /**
  * The buttons on this page, to be spread into app.js's ACTIONS. `app` is the object app.js gives every
  * feature module; app.database is the database being shown right now.
- *   data-action="export-year" data-year="2026"   opens the PDF sheet with that year chosen
+ *   data-action="export-year" data-year="2026"   opens the Export sheet with that year chosen
  */
 export function yearActions(app) {
   return {
@@ -102,7 +102,7 @@ function noDataPage(years) {
 /* Top of the page                                                            */
 /* -------------------------------------------------------------------------- */
 
-/** The year switcher (only when more than one year has data) and the PDF button. */
+/** The year switcher (only when more than one year has data) and the Export button (PDF or CSV). */
 function toolbarHtml(review, years) {
   const switcher = years.length > 1
     ? `<div class="chips" role="group" aria-label="Year">${years.map((year) => yearChip(year, review.year)).join('')}</div>`
@@ -110,7 +110,7 @@ function toolbarHtml(review, years) {
 
   return `<div class="year-toolbar">
     ${switcher}
-    <button type="button" class="btn small" data-action="export-year" data-year="${escapeHtml(review.year)}">Download PDF</button>
+    <button type="button" class="btn small" data-action="export-year" data-year="${escapeHtml(review.year)}">Export</button>
   </div>`;
 }
 

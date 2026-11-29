@@ -3,7 +3,7 @@
 // in the same theme the app is in when you press Download: light, or dark (charcoal pages).
 
 import {
-  daysBetween, formatDateRange, formatDateWithYear, formatMoney, formatMonthAndYear, formatShortDate, formatSignedMoney, lastDayOfMonth,
+  daysBetween, formatDateWithYear, formatMoney, formatMonthAndYear, formatShortDate, formatSignedMoney, lastDayOfMonth,
   todayIsoDate,
 } from '../core/format.js';
 import { groupBy } from '../core/math.js';
@@ -11,8 +11,9 @@ import { accountName } from '../data/records.js';
 import { categoryLabel, groupPaletteSlot, KIND_DESCRIPTIONS, ONE_TIME_GROUP, ONE_TIME_KIND } from '../finance/kinds.js';
 import { MOVE_KINDS } from '../finance/moves.js';
 import { firstTransactionDate, oneTimeIn, referenceDate, spendingByMerchant } from '../finance/spending.js';
-import { isInPeriod, netNote, summarizeTransactions } from '../finance/totals.js';
+import { netNote, summarizeTransactions } from '../finance/totals.js';
 import { createPdfDocument, PAGE_HEIGHT, PAGE_WIDTH } from './pdf-document.js';
+import { oldestFirst, periodLabel, transactionsInPeriod } from './periods.js';
 
 /* -------------------------------------------------------------------------- */
 /* Look and layout                                                            */
@@ -193,24 +194,7 @@ export function reportFileName(period) {
 /* Periods and dates                                                          */
 /* -------------------------------------------------------------------------- */
 
-/** The transactions in the period. A custom range includes both its first and its last day. */
-function transactionsInPeriod(database, period) {
-  if (period.mode === 'range') {
-    return database.transactions.filter((transaction) => transaction.date >= period.from && transaction.date <= period.to);
-  }
-  if (period.mode === 'year') {
-    return database.transactions.filter((transaction) => transaction.date.startsWith(`${period.year}-`));
-  }
-  return database.transactions.filter((transaction) => isInPeriod(transaction, period));
-}
-
-/** "October 2026", "2026", "All time", or for a custom range "Sep 1 – Oct 15, 2026". */
-function periodLabel(period) {
-  if (period.mode === 'month') return formatMonthAndYear(period.month);
-  if (period.mode === 'year') return String(period.year);
-  if (period.mode === 'range') return formatDateRange(period.from, period.to);
-  return 'All time';
-}
+// Which transactions a period holds, and its label, are in periods.js: the CSV export uses the same ones.
 
 /**
  * How many days the period covers, for the "a day" averages. Days that haven't happened yet
@@ -635,13 +619,6 @@ function drawMerchantTable(layout, merchants, totals) {
 /** True for a transfer, card payment or investing move: money moving between your own accounts. */
 function isMoveBetweenOwnAccounts(transaction) {
   return transaction.parts.every((part) => MOVE_KINDS.has(part.kind));
-}
-
-/** Oldest first, the way you'd read a statement. Transactions without a time sort to the end of their day. */
-function oldestFirst(a, b) {
-  if (a.sortKey < b.sortKey) return -1;
-  if (a.sortKey > b.sortKey) return 1;
-  return 0;
 }
 
 /** "October 2026" across the table, with the month's count and spending on the right. */

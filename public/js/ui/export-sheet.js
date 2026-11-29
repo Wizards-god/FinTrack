@@ -1,10 +1,12 @@
-// The "Export a PDF" sheet: pick a period, choose whether to add every transaction, and download
-// the spending report (export/spending-report.js). It opens in the same slide-in sheet as a
-// transaction's details.
+// The Export sheet: pick a period, then download either the PDF spending report
+// (export/spending-report.js), with every transaction added if you like, or every transaction as a
+// CSV file for a spreadsheet (export/transactions-csv.js). It opens in the same slide-in sheet as a
+// transaction's details. Both files are made right here in the browser; nothing is uploaded.
 
 import { escapeHtml, findElement, showToast } from '../core/dom.js';
 import { lastDayOfMonth } from '../core/format.js';
 import { createSpendingReport, reportFileName } from '../export/spending-report.js';
+import { csvFileName, transactionsCsv } from '../export/transactions-csv.js';
 import { firstTransactionDate } from '../finance/spending.js';
 import { yearsWithData } from '../finance/year.js';
 import { ICONS } from '../icons.js';
@@ -22,8 +24,12 @@ const YEAR_PREFIX = 'year-';
 // can cancel the download in some browsers before it has started.
 const RELEASE_DOWNLOAD_URL_AFTER_MS = 60 * 1000;
 
-const BUTTON_LABEL = 'Download PDF';
+const PDF_BUTTON_LABEL = 'Download PDF';
+const CSV_BUTTON_LABEL = 'Download CSV';
 const BUTTON_LABEL_WHILE_WORKING = 'Preparing…';
+
+// The CSV's type, with its character set, so whatever opens it reads the file as UTF-8.
+const CSV_MIME_TYPE = 'text/csv;charset=utf-8';
 
 /**
  * Opens the export options in the sheet. The period you're looking at (from the period picker,
@@ -103,8 +109,8 @@ function exportSheetHtml(database, period) {
   return `
     <div class="sheet-head"><span class="pill">Export</span><button class="btn icon ghost" data-action="close-sheet" aria-label="Close">${ICONS.close}</button></div>
     <div class="sheet-body">
-      <h2 class="export-title" id="sheet-title">Export a PDF</h2>
-      <p class="export-intro">A tidy spending report: your totals, and charts of what went on each category and at each merchant.</p>
+      <h2 class="export-title" id="sheet-title">Export</h2>
+      <p class="export-intro">A tidy PDF spending report, or every transaction as a CSV for a spreadsheet.</p>
       <div class="export-form">
         <div class="form-field">
           <span class="form-label" id="export-period-label">Period</span>
@@ -117,11 +123,14 @@ function exportSheetHtml(database, period) {
         <label class="export-option">
           <input type="checkbox" id="export-history" aria-describedby="export-history-hint">
           <span>
-            <span class="export-option-title">Include full transaction history</span>
-            <span class="export-hint" id="export-history-hint">Every purchase and money in for the period. Transfers, card payments and investing, which only move money between your own accounts, are left out.</span>
+            <span class="export-option-title">Include full transaction history in the PDF</span>
+            <span class="export-hint" id="export-history-hint">Every purchase and money in for the period. Transfers, card payments and investing, which only move money between your own accounts, are left out. The CSV always has every transaction in the period, oldest first, including transfers, card payments and investing.</span>
           </span>
         </label>
-        <button type="button" class="btn primary export-download" id="export-download">${BUTTON_LABEL}</button>
+        <div class="export-buttons">
+          <button type="button" class="btn primary export-download" id="export-download">${PDF_BUTTON_LABEL}</button>
+          <button type="button" class="btn export-download" id="export-download-csv">${CSV_BUTTON_LABEL}</button>
+        </div>
       </div>
     </div>`;
 }
@@ -139,14 +148,45 @@ function attachListeners(database) {
     onChange: (choice) => { find('#export-dates').hidden = choice !== CUSTOM_DATES; },
   });
 
-  find('#export-download').addEventListener('click', (event) => {
+  /** The period to export, or null (with a message) when the custom dates aren't both filled in. */
+  const periodToExport = () => {
     const period = chosenPeriod(find, periodMenu.value());
-    if (!period) {
-      showToast('Pick a start and an end date');
-      return;
-    }
-    downloadReport(database, period, find('#export-history').checked, event.currentTarget);
+    if (!period) showToast('Pick a start and an end date');
+    return period;
+  };
+
+  // While either file is being made, both buttons wait, as in the app: a second press can't start
+  // a second file halfway through the first.
+  const pdfButton = find('#export-download');
+  const csvButton = find('#export-download-csv');
+  const buttons = [
+    { button: pdfButton, label: PDF_BUTTON_LABEL },
+    { button: csvButton, label: CSV_BUTTON_LABEL },
+  ];
+
+  pdfButton.addEventListener('click', () => {
+    const period = periodToExport();
+    if (period) downloadReport(database, period, find('#export-history').checked, buttons, pdfButton);
   });
+
+  csvButton.addEventListener('click', () => {
+    const period = periodToExport();
+    if (period) downloadCsv(database, period, buttons, csvButton);
+  });
+}
+
+/** Disables every download button, and says "Preparing…" on the one that was pressed. */
+function startWorking(buttons, pressedButton) {
+  for (const { button } of buttons) button.disabled = true;
+  pressedButton.textContent = BUTTON_LABEL_WHILE_WORKING;
+}
+
+/** Turns every download button back on, each with its own label. */
+function stopWorking(buttons) {
+  for (const { button, label } of buttons) {
+    button.disabled = false;
+    button.textContent = label;
+  }
 }
 
 /**
@@ -169,9 +209,8 @@ function waitForPaint() {
   return new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 }
 
-async function downloadReport(database, period, includeTransactions, button) {
-  button.disabled = true;
-  button.textContent = BUTTON_LABEL_WHILE_WORKING;
+async function downloadReport(database, period, includeTransactions, buttons, pressedButton) {
+  startWorking(buttons, pressedButton);
 
   try {
     await waitForPaint();
@@ -184,8 +223,24 @@ async function downloadReport(database, period, includeTransactions, button) {
     console.error(error);
     showToast(error.message || 'Couldn’t make the PDF');
   } finally {
-    button.disabled = false;
-    button.textContent = BUTTON_LABEL;
+    stopWorking(buttons);
+  }
+}
+
+/** Makes the CSV of every transaction in the period and downloads it. Quick, but it still says "Preparing…" for a big history. */
+async function downloadCsv(database, period, buttons, pressedButton) {
+  startWorking(buttons, pressedButton);
+
+  try {
+    await waitForPaint();
+    const csvFile = new Blob([transactionsCsv(database, period)], { type: CSV_MIME_TYPE });
+    saveFile(csvFile, csvFileName(period));
+    showToast('CSV saved');
+  } catch (error) {
+    console.error(error);
+    showToast(error.message || 'Couldn’t make the CSV');
+  } finally {
+    stopWorking(buttons);
   }
 }
 
