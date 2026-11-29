@@ -114,3 +114,14 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
 }
+
+// A release build runs every test first: the core tests, the parity tests against the website, and this
+// module's unit tests. A failing test stops the build, so a broken release never gets made, on the PC or
+// on GitHub. GitHub's release workflow runs the same tests in a job of their own just before, so its
+// build passes -Pfintrack.skipReleaseTests=true rather than run them twice.
+val skipReleaseTests = (project.findProperty("fintrack.skipReleaseTests") as String?).toBoolean()
+if (!skipReleaseTests) {
+    tasks.matching { task -> task.name == "assembleRelease" || task.name == "bundleRelease" }.configureEach {
+        dependsOn(":core:test", "testReleaseUnitTest")
+    }
+}

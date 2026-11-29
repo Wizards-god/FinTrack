@@ -1,0 +1,78 @@
+# Runs every test of the Android app: the core tests (the records and all the money logic), the parity
+# tests that check the Kotlin against the website's own code on main, and the app module's unit tests.
+#
+# Two ways in:
+#   - the release (release.yml) calls it first, and builds nothing unless every test passes;
+#   - a push to any other branch with the app on it, or a pull request into android, runs it on its own,
+#     so a branch shows whether its tests pass long before it reaches android.
+# It never builds or publishes an APK and needs no secrets.
+
+name: Android tests
+
+on:
+  workflow_call:
+  push:
+    # A push to android runs these through release.yml, so not twice.
+    branches-ignore: [android]
+  pull_request:
+    branches: [android]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v5
+
+      # The parity tests check the app against the website's code, which is on main
+      # (core/build.gradle.kts unpacks it from origin/main).
+      - name: Fetch the website from main
+        run: git fetch --depth=1 origin +refs/heads/main:refs/remotes/origin/main
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # The parity tests run the website's code with Node, and its morning-summary script with Python.
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      # The app module's unit tests compile the app, so they need the SDK it is built against.
+      - name: Get the Android SDK ready
+        run: |
+          SDKMANAGER=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+          yes | "$SDKMANAGER" --licenses > /dev/null
+          "$SDKMANAGER" "platforms;android-37.0" "build-tools;36.0.0" > /dev/null
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      # "test" is every module's tests: :core:test (core and parity) and the app's unit tests for both
+      # builds (:app:testDebugUnitTest and :app:testReleaseUnitTest). --continue runs them all and
+      # reports every failure, not just the first.
+      - name: Run every test
+        working-directory: android
+        run: bash ./gradlew test --continue
+
+      - name: Keep the test reports
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: android-test-reports
+          path: android/*/build/reports/tests/
+          retention-days: 14

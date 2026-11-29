@@ -351,6 +351,10 @@ Needs the Android SDK (Android Studio installs it). From `android/`:
 gradlew.bat assembleRelease
 ```
 
+It runs every test first (see *Tests*), and a failing test stops the build, so it needs what the tests
+need: Node.js and Python, and the `main` branch fetched (`git fetch origin main`). To build without the
+tests, for example offline, add `-Pfintrack.skipReleaseTests=true`.
+
 The APK is `app/build/outputs/apk/release/app-release.apk`. It's the one to put on the phone: shrunk
 and optimized, noticeably smoother than a debug build. It's signed with the debug key so it installs
 without any key set-up (it's sideloaded, never published).
@@ -363,8 +367,9 @@ Or open the `android` folder in Android Studio and press Run.
 
 ## Releases from GitHub
 
-Every push to the `android` branch runs `.github/workflows/release.yml`: it runs the tests,
-builds the release APK, and publishes it as a GitHub release named *FinTrack for Android, build N*
+Every push to the `android` branch runs `.github/workflows/release.yml`: it first runs every test
+(`.github/workflows/android-tests.yml`: core, parity and the app's unit tests), and only if they all
+pass builds the release APK and publishes it as a GitHub release named *FinTrack for Android, build N*
 (tag `android-build-N`). To install, open the release on the phone, download `FinTrack-N.apk` and
 open it. Each build's version is its run number (0.1.N), so it always installs over the last one.
 The repository is private, so the releases are too.
@@ -394,8 +399,13 @@ otherwise make up a debug key of its own, and Google then refuses the sign-in ("
 ## Tests
 
 ```
-gradlew.bat :core:test
+gradlew.bat test
 ```
+
+That's every module's tests: `:core:test` (below) and the app module's unit tests
+(`:app:testDebugUnitTest`, `:app:testReleaseUnitTest`; it has none yet, so they pass at once).
+GitHub runs the same on every push to a branch with the app on it, and on pull requests into
+`android` (`.github/workflows/android-tests.yml`), and the release runs them before it builds.
 
 `:core` holds the records and every money sum, with no Android in it, so its tests run in seconds.
 Each test compares the Kotlin with **the website's own code**. The website isn't on this branch: before
