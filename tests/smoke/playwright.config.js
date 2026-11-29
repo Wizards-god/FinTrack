@@ -14,9 +14,10 @@ export default defineConfig({
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }], ['github']] : [['list']],
   use: {
     baseURL: `http://127.0.0.1:${PORT}`,
-    // The app's service worker would answer requests itself and hide them from the checks below.
-    // It gets a test of its own in smoke.spec.js.
-    serviceWorkers: 'block',
+    // Service workers stay on, as for a real visitor. Each test starts in a fresh browser profile, so
+    // the page's first load still comes from the server and every check sees it. (Blocking them makes
+    // Playwright's own code log a false CSP error for Google Fonts on every page.)
+    serviceWorkers: 'allow',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
