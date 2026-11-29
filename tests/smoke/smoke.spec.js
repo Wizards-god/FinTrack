@@ -79,7 +79,8 @@ async function watch(page, { expectedStatus = 200 } = {}) {
 async function checkAccessibility(page, pageName) {
   // preload: false stops axe fetching the Google Fonts stylesheet itself, which the site's CSP rightly
   // refuses (connect-src), and which would show up as a console error that isn't the site's.
-  const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).options({ preload: false }).analyze();
+  // (options() comes first: called after withTags() it would replace the tag list.)
+  const results = await new AxeBuilder({ page }).options({ preload: false }).withTags(AXE_TAGS).analyze();
   const known = new Set(knownA11y[pageName] ?? []);
   const fresh = results.violations.filter((violation) => !known.has(violation.id));
   const summary = fresh.map((violation) => {
