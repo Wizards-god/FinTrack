@@ -21,3 +21,7 @@ Thumbs.db
 .vscode/
 node_modules/
 __pycache__/
+
+# Smoke test output (tests/smoke)
+tests/smoke/test-results/
+tests/smoke/playwright-report/

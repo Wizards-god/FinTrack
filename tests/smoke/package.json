@@ -1,0 +1,13 @@
+{
+  "name": "fintrack-smoke-test",
+  "private": true,
+  "description": "Opens every demo page of the website in a headless browser and fails on errors, broken pages or accessibility problems.",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.65.1"
+  }
+}
