@@ -138,7 +138,7 @@ fun AppFrame(
     // the newest version of it (an edit redraws it straight away).
     var openTransactionId by remember { mutableStateOf<String?>(null) }
 
-    // The "Export a PDF" sheet, opened from the top bar or Accounts, set to the period on screen.
+    // The Export sheet (PDF or CSV), opened from the top bar or Accounts, set to the period on screen.
     var isExporting by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
