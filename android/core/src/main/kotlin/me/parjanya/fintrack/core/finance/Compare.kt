@@ -1,5 +1,5 @@
-// Two periods side by side: two months, or any two ranges of days (the first half of September against
-// the first half of October, say). The totals for each, which categories and places changed the most,
+// Two periods side by side: two months, two semesters (Semesters.kt), or any two ranges of days
+// (the first half of September against the first half of October, say). The totals for each, which categories and places changed the most,
 // and where you spent money in one period but not the other. The Compare screen is drawn from this.
 // The same as public/js/finance/compare.js.
 
@@ -15,7 +15,6 @@ import me.parjanya.fintrack.core.format.formatShortMonthName
 import me.parjanya.fintrack.core.roundToCents
 import java.time.LocalDate
 import java.time.YearMonth
-import java.time.temporal.ChronoUnit
 import kotlin.math.abs
 
 /** "Biggest changes by merchant" lists the top ten. */
@@ -30,7 +29,8 @@ private const val LESS_THAN_HALF_A_CENT = 0.005
  */
 private const val FIRST_YEAR_THAT_IS_A_REAL_DAY = 1000
 
-// How a period is written in the address bar: a month, or two days joined by "..".
+// How a period is written in the address bar: a month, two days joined by "..", or a semester's key
+// ("fall-2026", read by semesterFromKey).
 private val MONTH_TEXT = Regex("""\d{4}-\d{2}""") // "2026-09"
 private val RANGE_TEXT = Regex("""(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})""") // "2026-09-01..2026-09-15"
 
@@ -57,8 +57,9 @@ private fun encodeUriComponent(text: String): String {
 }
 
 /**
- * The link to the Compare page for two periods, each written as a month or a range of days:
+ * The link to the Compare page for two periods, each written as a month, a range of days or a semester:
  * compareHref("2026-09", "2026-10") → "/compare?a=2026-09&b=2026-10"
+ * compareHref("spring-2026", "fall-2026") → "/compare?a=spring-2026&b=fall-2026"
  * compareHref("2026-09-01..2026-09-15", "2026-10-01..2026-10-15") → "/compare?a=2026-09-01..2026-09-15&b=…"
  */
 fun compareHref(periodTextA: String, periodTextB: String): String {
@@ -73,16 +74,18 @@ fun rangeText(from: LocalDate, to: LocalDate): String = "$from..$to"
  * (Named ComparePeriod because [Period] already means "a month or all time" in Totals.kt.)
  */
 data class ComparePeriod(
-    /** The period as text: "2026-09" or "2026-09-01..2026-09-15". */
+    /** The period as text: "2026-09", "2026-09-01..2026-09-15" or "fall-2026". */
     val text: String,
     val from: LocalDate,
     val to: LocalDate,
-    /** The month for a whole month, null for a range. */
+    /** The month for a whole month, null otherwise. */
     val month: YearMonth?,
-    /** "September 2026" or "Sep 1 – Sep 15, 2026". */
+    /** "September 2026", "Sep 1 – Sep 15, 2026" or "Fall 2026". */
     val label: String,
-    /** "Sep 2026" for a month (a range has no shorter name, so it's the label again). */
+    /** "Sep 2026" for a month (a range or a semester has no shorter name, so it's the label again). */
     val shortLabel: String,
+    /** The semester's key ("fall-2026") for a semester, null otherwise. */
+    val semester: String? = null,
 )
 
 /** True for a day that exists: "2026-02-28" yes, "2026-02-31" no (the website would quietly make it March 3). */
@@ -95,6 +98,7 @@ private fun isRealDay(isoDate: String): Boolean {
  * A period from how it's written in the address bar, or null when the text isn't one:
  *   "2026-09"                 → all of September 2026
  *   "2026-09-01..2026-09-15"  → those days, both included (written the other way round, they're swapped)
+ *   "fall-2026"               → Fall 2026, August 1 – December 31 (see Semesters.kt)
  */
 fun periodFromText(text: String?): ComparePeriod? {
     val periodText = text ?: ""
@@ -109,6 +113,20 @@ fun periodFromText(text: String?): ComparePeriod? {
             month = month,
             label = formatMonthAndYear(month),
             shortLabel = "${formatShortMonthName(month)} ${periodText.substring(0, 4)}",
+        )
+    }
+
+    // A semester, written exactly as its key: "fall-2026", never "Fall-2026" or "fall-26".
+    val semester = semesterFromKey(text)
+    if (semester != null) {
+        return ComparePeriod(
+            text = semester.key,
+            from = semester.from,
+            to = semester.to,
+            month = null,
+            label = semester.label,
+            shortLabel = semester.label,
+            semester = semester.key,
         )
     }
 
@@ -138,6 +156,8 @@ data class ComparedPeriod(
     val month: YearMonth?,
     val label: String,
     val shortLabel: String,
+    /** The semester's key for a semester ("fall-2026"), null otherwise. */
+    val semester: String?,
     val totals: Totals,
     val dayCount: Int,
     val spentPerDay: Double,
@@ -221,11 +241,8 @@ private fun transactionsIn(database: Database, period: ComparePeriod): List<Tran
  */
 private fun withTotals(database: Database, period: ComparePeriod, totals: Totals, today: LocalDate): ComparedPeriod {
     // Only the days there's data for count: days still to come don't, and neither do days before the
-    // very first transaction (the history may start partway through a month).
-    val historyStart = firstTransactionDate(database) ?: period.from
-    val firstDayKnown = if (period.from > historyStart) period.from else historyStart
-    val lastDayGone = if (period.to < today) period.to else today
-    val dayCount = if (lastDayGone < firstDayKnown) 0 else (ChronoUnit.DAYS.between(firstDayKnown, lastDayGone) + 1).toInt()
+    // very first transaction (the history may start partway through a month). See daysWithData.
+    val dayCount = daysWithData(database, period.from, period.to, today)
     return ComparedPeriod(
         text = period.text,
         from = period.from,
@@ -233,6 +250,7 @@ private fun withTotals(database: Database, period: ComparePeriod, totals: Totals
         month = period.month,
         label = period.label,
         shortLabel = period.shortLabel,
+        semester = period.semester,
         totals = totals,
         dayCount = dayCount,
         spentPerDay = if (dayCount != 0) roundToCents(totals.spent / dayCount) else 0.0,

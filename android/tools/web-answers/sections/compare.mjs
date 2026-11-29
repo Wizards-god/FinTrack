@@ -1,5 +1,5 @@
 // Answers for the Compare page: how periods are written and read, and comparePeriods for the demo
-// (months and ranges, today inside and outside a period) and for small made-up databases.
+// (months, semesters and ranges, today inside and outside a period) and for small made-up databases.
 // Checked by CompareAnswersTest.kt.
 
 import { importWebModule, loadDemoDatabase, pairs, save } from '../lib.mjs';
@@ -21,6 +21,12 @@ const PERIOD_TEXTS = [
   '0999-12', '0050-05', '0000-01', '0999-01-01..0999-02-01', '0050-01-01..2026-01-01', '2026-01-01..0050-01-01',
   // Not plain digits.
   '２０２６-１０', '2026-1٠',
+  // Semesters, written as their keys.
+  'fall-2026', 'spring-2027', 'summer-2026', 'spring-2026', 'fall-1000', 'summer-9999',
+  // Almost semesters: not periods.
+  'Fall-2026', 'FALL-2026', 'fall-26', 'fall-02026', 'winter-2026', 'autumn-2026', 'fall 2026', 'fall2026', 'fall_2026',
+  'fall-0999', 'spring-0001', ' fall-2026', 'fall-2026 ', 'fall-2026\n', 'fall-٢٠٢٦', '٢٠٢٦', 'fall-２０２６', 'fall-', '-2026',
+  'fall', 'fall-2026..spring-2027', 'fall-2026-08', '2026-fall',
 ];
 
 /** The totals of a period as plain data (a Map can't be written as JSON). */
@@ -149,6 +155,15 @@ export default async function exportCompare() {
     ['2026-11', '2026-06'],
     ['2026-11', '2026-11'],
     ['2026-10-16..2026-10-16', '2026-10-15..2026-10-15'],
+    // Semesters: the demo has Summer and Fall 2026; Spring 2026 and Spring 2027 have no data.
+    ['summer-2026', 'fall-2026'],
+    ['fall-2026', 'summer-2026'],
+    ['spring-2026', 'fall-2026'],
+    ['fall-2026', 'spring-2027'],
+    ['fall-2026', 'fall-2026'],
+    ['2026-10', 'fall-2026'],
+    ['summer-2026', '2026-07'],
+    ['fall-2026', '2026-08-01..2026-08-31'],
   ];
 
   // Small made-up databases.
@@ -168,7 +183,9 @@ export default async function exportCompare() {
       purchase('y-2', '2026-01-02', 'New Year Store', 60, 'Shopping'),
       purchase('y-3', '2026-01-03', 'January Cafe', 15, 'Dining Out'),
       purchase('y-4', '2024-02-29', 'Leap Day Cafe', 9, 'Dining Out'),
-    ], '2026-02-10', ['2025-12', '2026-01', '2024-02', '2025-12-25..2026-01-05', '2024-02-29..2024-03-01', '2026-02'], []],
+    ], '2026-02-10', ['2025-12', '2026-01', '2024-02', '2025-12-25..2026-01-05', '2024-02-29..2024-03-01', '2026-02', 'fall-2025', 'spring-2026', 'spring-2024'], []],
+    // Semesters of the scenarios: Summer 2026 (nothing), Fall 2026 under way on the 16th of October.
+    ['scenarios by semester', scenarioTransactions(), '2026-10-16', ['summer-2026', 'fall-2026', 'spring-2026', '2026-09', '2026-08-01..2026-10-16'], []],
   ]) {
     const made = await madeUpDatabase(name, transactions, { today });
     const rows = comparisonsFor(compare, made.database, texts, [...texts.flatMap((a) => texts.map((b) => [a, b])), ...extraPairs]);
@@ -184,7 +201,7 @@ export default async function exportCompare() {
 
   save('compare.json', {
     today,
-    hrefs: [['2026-09', '2026-10'], ['2026-09-01..2026-09-15', '2026-10-01..2026-10-15'], ['a b', 'c&d=e'], ['', '']]
+    hrefs: [['2026-09', '2026-10'], ['2026-09-01..2026-09-15', '2026-10-01..2026-10-15'], ['spring-2026', 'fall-2026'], ['a b', 'c&d=e'], ['', '']]
       .map(([a, b]) => ({ a, b, href: compare.compareHref(a, b) })),
     rangeTexts: [['2026-09-01', '2026-09-15'], ['2026-10-16', '2026-10-16'], ['2025-12-31', '2026-01-01']]
       .map(([from, to]) => ({ from, to, text: compare.rangeText(from, to) })),

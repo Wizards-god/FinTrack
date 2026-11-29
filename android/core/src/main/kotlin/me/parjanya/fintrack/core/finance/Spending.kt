@@ -11,6 +11,7 @@ import me.parjanya.fintrack.core.data.TransactionStatus
 import me.parjanya.fintrack.core.data.parseDateOrNull
 import me.parjanya.fintrack.core.roundToCents
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import kotlin.math.abs
 
 /**
@@ -159,3 +160,18 @@ fun referenceDate(database: Database, realToday: LocalDate): LocalDate {
  * database.transactions is newest first, so that's the last one's date.
  */
 fun firstTransactionDate(database: Database): LocalDate? = database.transactions.lastOrNull()?.date
+
+/**
+ * How many days from `from` to `to` (both included) there is data for: days still to come don't count
+ * (October counts 16 days on the 16th), and neither do days before the very first transaction (the
+ * history may start partway through a month). 0 when none of them do. Spending "per day" divides by this,
+ * so a period still under way is per day so far: Compare's periods and the semesters on Insights both use it.
+ *
+ * @param today the day the numbers are worked out for (see [referenceDate])
+ */
+fun daysWithData(database: Database, from: LocalDate, to: LocalDate, today: LocalDate): Int {
+    val historyStart = firstTransactionDate(database) ?: from
+    val firstDayKnown = if (from > historyStart) from else historyStart
+    val lastDayGone = if (to < today) to else today
+    return if (lastDayGone < firstDayKnown) 0 else (ChronoUnit.DAYS.between(firstDayKnown, lastDayGone) + 1).toInt()
+}

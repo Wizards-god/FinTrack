@@ -19,6 +19,7 @@ import me.parjanya.fintrack.core.finance.rangeText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
@@ -52,9 +53,25 @@ class CompareAnswersTest {
             assertEquals("$label from", expectedPeriod.text("from"), period.from.toString())
             assertEquals("$label to", expectedPeriod.text("to"), period.to.toString())
             assertEquals("$label month", expectedPeriod.textOrNull("month"), period.month?.toString())
+            assertEquals("$label semester", expectedPeriod.textOrNull("semester"), period.semester)
             assertEquals("$label label", expectedPeriod.text("label"), period.label)
             assertEquals("$label shortLabel", expectedPeriod.text("shortLabel"), period.shortLabel)
         }
+    }
+
+    @Test
+    fun `semesters are periods too, and near misses are not`() {
+        // A guard on the test data: the answers must hold real semesters and texts that only look like one.
+        val periods = web.list("periods").objects()
+        val semesterTexts = periods.filter { row -> row.objOrNull("period")?.textOrNull("semester") != null }.map { row -> row.text("text") }
+        assertTrue("fall-2026 should be a semester", "fall-2026" in semesterTexts)
+        assertTrue("summer-2026 should be a semester", "summer-2026" in semesterTexts)
+        for (nearMiss in listOf("Fall-2026", "fall-26", "winter-2026", "fall-0999", "fall-2026 ", "fall-2026\n")) {
+            val row = periods.first { candidate -> candidate.textOrNull("text") == nearMiss }
+            assertNull("periodFromText(\"$nearMiss\") should be null on the website", row.objOrNull("period"))
+        }
+        val semesterComparisons = web.list("demo").objects().count { row -> row.obj("comparison").obj("a").textOrNull("semester") != null }
+        assertTrue("some demo comparisons should start from a semester", semesterComparisons > 0)
     }
 
     @Test
@@ -106,6 +123,8 @@ class CompareAnswersTest {
         assertEquals("$label from", expected.text("from"), period.from.toString())
         assertEquals("$label to", expected.text("to"), period.to.toString())
         assertEquals("$label label", expected.text("label"), period.label)
+        assertEquals("$label shortLabel", expected.text("shortLabel"), period.shortLabel)
+        assertEquals("$label semester", expected.textOrNull("semester"), period.semester)
         assertEquals("$label dayCount", expected.whole("dayCount"), period.dayCount)
         assertAmount("$label spentPerDay", expected.number("spentPerDay"), period.spentPerDay)
 
@@ -113,6 +132,7 @@ class CompareAnswersTest {
         assertAmount("$label spent", totals.number("spent"), period.totals.spent)
         assertAmount("$label moneyIn", totals.number("moneyIn"), period.totals.moneyIn)
         assertAmount("$label net", totals.number("net"), period.totals.net)
+        assertAmount("$label oneTime", totals.number("oneTime"), period.totals.oneTime)
         assertEquals("$label purchaseCount", totals.whole("purchaseCount"), period.totals.purchaseCount)
         assertAmountsByKey("$label spentByCategory", totals.getValue("spentByCategory").asNumberPairs(), period.totals.spentByCategory)
         assertAmountsByKey("$label spentByGroup", totals.getValue("spentByGroup").asNumberPairs(), period.totals.spentByGroup)
