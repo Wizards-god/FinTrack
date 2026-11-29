@@ -44,7 +44,7 @@ jobs:
 
       # The parity tests run the website's code with Node, and its morning-summary script with Python.
       - name: Set up Node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v7
         with:
           node-version: 22
 
