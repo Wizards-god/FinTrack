@@ -83,6 +83,22 @@ export function previousSemester({ season, year }) {
 }
 
 /**
+ * The semester a row's "compare" link sets it against, as a key, or null when there is none:
+ *   1. the semester before it in the school year (previousSemester), when that one has transactions:
+ *      Fall 2026 against Spring 2026, which is the comparison a student means;
+ *   2. otherwise the nearest earlier semester that has any, summers included: a first Fall at college
+ *      has no Spring before it, but the Summer before it still shows how much campus life costs, and
+ *      a link to something says more than no link at all;
+ *   3. otherwise null, when nothing earlier has any transactions (the very first semester).
+ * `earlier` is the semesters with transactions that start before this one, newest first.
+ */
+function comparedWith(found, earlier, semestersByKey) {
+  const schoolYearKey = previousSemester(found).key;
+  if (semestersByKey.has(schoolYearKey)) return schoolYearKey;
+  return earlier.length ? earlier[0].key : null;
+}
+
+/**
  * One row per semester that has any transaction (summers included), newest first:
  *   { key, season, year, label, from, to, totals, dayCount, spentPerDay, isCurrent, previousKey }
  *   totals       from summarizeTransactions, so one-time purchases are in `oneTime`, not `spent`
@@ -90,8 +106,8 @@ export function previousSemester({ season, year }) {
  *                the first transaction on. So the semester under way is "so far".
  *   spentPerDay  regular spending (`spent`) over those days, or 0 when no days count yet
  *   isCurrent    true for the semester that today (referenceDate) is in
- *   previousKey  the key of the semester before it in the school year (see previousSemester), or null
- *                when that one has no transactions to compare with
+ *   previousKey  what its "compare" link sets it against (see comparedWith), or null when nothing
+ *                earlier has any transactions
  */
 export function semesterSummaries(database) {
   const today = referenceDate(database);
@@ -104,18 +120,18 @@ export function semesterSummaries(database) {
   }
   const semesters = [...semestersByKey.values()].sort((first, second) => (first.from < second.from ? 1 : -1));
 
-  return semesters.map((found) => {
+  return semesters.map((found, index) => {
     const transactions = database.transactions.filter((transaction) => transaction.date >= found.from && transaction.date <= found.to);
     const totals = summarizeTransactions(database, transactions);
     const dayCount = daysWithData(database, found.from, found.to);
-    const previousKey = previousSemester(found).key;
+    const previousKey = comparedWith(found, semesters.slice(index + 1), semestersByKey);
     return {
       ...found,
       totals,
       dayCount,
       spentPerDay: dayCount ? roundToCents(totals.spent / dayCount) : 0,
       isCurrent: found.from <= today && today <= found.to,
-      previousKey: semestersByKey.has(previousKey) ? previousKey : null,
+      previousKey,
     };
   });
 }
