@@ -89,11 +89,11 @@ it at the end of each step, not only at the end of a session. What the app is an
   every 6 hours and never by itself on a PC build, the app asks GitHub's API for the latest release; a newer
   build shows "Build 9 is ready to install" on every page (Install / Not now, remembered per build), downloads
   into `cacheDir/updates` with progress and Cancel, checks size, sha256, package, build number and signing
-  certificates, then installs with PackageInstaller (confirm screen from the status receiver, relaunch on
-  MY_PACKAGE_REPLACED after an update FinTrack started). Accounts > About has "App version · build N" to check
-  by hand on any build. `core/update` (parsing, address checks, decisions, words) has 20 tests; the framework
+  certificates, then installs with PackageInstaller (confirm screen from the status receiver, a best-effort reopen on
+  MY_PACKAGE_REPLACED after an update FinTrack started, and a tap-to-open "FinTrack updated" notification). Accounts > About has "App version · build N" to check
+  by hand on any build. `core/update` (parsing, address checks, decisions, words) has 22 tests; the framework
   files (ReleaseDownloads, ApkChecks, SelfInstall) type-check against Android 17's API.
-  Built and core-tested, not yet compiled or tried on the phone.
+  Built and core-tested, not yet tried on the phone.
 - All the Nov 29 app features together (Nov 29, now merged into `android`, with the website's side merged
   into `main`): Note for tonight on the home screen, the Quick Settings tile, Snap a receipt, the monthly
   recap, New since you last looked, and the new build notice, then the CSV export and By semester. On Accounts the appearance card has Add to home screen then Add to Quick Settings; Review's
