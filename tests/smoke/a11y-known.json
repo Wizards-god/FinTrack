@@ -1,5 +1,8 @@
 {
   "_about": "Accessibility problems axe already found on each page when the smoke test was added (Nov 29, 2026). They're tolerated so the test can pass today; any OTHER problem, or any problem on another page, fails it. Take a rule off a page once it's fixed there. What each one is: link-in-text-block = the parjanya.me link in the footer is told apart from the text by colour only; svg-img-alt = a chart drawn as an image has no text alternative; aria-tooltip-name = a chart's hover tooltip has no accessible name; label-content-name-mismatch = a transaction row's accessible name doesn't contain the words it shows; color-contrast = some numbers in Insights' heatmap are too faint.",
+  "404": [
+    "link-in-text-block"
+  ],
   "429": [
     "link-in-text-block"
   ],
