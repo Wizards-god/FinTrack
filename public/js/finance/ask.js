@@ -646,10 +646,12 @@ function extractPeriods(state, today) {
   consume(wholeWords(`(${SEASON_PATTERN})(?: semester| of)? (\\d{4})`), (match) => namedSemesterPeriod(match[1], match[2]));
   // "this fall", "last spring semester", "in the summer", "in fall", "the fall semester": a season with no
   // year. A bare "fall" or "spring" is left alone, since "did my spending fall" and "Spring Street Deli"
-  // aren't periods: it takes "this", "last", "in" (or "over", "during") or "semester" beside it.
-  consume(wholeWords(`(this|current|last|previous|past|prior) (${SEASON_PATTERN})(?: semester)?`), (match) => seasonPeriod(match[1], match[2], today));
+  // aren't periods: it takes "this", "last", "in" (or "over", "during") or "semester" beside it. Never
+  // with a year after it: "in fall 1850" is a year a question can't name, not this fall and a stray 1850.
+  const noYearAfter = '(?!(?: semester| of)? \\d{4})';
+  consume(wholeWords(`(this|current|last|previous|past|prior) (${SEASON_PATTERN})${noYearAfter}(?: semester)?`), (match) => seasonPeriod(match[1], match[2], today));
   consume(
-    wholeWords(`(?:(?:in|over|during) )?(?:the )?(${SEASON_PATTERN}) semester|(?:in|over|during) (?:the )?(${SEASON_PATTERN})`),
+    wholeWords(`(?:(?:in|over|during) )?(?:the )?(${SEASON_PATTERN})${noYearAfter} semester|(?:in|over|during) (?:the )?(${SEASON_PATTERN})${noYearAfter}`),
     (match) => seasonPeriod('the', match[1] ?? match[2], today),
   );
 
