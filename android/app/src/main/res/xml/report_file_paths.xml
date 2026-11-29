@@ -1,8 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The only files the share sheet may hand to another app: PDF reports in the "reports" folder of
-     the app's cache (export/ReportFiles.kt). Nothing else the app stores can be shared. -->
+<!-- The only files the app's FileProvider may hand to another app. Nothing else the app stores can be reached.
+     - reports: PDF reports in the "reports" folder of the app's cache, for the share sheet (export/ReportFiles.kt).
+     - receipt-photo: the one file the phone's camera app writes a Snap a receipt photo into, in the "camera"
+       folder of the app's files (data/ScreenshotQueue.kt). The camera app is given write access to that one file,
+       for that one photo. -->
 <paths>
     <cache-path
         name="reports"
         path="reports/" />
+    <files-path
+        name="receipt-photo"
+        path="camera/" />
 </paths>

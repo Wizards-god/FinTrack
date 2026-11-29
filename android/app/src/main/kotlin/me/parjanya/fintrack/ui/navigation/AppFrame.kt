@@ -161,6 +161,7 @@ fun AppFrame(
             sendThenSignOut = viewModel::sendThenSignOut,
             addNote = viewModel::addNote,
             undoNote = viewModel::undoNote,
+            snapReceipt = viewModel::snapReceipt,
             noteRequestHandled = onNoteRequestHandled,
             saveEdits = viewModel::saveChange,
             showMessage = { message -> Toast.makeText(context, message, Toast.LENGTH_SHORT).show() },

@@ -59,6 +59,12 @@ it at the end of each step, not only at the end of a session. What the app is an
   and One-time row; Ask's one-time sentence on show, average and compare answers; the onetime search tip;
   the one-time lines on the Spendable and Budgets widgets; and a real link in the PDF footer, added as a
   PDF incremental update (core/pdf/PdfLinks.kt). 148 tests in 32 suites. Not yet tried on the phone.
+- Snap a receipt (Nov 29, branch `feat/receipt-snap`): Review's Notes card has a **Snap a receipt** button that
+  opens the phone's camera app (ActivityResultContracts.TakePicture, no CAMERA permission) and stages the photo
+  in the screenshot queue, so the share sheet asks "Upload this receipt to FinTrack?" and it uploads or waits
+  like a shared screenshot. The name ("Receipt - Nov 29, 9.35 am.jpg"), the picture type from its first bytes,
+  and the sheet's and toasts' words are in `:core` (ReceiptPhotos.kt): 153 tests in 33 suites. The sheet's
+  thumbnails now follow a photo's EXIF rotation. Built and core-tested, not yet compiled or tried on the phone.
 - Lock FinTrack (fingerprint / face / PIN, 60 s grace, blank Recents), Export a PDF (Share or Download),
   the verse at the foot of every page (exported from public/js/data/verses.js at build time).
 - One UI styling, fonts, four glass widgets, shortcuts, `fintrack://open/<page>` links, 5 am sync,
@@ -96,6 +102,14 @@ it at the end of each step, not only at the end of a session. What the app is an
       with a one-time purchase in the last 30 days, the Spendable widget stretched taller and the one-row
       one (nothing new should squeeze in), the Budgets widget's one-time line, and a PDF made on the phone:
       tapping fintrack.parjanya.me in its footer should open the website.
+
+- [ ] Snap a receipt (Nov 29) is built, not compiled or tried on the phone. Worth a look there: Review → Snap a
+      receipt opens Samsung's camera; the sheet shows the photo the right way up and asks "Upload this receipt
+      to FinTrack?"; Upload puts `Receipt - <date>, <time> am.jpg` in the FinTrack folder (check it's a JPEG, not
+      HEIC, with the camera's high efficiency setting on and off); backing out of the camera leaves nothing (no
+      sheet, nothing in Sign out's warning); offline, it waits and goes at the next sync; with Lock FinTrack on
+      and over a minute in the camera, unlocking still shows the sheet; the demo's toast; and that the merged
+      manifest has no CAMERA permission (a library adding it would stop the camera opening).
 
 ## Code review (Nov 24)
 

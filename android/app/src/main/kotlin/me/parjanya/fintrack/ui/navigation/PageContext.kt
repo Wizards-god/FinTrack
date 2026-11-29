@@ -97,6 +97,8 @@ class PageActions(
     val addNote: (String) -> Unit,
     /** Takes a note back. */
     val undoNote: (PendingNote) -> Unit,
+    /** Review's Snap a receipt: opens the phone's camera, then asks whether to upload the photo to the FinTrack folder. */
+    val snapReceipt: () -> Unit,
     /** Review has opened Write a note for the request in [PageContext.noteRequest]; forget it so it doesn't open again. */
     val noteRequestHandled: () -> Unit,
     /** Saves edits to transactions; answers why they can't be saved, or "" when they were. */

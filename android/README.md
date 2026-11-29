@@ -290,6 +290,16 @@ shared to FinTrack still opens *Write a note*.
 - The website has the same thing as **Review → Add screenshots**, which uploads the files you choose
   straight away.
 
+**Snap a receipt.** **Review → Notes for tonight's sync → Snap a receipt** opens the phone's own camera app.
+Take the photo and the same sheet asks **"Upload this receipt to FinTrack?"**, with the photo, and **Upload** or
+**Cancel**. It goes into the FinTrack folder as `Receipt - Nov 29, 9.35 am.jpg` (named like the notes; a HEIC if
+the camera saved one), and from there it travels exactly like a shared screenshot: kept on the phone until it's
+in Drive, waiting for the next sync if it can't go now, "Uploaded the receipt. Tonight's sync reads it." once it
+has. Backing out of the camera keeps nothing. FinTrack doesn't ask for the camera permission: the camera app
+takes the photo and writes it into one file FinTrack hands it, through the same FileProvider the PDF reports
+use. In the demo it says "In the demo, nothing is uploaded." before the camera opens; a phone with no camera app
+says so instead.
+
 ## Bixby
 
 **Not built, on purpose.** What would be ideal, "Hi Bixby, how much have I spent on clothing this month?",
@@ -408,7 +418,7 @@ matches, field by field, to the cent. The answers aren't kept in git: they're ma
 website's code, the demo data or the scripts change, so the tests always check against the website
 as it is now. That step needs Node.js, and Python for the morning summary.
 
-148 tests across 32 suites: the database, totals, spending, spendable (including how long it lasts with
+153 tests across 33 suites: the database, totals, spending, spendable (including how long it lasts with
 one-time purchases left out), the card, formatting, the search language, recurring charges, the 30-day
 forecast, patterns, the month-end projection, budgets, merchants, Compare, Flow, moves between accounts,
 changes and settings made in the app, unusual activity, marked as fine, this week, no-spend streaks,
@@ -418,7 +428,8 @@ the PDF report's links (on a hand-written PDF read back the way a viewer reads i
 leave alone), JavaScript-style rounding, the notices at the top of pages, and the morning
 summary (against the Python script, including a missed night), the "Couldn't apply" card (which refusals
 show, their words and titles), the download checks, the widgets' "as of" line, the words for what is
-waiting on the phone (screenshots included), and the rules for shared screenshots (which files, unique names).
+waiting on the phone (screenshots included), the rules for shared screenshots (which files, unique names), and Snap a receipt (the photo's name,
+JPEG or HEIC from its first bytes, and the sheet's words, which stay the same for shares).
 
 The app keeps its own copies of the website's demo data (`app/src/main/assets/demo`) and verse list
 (`app/src/main/assets/verses.json`), so it builds without the website. When either changes on `main`,

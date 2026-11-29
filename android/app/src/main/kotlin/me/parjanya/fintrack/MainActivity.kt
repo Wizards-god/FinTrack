@@ -3,6 +3,7 @@
 package me.parjanya.fintrack
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -91,6 +92,23 @@ class MainActivity : FragmentActivity() {
                 val screen = consentScreen ?: return@LaunchedEffect
                 viewModel.onConsentScreenShown()
                 consentLauncher.launch(IntentSenderRequest.Builder(screen.intentSender).build())
+            }
+
+            // Snap a receipt (Review): the phone's own camera app takes the photo and writes it into the file the
+            // view model made. Opened from here rather than from Review, so the photo still comes back if the lock
+            // covered the pages while the camera was open. TakePicture needs no camera permission (see the manifest).
+            val receiptCameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
+                viewModel.onReceiptPhotoTaken(saved)
+            }
+            val receiptCamera by viewModel.receiptCamera.collectAsStateWithLifecycle()
+            LaunchedEffect(receiptCamera) {
+                val photo = receiptCamera ?: return@LaunchedEffect
+                viewModel.onReceiptCameraOpened()
+                try {
+                    receiptCameraLauncher.launch(photo)
+                } catch (_: ActivityNotFoundException) {
+                    viewModel.onNoCameraApp()
+                }
             }
 
             // Android's "Allow FinTrack to send notifications?" question, asked when the morning
