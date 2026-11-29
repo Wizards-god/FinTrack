@@ -97,6 +97,12 @@ it at the end of each step, not only at the end of a session. What the app is an
       one (nothing new should squeeze in), the Budgets widget's one-time line, and a PDF made on the phone:
       tapping fintrack.parjanya.me in its footer should open the website.
 
+- [ ] CSV export (Nov 29, branch `feat/csv-export-android`, with the website's `feat/csv-export-web`: run Gradle
+      with `-Pfintrack.websiteRef=feat/csv-export-web` until it is merged). The Export sheet's PDF / CSV chips,
+      Share and Download for both, and `core/export/TransactionsCsv.kt` checked whole-file against the website
+      (151 tests in 33 suites). The app module wasn't compiled (Google's Maven is blocked where it was written):
+      build it, then try a CSV through Share (Drive, Gmail) and Download, and open one in Sheets or Excel.
+
 ## Code review (Nov 24)
 
 Two rounds of adversarial review (Sonnet agents, read-only) over everything added this round. Every

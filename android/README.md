@@ -162,9 +162,9 @@ Samsung's apps use. Turning it on asks for your fingerprint first, so it can't l
 on, the Recents screen shows a blank card. The widgets and the morning notification aren't covered by it:
 they follow Hide amounts and the lock-screen notification setting.
 
-## Export a PDF
+## Export a PDF or a CSV
 
-The download button in the top bar of every page (it opens on the period you are looking at), **Accounts → Export PDF**,
+The download button in the top bar of every page (it opens on the period you are looking at), **Accounts → Export**,
 **Insights → Spending report → Make a PDF report**, or the download button on Year in review. The same
 report as the website's: the totals (with "+ $389.00 one-time" under Spent), spending by category (with its
 hatched One-time row) and by merchant, the table of every merchant, a table of the one-time purchases,
@@ -174,6 +174,13 @@ moves between your own accounts are left out). Pick a month, a year, all time or
 in the app's light or dark theme. As on the website's report, the "fintrack.parjanya.me" in each page's
 footer is a real link: Android's PDF writer can't make one, so it is added to the finished file as a PDF
 incremental update (`core/pdf/PdfLinks.kt`, tested on the computer).
+
+Choose **CSV** instead of PDF (the Format chips; PDF is the first choice) and Share or Download make a
+spreadsheet file of every transaction in the period, oldest first, the same file as the website's
+**Download CSV**, byte for byte (`core/export/TransactionsCsv.kt`, tested against the website's own
+code). Transfers, card payments, investing, tuition and cancelled items are all in it, with a Type column;
+a split is one row per part. It's UTF-8 with a byte-order mark, so Excel shows ₹ and é correctly, and a text
+cell that starts like a formula (`=`, `+`, `-`, `@`) gets an apostrophe in front so it's never run as one.
 
 A transaction with a receipt shows the picture in its detail sheet (downloaded from Drive when it is an
 image) and an **Open receipt** button that opens the file in Drive.
@@ -408,14 +415,14 @@ matches, field by field, to the cent. The answers aren't kept in git: they're ma
 website's code, the demo data or the scripts change, so the tests always check against the website
 as it is now. That step needs Node.js, and Python for the morning summary.
 
-148 tests across 32 suites: the database, totals, spending, spendable (including how long it lasts with
+151 tests across 33 suites: the database, totals, spending, spendable (including how long it lasts with
 one-time purchases left out), the card, formatting, the search language, recurring charges, the 30-day
 forecast, patterns, the month-end projection, budgets, merchants, Compare, Flow, moves between accounts,
 changes and settings made in the app, unusual activity, marked as fine, this week, no-spend streaks,
 subscriptions, the year in review, *What could that have been?*, Ask (about 9,300 questions over nine
 databases), one-time purchases (the kind, moving in and out, totals, anomalies, Ask), the verse shuffle,
 the PDF report's links (on a hand-written PDF read back the way a viewer reads it, and files they must
-leave alone), JavaScript-style rounding, the notices at the top of pages, and the morning
+leave alone), the CSV export (whole files, against the website's), JavaScript-style rounding, the notices at the top of pages, and the morning
 summary (against the Python script, including a missed night), the "Couldn't apply" card (which refusals
 show, their words and titles), the download checks, the widgets' "as of" line, the words for what is
 waiting on the phone (screenshots included), and the rules for shared screenshots (which files, unique names).
@@ -433,6 +440,7 @@ android/
     finance/                 the money logic, one file per website module (Totals.kt = totals.js…; ask/ = ask.js)
     verses/                  the verse shuffle bag
     format/                  money, dates and words, written exactly as the website writes them
+    export/                  the periods an export covers, and the CSV of transactions
     notify/MorningSummary.kt the morning summary's words (the same as sync/morning_notification.py)
   app/                       the Android app
     data/                    loading: the demo, the copy saved on the phone, Google sign-in and Drive
@@ -442,7 +450,7 @@ android/
     data/Notes.kt            notes for the nightly sync: kept on the phone, sent to the FinTrack folder
     data/ScreenshotQueue.kt  images and PDFs shared to FinTrack: copied onto the phone, then uploaded to Drive
     data/EditQueues.kt       edits made in the app that haven't reached Drive yet
-    export/                  the PDF spending report, and the sheet that makes and shares it
+    export/                  the PDF spending report, and the sheet that makes and shares it (or the CSV)
     security/                Lock FinTrack: the fingerprint prompt and the lock screen
     widget/                  the four home-screen widgets, and their shared colours (WidgetStyle.kt)
     ui/theme/                colors, text, fonts, sizes and motion: the One UI look, all in one place
