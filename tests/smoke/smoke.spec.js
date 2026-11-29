@@ -145,16 +145,11 @@ test('an unknown address gets the 404 page with a 404 status', async ({ page }) 
   expect(problems).toEqual([]);
 });
 
-test.describe('with the service worker allowed', () => {
-  // The other tests block service workers, so the app's requests can be checked.
-  test.use({ serviceWorkers: 'allow' });
-
-  test('the service worker installs without errors', async ({ page }) => {
-    const problems = await watch(page);
-    await page.goto('/overview?demo');
-    await expect(page.locator('#page h1.page-title')).toBeVisible({ timeout: 20_000 });
-    const scope = await page.evaluate(async () => (await navigator.serviceWorker.ready).scope);
-    expect(scope).toMatch(/\/$/);
-    expect(problems).toEqual([]);
-  });
+test('the service worker installs without errors', async ({ page }) => {
+  const problems = await watch(page);
+  await page.goto('/overview?demo');
+  await expect(page.locator('#page h1.page-title')).toBeVisible({ timeout: 20_000 });
+  const scope = await page.evaluate(async () => (await navigator.serviceWorker.ready).scope);
+  expect(scope).toMatch(/\/$/);
+  expect(problems).toEqual([]);
 });
