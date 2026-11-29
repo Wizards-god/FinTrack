@@ -283,6 +283,7 @@ sync/
 SETUP.md                   setting it up, the nightly routine, the morning notification, and restoring from a backup
 .github/workflows/         the website's: check.yml (its tests, the demo check, a syntax check of public/js and ESLint) and smoke.yml (the smoke test), on every push and pull request that touches it;
                            the app's: android-tests.yml and android-lint.yml on changes to it, and release.yml, which builds and publishes the APK when main's app changes
+.github/scripts/           newest-release.sh: the newest android-build-N tag and its commit, for release.yml
 .github/dependabot.yml     weekly update pull requests for the lint and test tools, the workflows, and the app's libraries
 .gitattributes             keeps the Gradle start scripts and the app's copies of the demo in the line endings they need
 vercel.json                hosting settings: serve public/, page addresses (/about, /privacy, /terms, /429), security headers, and no new deployment when only the app changed

@@ -23,6 +23,9 @@ on:
       - "public/demo/**"
       - "sync/**"
       - ".github/workflows/android-tests.yml"
+      # So a change to the release workflow gets a check before it reaches main.
+      - ".github/workflows/release.yml"
+      - ".github/scripts/newest-release.sh"
   pull_request:
     paths:
       # The app itself, and the website code its parity tests check it against.
@@ -31,6 +34,9 @@ on:
       - "public/demo/**"
       - "sync/**"
       - ".github/workflows/android-tests.yml"
+      # So a change to the release workflow gets a check before it reaches main.
+      - ".github/workflows/release.yml"
+      - ".github/scripts/newest-release.sh"
   workflow_dispatch:
 
 permissions:

@@ -56,7 +56,7 @@ import java.time.Instant
 data class UpdateOffer(val release: AppRelease, val step: UpdateStep, val canOpenInstaller: Boolean = false)
 
 class AppUpdates(private val app: FinTrackApplication) {
-    /** This build's number: the run number of the GitHub build it came from, or 1 for a build made on the PC. */
+    /** This build's number: the N of the GitHub release it came from (android-build-N), or 1 for a build made on the PC. */
     val installedVersionCode: Long = BuildConfig.VERSION_CODE.toLong()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

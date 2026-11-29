@@ -22,8 +22,9 @@ android {
         applicationId = "me.parjanya.fintrack"
         minSdk = 29 // Android 10: far older than the Galaxy S26, and everything the app uses works there
         targetSdk = 37
-        // A build from GitHub Actions passes its run number (-Pfintrack.buildNumber=42), so every
-        // release has a higher version than the last and installs over it. A build on the PC is 1.
+        // A build from GitHub Actions passes its build number (-Pfintrack.buildNumber=42): one more than the
+        // newest android-build-N tag, so every release has a higher version than the last and installs
+        // over it. A build on the PC is 1.
         val buildNumber = (project.findProperty("fintrack.buildNumber") as String?)?.toIntOrNull()
         versionCode = buildNumber ?: 1
         versionName = if (buildNumber != null) "0.1.$buildNumber" else "0.1.0"

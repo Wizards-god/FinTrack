@@ -51,10 +51,14 @@ val archiveWebsite = tasks.register<Exec>("archiveWebsite") {
 val fetchWebsite = tasks.register<Sync>("fetchWebsite") {
     if (websiteRef == null) {
         // The website in this checkout, as it is on disk.
-        from(repositoryRoot) {
-            include("public/js/**", "public/demo/**", "sync/**")
+        // Folder by folder, so Gradle doesn't look through the rest of the repository (the app's own
+        // build folders, node_modules) to find them.
+        from(repositoryRoot.resolve("public/js")) { into("public/js") }
+        from(repositoryRoot.resolve("public/demo")) { into("public/demo") }
+        from(repositoryRoot.resolve("sync")) {
+            into("sync")
             // The private nightly runbook (kept out of git) and Python's caches aren't part of the website.
-            exclude("sync/NIGHTLY_SYNC.md", "**/__pycache__/**")
+            exclude("NIGHTLY_SYNC.md", "**/__pycache__/**")
         }
     } else {
         dependsOn(archiveWebsite)
@@ -91,6 +95,7 @@ tasks.test {
     val demoFolder = websiteFolder.get().dir("public/demo").asFile
     val appAssets = rootProject.file("app/src/main/assets")
     inputs.dir(appAssets)
+    inputs.dir(websiteFolder.map { folder -> folder.dir("public/demo") }) // so a change to the demo runs them again
     systemProperty("fintrack.demoDir", demoFolder.absolutePath)
     systemProperty("fintrack.appAssetsDir", appAssets.absolutePath)
 }

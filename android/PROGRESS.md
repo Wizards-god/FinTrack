@@ -93,7 +93,7 @@ it at the end of each step, not only at the end of a session. What the app is an
   by hand on any build. `core/update` (parsing, address checks, decisions, words) has 22 tests; the framework
   files (ReleaseDownloads, ApkChecks, SelfInstall) type-check against Android 17's API.
   Built and core-tested, not yet tried on the phone.
-- All the Nov 29 app features together (Nov 29, now merged into `android`, with the website's side merged
+- All the Nov 29 app features together (Nov 29, merged into what was then the `android` branch, with the website's side merged
   into `main`): Note for tonight on the home screen, the Quick Settings tile, Snap a receipt, the monthly
   recap, New since you last looked, and the new build notice, then the CSV export and By semester. On Accounts the appearance card has Add to home screen then Add to Quick Settings; Review's
   notes card has Write a note, Snap a receipt, then Add to home screen; the notice at the top of a page is the sync's
@@ -118,10 +118,10 @@ it at the end of each step, not only at the end of a session. What the app is an
       FinTrack, Sign out with something waiting, and the consent screen moved to production (README).
 
 - [x] Releases: `.github/workflows/release.yml` builds and publishes the APK on every push to
-      `android` (the `ANDROID_DEBUG_KEYSTORE` secret is set; README, "Releases from GitHub").
+      `main` that changes the app (the `ANDROID_DEBUG_KEYSTORE` secret is set; README, "Releases from GitHub").
 
 - [ ] Parity (Nov 24): every gap a parity audit found is built, each part reviewed adversarially and
-      fixed; the app's on `android`, the website's on `main`. Not yet tried on the phone.
+      fixed (then on two branches: the app's on `android`, the website's on `main`). Not yet tried on the phone.
       - App: picking an account or category in Activity, search tips, "$ in" in Activity's summary,
         the all-time Overview's monthly chart and tapping a month to open it, account cards linking
         to their transactions and the Spendable link, the card's sparkline and "Paid from", "Signed
@@ -173,7 +173,7 @@ it at the end of each step, not only at the end of a session. What the app is an
       if not, the "FinTrack updated to build N" notification appears and opens it on a tap; a later update
       may skip the confirm screen. Also: Cancel mid-download leaves nothing in the cache; Accounts > About > App version shows the
       build and its Check answers; flight mode gives "Couldn't reach GitHub"; a PC build never checks by itself.
-- [ ] CSV export (Nov 29, merged: the website's side is in `main`, the app's in `android`). The Export
+- [ ] CSV export (Nov 29, merged: the website's side in `public/`, the app's in `android/`, both on `main`). The Export
       sheet's PDF / CSV chips, Share and Download for both, and `core/export/TransactionsCsv.kt` checked
       whole-file against the website. Try a CSV through Share (Drive, Gmail) and Download on the phone, and
       open one in Sheets or Excel.

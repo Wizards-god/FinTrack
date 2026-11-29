@@ -24,26 +24,34 @@ on:
       - "sync/**"
       - ".github/workflows/release.yml"
       - ".github/workflows/android-tests.yml"
-  workflow_dispatch: # runnable by hand from the Actions tab; it always builds
+      - ".github/scripts/newest-release.sh"
+  workflow_dispatch: # runnable by hand from the Actions tab (on main): builds if the app changed since the newest release
 
 permissions:
   contents: write # to create the release
 
-# A newer push replaces a build still running for an older one.
+# One release run at a time. A run that has started is never cancelled (stopping one while it publishes
+# could leave a release without its APK); a newer push waits, and only the newest waiting run is kept.
+# Nothing is lost that way: each run compares the app with the newest release, not just with its own push.
 concurrency:
   group: android-release
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   # Every test of the app first (android-tests.yml): core, parity and the app's unit tests.
   # The build below waits for it, so a failing test means no APK and no release.
+  # Releases only ever come from main, even when the workflow is started by hand on another branch.
   tests:
+    if: github.ref == 'refs/heads/main'
     permissions:
       contents: read
     uses: ./.github/workflows/android-tests.yml
 
-  # Whether this push changed the app itself (android/). Only then is there a new build to make.
+  # Whether the app (android/) has changed since the newest release. Comparing with the release, rather
+  # than with this push alone, means an app change is never missed: not when its own run was replaced by
+  # a newer push's, nor when its tests failed and a later push fixed only the website.
   changes:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -54,31 +62,26 @@ jobs:
       - name: Check out the code
         uses: actions/checkout@v7
 
-      - name: Did the app change?
+      - name: Has the app changed since the newest release?
         id: check
-        env:
-          BEFORE: ${{ github.event.before }}
-          EVENT: ${{ github.event_name }}
         run: |
-          # By hand, or when there's no earlier commit to compare with (a new branch, or a rewritten
-          # history), build to be safe.
-          if [ "$EVENT" != "push" ] || [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] \
-             || ! git fetch --quiet --depth=1 origin "$BEFORE"; then
+          # "<build number> <commit>" of the newest release (.github/scripts/newest-release.sh).
+          newest=$(bash .github/scripts/newest-release.sh) || newest=""
+          commit=${newest#* }
+          if [ -z "$newest" ] || ! git fetch --quiet --depth=1 origin "$commit"; then
             echo "app=true" >> "$GITHUB_OUTPUT"
-            echo "No earlier commit to compare with: building."
-            exit 0
-          fi
-          if git diff --quiet "$BEFORE" "$GITHUB_SHA" -- android; then
+            echo "Couldn't find the newest release's commit: building to be safe."
+          elif git diff --quiet "$commit" "$GITHUB_SHA" -- android; then
             echo "app=false" >> "$GITHUB_OUTPUT"
-            echo "android/ is unchanged since $BEFORE: tests only, no new build."
+            echo "android/ is the same as in the newest release ($commit): tests only, no new build."
           else
             echo "app=true" >> "$GITHUB_OUTPUT"
-            echo "android/ changed since $BEFORE: building."
+            echo "android/ has changed since the newest release ($commit): building."
           fi
 
   build:
     needs: [tests, changes]
-    if: needs.changes.outputs.app == 'true'
+    if: github.ref == 'refs/heads/main' && needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -92,11 +95,14 @@ jobs:
       - name: Work out the build number
         id: number
         run: |
-          latest=$(git ls-remote --tags origin 'refs/tags/android-build-*' \
-            | sed -E 's#.*refs/tags/android-build-([0-9]+)(\^\{\})?$#\1#' | sort -n | tail -1)
-          next=$(( ${latest:-0} + 1 ))
+          # Stops the job if GitHub can't be asked, rather than starting again from 1.
+          newest=$(bash .github/scripts/newest-release.sh)
+          latest=${newest%% *}
+          # Build 11 was the last one made on the old android branch: never go below it, whatever the tags say.
+          if [ -z "$latest" ] || [ "$latest" -lt 11 ]; then latest=11; fi
+          next=$(( latest + 1 ))
           echo "number=$next" >> "$GITHUB_OUTPUT"
-          echo "Last release: build ${latest:-none}. This one: build $next."
+          echo "Newest release: build $latest. This one: build $next."
 
       - name: Put the signing key in place
         env:
