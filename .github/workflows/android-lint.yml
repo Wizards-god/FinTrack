@@ -1,0 +1,29 @@
+# Checks the app's Kotlin code style with ktlint (android/.editorconfig has the rules) on every push to a
+# branch with the app on it, and on pull requests into android. It builds and publishes nothing.
+# A failure lists each problem with its file and line; "gradlew ktlintFormat" fixes most of them.
+name: Android code style
+
+on:
+  push:
+    # Dependabot's branches get the check from their pull request into android.
+    branches-ignore: ["dependabot/**"]
+  pull_request:
+    branches: [android]
+
+permissions:
+  contents: read
+
+jobs:
+  ktlint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v5
+      - name: ktlint
+        working-directory: android
+        run: bash ./gradlew ktlintCheck

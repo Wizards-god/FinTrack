@@ -1,0 +1,30 @@
+# Code style for the app's Kotlin, read by ktlint (gradlew ktlintCheck) and by Android Studio.
+root = true
+
+[*.{kt,kts}]
+# The style Android Studio formats with (kotlin.code.style=official in gradle.properties).
+ktlint_code_style = intellij_idea
+# Composable functions are named like classes (AppFrame, not appFrame), as Compose expects.
+ktlint_function_naming_ignore_when_annotated_with = Composable
+
+# Rules the code didn't follow when ktlint was added (Nov 29, 2026), switched off so the check passes
+# today while every other rule is enforced. To take one on: delete its line, run
+# "gradlew ktlintFormat" (most fix themselves), check the diff, and commit. Best done when no other
+# branch has big changes waiting, since it touches many files.
+ktlint_standard_argument-list-wrapping = disabled
+ktlint_standard_function-expression-body = disabled
+ktlint_standard_blank-line-between-when-conditions = disabled
+ktlint_standard_import-ordering = disabled
+ktlint_standard_wrapping = disabled
+ktlint_standard_statement-wrapping = disabled
+ktlint_standard_multiline-if-else = disabled
+ktlint_standard_final-newline = disabled
+ktlint_standard_function-signature = disabled
+ktlint_standard_class-signature = disabled
+ktlint_standard_trailing-comma-on-call-site = disabled
+ktlint_standard_trailing-comma-on-declaration-site = disabled
+ktlint_standard_spacing-between-declarations-with-comments = disabled
+ktlint_standard_no-consecutive-blank-lines = disabled
+ktlint_standard_filename = disabled
+ktlint_standard_string-template = disabled
+ktlint_standard_kdoc = disabled
