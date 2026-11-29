@@ -140,7 +140,7 @@ function unusualItemButtons(database, anomaly, { showTransactions, markedFine })
   const buttons = [];
   if (anomaly.type === 'surge') {
     const searchHref = categoryMonthSearchHref(anomaly.category, anomaly.date.slice(0, 7));
-    buttons.push(`<a class="btn small" href="${escapeHtml(searchHref)}" aria-label="See ${escapeHtml(anomaly.category)} purchases">See purchases</a>`);
+    buttons.push(`<a class="btn small" href="${escapeHtml(searchHref)}" aria-label="See purchases: ${escapeHtml(anomaly.category)}">See purchases</a>`);
   } else if (!showTransactions) {
     buttons.push(`<button type="button" class="btn small" data-transaction-id="${escapeHtml(anomaly.transactionIds[0])}" aria-label="Details: ${about}">Details</button>`);
   }

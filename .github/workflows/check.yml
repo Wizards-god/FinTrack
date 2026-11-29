@@ -1,10 +1,14 @@
 # Runs the checks that need no accounts or secrets, on every push and pull request:
-# the validator's own tests, the demo database against the validator, and a syntax check of every script.
+# the validator's own tests, the demo database against the validator, a syntax check of every script,
+# and ESLint on the website's code.
 name: Check
 
 on:
   push:
   pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   check:
@@ -38,3 +42,20 @@ jobs:
             node --check "$scratch/check.mjs" || { echo "::error file=$file::$file does not parse"; status=1; }
           done
           exit $status
+
+  # ESLint on the website's code (tools/lint/eslint.config.js says which rules and why).
+  lint:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tools/lint
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: tools/lint/package-lock.json
+      - run: npm ci
+      - name: ESLint
+        run: npm run lint
