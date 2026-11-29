@@ -134,6 +134,12 @@ object FinTrackIcons {
         lineIcon("Renew", "M20 11a8 8 0 0 0-14-4.5L4 8.5", "M4 4v4.5h4.5", "M4 13a8 8 0 0 0 14 4.5l2-2", "M20 20v-4.5h-4.5")
     }
 
+    /** A play triangle: listen to the verse chanted. */
+    val Play: ImageVector by lazy { lineIcon("Play", "M8 5.5v13l10.5-6.5z") }
+
+    /** A stop square: stop the chanting. */
+    val Stop: ImageVector by lazy { lineIcon("Stop", roundedRect(6.5f, 6.5f, 11f, 11f, 1.5f)) }
+
     /** A calendar with a star: the year in review. */
     val Year: ImageVector by lazy {
         lineIcon(

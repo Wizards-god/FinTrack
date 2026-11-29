@@ -11,11 +11,16 @@
 //
 // When it changes. A new page gets a new verse. A redraw of the same page (a sync finishing, a new
 // month picked) keeps the verse you were reading. The verses themselves live in data/verses.js.
+//
+// Listening. A second small button chants the verse (ui/verse-chant.js does the fetching and playing).
+// While it chants, the line being chanted is highlighted and the others dim. A new verse, or a new page,
+// stops the chant; a redraw of the same page does not, and draws the playing state again.
 
 import { escapeHtml } from '../core/dom.js';
 import { localStore, STORAGE_KEYS } from '../core/storage.js';
 import { VERSES } from '../data/verses.js';
 import { ICONS } from '../icons.js';
+import { chant, onChantChange, stopChant, toggleChant } from './verse-chant.js';
 
 // The id of the verse on screen now. Empty until the first page is drawn.
 let shownVerseId = null;
@@ -67,6 +72,7 @@ function chooseNextVerse() {
 
   localStore.write(STORAGE_KEYS.versesSeen, draw.seenIds);
   shownVerseId = draw.verse.id;
+  stopChant(); // a chant belongs to the verse that was on screen
   return draw.verse;
 }
 
@@ -96,8 +102,10 @@ export function verseFooterHtml({ pickNew }) {
       <div class="verse-body" aria-live="polite">${verseBodyHtml(verse)}</div>
       <div class="verse-foot">
         <span class="verse-source">${escapeHtml(verse.source)}</span>
+        ${chantButtonHtml()}
         <button type="button" class="verse-another" data-action="another-verse" aria-label="Another verse" title="Another verse">${ICONS.shuffle}</button>
       </div>
+      <p class="verse-chant-note" role="status" aria-live="polite">${escapeHtml(chant.note)}</p>
     </aside>`;
 }
 
@@ -105,13 +113,74 @@ export function verseFooterHtml({ pickNew }) {
 function verseBodyHtml(verse) {
   const sanskritLines = verse.sanskrit
     .split('\n')
-    .map((line) => `<span class="verse-line">${escapeHtml(line)}</span>`)
+    .map((line, index) => `<span class="${lineClass(index)}">${escapeHtml(line)}</span>`)
     .join('');
 
-  return `<p class="verse-sanskrit" lang="sa">${sanskritLines}</p>
+  return `<p class="${sanskritClass()}" lang="sa">${sanskritLines}</p>
       <p class="verse-translation">${escapeHtml(verse.translation)}</p>
       <p class="verse-lesson">${escapeHtml(verse.lesson)}</p>`;
 }
+
+/* -------------------------------------------------------------------------- */
+/* The listen button and the highlighted line                                 */
+/* -------------------------------------------------------------------------- */
+
+/** True while the verse on screen is being chanted (as opposed to downloading, or silent). */
+function isChanting() {
+  return chant.status === 'playing';
+}
+
+/** The classes of the Sanskrit paragraph: `is-chanting` dims every line that is not the current one. */
+function sanskritClass() {
+  return isChanting() ? 'verse-sanskrit is-chanting' : 'verse-sanskrit';
+}
+
+/** The classes of one line of the Sanskrit; the line being chanted is `is-current`. */
+function lineClass(index) {
+  return isChanting() && index === chant.lineIndex ? 'verse-line is-current' : 'verse-line';
+}
+
+/** What the listen button says and shows right now: its name, whether it is busy, and its icon. */
+function chantButtonLook() {
+  if (chant.status === 'loading') {
+    // A spinner while the chant downloads. Pressing the button again cancels.
+    return { label: 'Listen to this verse', busy: 'true', icon: '<span class="verse-spinner"></span>' };
+  }
+  if (chant.status === 'playing') return { label: 'Stop chanting', busy: 'false', icon: ICONS.stop };
+  return { label: 'Listen to this verse', busy: 'false', icon: ICONS.play };
+}
+
+/** The listen button, drawn for the current state. */
+function chantButtonHtml() {
+  const look = chantButtonLook();
+  return `<button type="button" class="verse-chant" data-action="chant-verse" aria-label="${look.label}" title="${look.label}" aria-busy="${look.busy}">${look.icon}</button>`;
+}
+
+/**
+ * Brings the verse block on screen up to date with the chant: the button, which line is highlighted and
+ * the quiet note. It changes the existing elements in place (rather than redrawing the block) so the
+ * button keeps keyboard focus and the page does not jump.
+ */
+function paintChant() {
+  const block = document.querySelector('.verse');
+  if (!block) return; // no page drawn yet
+
+  const look = chantButtonLook();
+  const button = block.querySelector('.verse-chant');
+  button.setAttribute('aria-label', look.label);
+  button.title = look.label;
+  button.setAttribute('aria-busy', look.busy);
+  button.innerHTML = look.icon;
+
+  block.querySelector('.verse-sanskrit').classList.toggle('is-chanting', isChanting());
+  block.querySelectorAll('.verse-line').forEach((line, index) => {
+    line.classList.toggle('is-current', isChanting() && index === chant.lineIndex);
+  });
+
+  block.querySelector('.verse-chant-note').textContent = chant.note;
+}
+
+onChantChange(paintChant);
 
 /* -------------------------------------------------------------------------- */
 /* The "another verse" button                                                 */
@@ -119,7 +188,13 @@ function verseBodyHtml(verse) {
 
 /** Button handlers for app.js to merge into its ACTIONS table. */
 export function verseActions() {
-  return { 'another-verse': showAnotherVerse };
+  return { 'another-verse': showAnotherVerse, 'chant-verse': chantShownVerse };
+}
+
+/** The listen button: chants the verse on screen, or stops it. */
+function chantShownVerse() {
+  const verse = currentVerse();
+  if (verse) toggleChant(verse);
 }
 
 /**

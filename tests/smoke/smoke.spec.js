@@ -157,6 +157,98 @@ test('an unknown address gets the 404 page with a 404 status', async ({ page }) 
   expect(problems).toEqual([]);
 });
 
+test('the verse can be listened to: loading, playing with a highlighted line, then stop', async ({ page }) => {
+  const problems = await watch(page);
+  // Hold the chant back for a moment so the loading state can be seen.
+  await page.route('**/audio/verses/*.wav', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    await route.continue();
+  });
+  await openAppPage(page, '/overview?demo');
+
+  const listen = page.getByRole('button', { name: 'Listen to this verse' });
+  await listen.scrollIntoViewIfNeeded();
+  await expect(listen).toHaveAttribute('aria-busy', 'false');
+  await expect(page.locator('.verse-line.is-current')).toHaveCount(0); // nothing plays by itself
+
+  await listen.click();
+  await expect(listen).toHaveAttribute('aria-busy', 'true');
+  await expect(listen.locator('.verse-spinner')).toBeVisible();
+
+  const stop = page.getByRole('button', { name: 'Stop chanting' });
+  await expect(stop).toBeVisible();
+  await expect(page.locator('.verse-sanskrit.is-chanting')).toHaveCount(1);
+  await expect(page.locator('.verse-line.is-current')).toHaveCount(1);
+  await checkAccessibility(page, 'overview'); // dimmed and gold lines must still be readable
+
+  await stop.click();
+  await expect(page.getByRole('button', { name: 'Listen to this verse' })).toBeVisible();
+  await expect(page.locator('.verse-sanskrit.is-chanting')).toHaveCount(0);
+  await expect(page.locator('.verse-line.is-current')).toHaveCount(0);
+  expect(problems).toEqual([]);
+});
+
+/** Presses a button that is in the page but maybe hidden at this window size (the sidebar's, on a phone). */
+async function pressAnyway(page, selector) {
+  await page.locator(selector).first().evaluate((element) => element.click());
+}
+
+test('a chant keeps going when the same page is redrawn, and stops for another verse or another page', async ({ page }) => {
+  const problems = await watch(page);
+  await openAppPage(page, '/overview?demo');
+  const listen = page.getByRole('button', { name: 'Listen to this verse' });
+  const stop = page.getByRole('button', { name: 'Stop chanting' });
+  await listen.scrollIntoViewIfNeeded();
+
+  // The theme button redraws the same page: the footer is drawn again, from the chant's state.
+  await listen.click();
+  await expect(stop).toBeVisible();
+  await pressAnyway(page, '[data-action="theme"]');
+  await expect(stop).toBeVisible();
+  await expect(page.locator('.verse-sanskrit.is-chanting')).toHaveCount(1);
+  await expect(page.locator('.verse-line.is-current')).toHaveCount(1);
+
+  // "Another verse" stops it and leaves no note.
+  await page.getByRole('button', { name: 'Another verse' }).click();
+  await expect(listen).toBeVisible();
+  await expect(page.locator('.verse-line.is-current')).toHaveCount(0);
+  await expect(page.locator('.verse-chant-note')).toHaveText('');
+
+  // Going to another page stops it too.
+  await listen.click();
+  await expect(stop).toBeVisible();
+  await page.locator('a[href^="/spendable"]').first().evaluate((element) => element.click());
+  await expect(page.locator('#page h1.page-title')).toContainText(/spendable/i);
+  await expect(page.getByRole('button', { name: 'Listen to this verse' })).toBeVisible();
+  await expect(page.locator('.verse-line.is-current')).toHaveCount(0);
+  expect(problems).toEqual([]);
+});
+
+test.describe('no service worker', () => {
+  // The service worker's own requests do not pass through page.route, so keep it out of the way here.
+  test.use({ serviceWorkers: 'block' });
+
+  test('without a connection the first time, a quiet note says so and goes on the next tap', async ({ page }) => {
+    const problems = await watch(page);
+    await openAppPage(page, '/overview?demo');
+    await page.route('**/audio/verses/*.wav', (route) => route.abort('internetdisconnected'));
+
+    const listen = page.getByRole('button', { name: 'Listen to this verse' });
+    await listen.scrollIntoViewIfNeeded();
+    await listen.click();
+    await expect(page.locator('.verse-chant-note')).toHaveText('Needs a connection the first time');
+    await expect(listen).toHaveAttribute('aria-busy', 'false');
+
+    // Back online: the next tap clears the note and the chant plays.
+    await page.unroute('**/audio/verses/*.wav');
+    await listen.click();
+    await expect(page.getByRole('button', { name: 'Stop chanting' })).toBeVisible();
+    await expect(page.locator('.verse-chant-note')).toHaveText('');
+    // The failed download shows in the console as an error; that is the point of this test.
+    expect(problems.every((problem) => /Failed to load resource|ERR_INTERNET_DISCONNECTED/i.test(problem))).toBe(true);
+  });
+});
+
 test('the service worker installs without errors', async ({ page }) => {
   const problems = await watch(page);
   await page.goto('/overview?demo');

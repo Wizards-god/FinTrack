@@ -1276,7 +1276,9 @@ a.ask-row-link { color: inherit; text-decoration: none; transition: background 2
 
 .verse-source { overflow-wrap: anywhere; }
 
-/* The small shuffle button: plain until you hover it, with a hit area big enough for a thumb. */
+/* The small round buttons beside the source, "listen" and "another verse": plain until you hover them,
+   with a hit area big enough for a thumb. */
+.verse-chant,
 .verse-another {
   display: inline-flex;
   align-items: center;
@@ -1292,9 +1294,41 @@ a.ask-row-link { color: inherit; text-decoration: none; transition: background 2
   cursor: pointer;
   transition: color 0.15s var(--ease), background-color 0.15s var(--ease);
 }
+.verse-chant svg,
 .verse-another svg { width: 15px; height: 15px; }
-@media (hover: hover) and (pointer: fine) { .verse-another:hover { color: var(--accent); background: var(--accent-tint); } }
+@media (hover: hover) and (pointer: fine) {
+  .verse-chant:hover,
+  .verse-another:hover { color: var(--accent); background: var(--accent-tint); }
+}
+.verse-chant:focus-visible,
 .verse-another:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; color: var(--accent); }
+/* While chanting the button is gold, so it reads as "on". */
+.verse-chant[aria-label="Stop chanting"] { color: var(--accent); }
+
+/* A small ring that spins while the chant downloads. */
+.verse-spinner {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  animation: spin 0.9s linear infinite;
+}
+/* With "reduce motion" the ring stays still: a gold arc on a grey ring still says "working". */
+@media (prefers-reduced-motion: reduce) { .verse-spinner { animation: none; } }
+
+/* While the verse is chanted, the line being chanted is gold and the others dim a little. */
+.verse-line { transition: color 0.2s var(--ease); }
+.verse-sanskrit.is-chanting .verse-line { color: var(--muted); } /* dimmed by colour, not opacity, so it stays readable */
+.verse-sanskrit.is-chanting .verse-line.is-current { color: var(--accent); }
+
+/* A quiet line under the source: "Needs a connection the first time". Empty most of the time, then hidden. */
+.verse-chant-note {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--faint);
+}
+.verse-chant-note:empty { display: none; }
 
 /* A verse is not something to print or export. */
 @media print { .verse { display: none; } }

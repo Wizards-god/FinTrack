@@ -58,6 +58,7 @@ import androidx.navigation.toRoute
 import kotlinx.coroutines.delay
 import me.parjanya.fintrack.AppState
 import me.parjanya.fintrack.AppViewModel
+import me.parjanya.fintrack.FinTrackApplication
 import me.parjanya.fintrack.SyncStatus
 import me.parjanya.fintrack.core.data.AppSettings
 import me.parjanya.fintrack.core.data.Database
@@ -246,6 +247,11 @@ fun AppFrame(
     LaunchedEffect(currentEntryId) {
         val notice = syncNotice ?: return@LaunchedEffect
         if (syncNoticePageId != null && currentEntryId != syncNoticePageId) viewModel.dismissSyncNotice(notice)
+    }
+    // A verse being chanted stops when you move to another page. A rotation keeps the same page id, so
+    // the chant carries on through it (the player remembers the id across the activity being recreated).
+    LaunchedEffect(currentEntryId) {
+        currentEntryId?.let { id -> (context.applicationContext as FinTrackApplication).chantPlayer.pageShown(id) }
     }
     val shownNotice = syncNotice
     val withSyncNotice = if (shownNotice == null) bannersWithProgress else listOf(Banner(parts = listOf(BannerPart(shownNotice.text, isBold = true)))) + bannersWithProgress

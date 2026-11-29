@@ -531,7 +531,7 @@ matches, field by field, to the cent. The answers aren't kept in git: they're ma
 website's code, the demo data or the scripts change, so the tests always check against the website
 as it is now. That step needs Node.js, and Python for the morning summary.
 
-227 tests across 40 suites: the database, totals, spending, spendable (including how long it lasts with
+233 tests across 41 suites: the database, totals, spending, spendable (including how long it lasts with
 one-time purchases left out), the card, formatting, the search language, recurring charges, the 30-day
 forecast, patterns, the month-end projection, budgets, merchants, Compare (semesters included), spending by semester, Flow, moves between accounts,
 changes and settings made in the app, unusual activity, marked as fine, this week, no-spend streaks,
@@ -560,7 +560,7 @@ android/
   core/                      plain Kotlin: no Android, so it's quick to test
     data/                    the database files, the records with plain names, settings, the search language
     finance/                 the money logic, one file per website module (Totals.kt = totals.js…; ask/ = ask.js)
-    verses/                  the verse shuffle bag
+    verses/                  the verse shuffle bag, and the index of chants (which line is chanted when)
     format/                  money, dates and words, written exactly as the website writes them
     export/                  the periods an export covers, and the CSV of transactions
     notify/MorningSummary.kt the morning summary's words (the same as sync/morning_notification.py)
@@ -568,6 +568,7 @@ android/
     update/                  new builds from GitHub: reading the release, the checks on a download, the words
   app/                       the Android app
     data/                    loading: the demo, the copy saved on the phone, Google sign-in and Drive
+    audio/                   the verse chants: fetching a recording once (kept in the app's files), and the one player
     sync/DailySync.kt        the 5 am sync
     notify/Notifier.kt       notifications, and the lock-screen check
     notify/HeadsUps.kt       which heads-ups are due after a sync (unusual activity, budgets, forecast)

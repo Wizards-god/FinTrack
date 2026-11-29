@@ -141,6 +141,18 @@ The PDF uses the standard PDF fonts, so characters they don't have (emoji, most 
 
 The eye button (sidebar, phone top bar, and Accounts) blurs every amount in the app, chart labels and tooltips included, for checking FinTrack on the bus or while sharing my screen. It's remembered on this device and applied before the page draws, so a reload never flashes the real numbers. Press it again to show them. While amounts are hidden, notifications are always discreet (see below).
 
+## The verses, chanted
+
+The verse at the foot of every page has a small play button beside "another verse". Nothing plays or downloads until it is pressed. While a verse is chanted, the line being chanted turns gold and the others dim; stopping it, choosing another verse or leaving the page ends it.
+
+The chants were made with [Vāgdhenu](https://github.com/sharadcodes/vagdhenu), an open-source Sanskrit chanting model from IISc Bengaluru (Prof. Prathosh A. P.; [model card](https://huggingface.co/prathoshap/vagdhenu)). The voice is its author's. Each verse was chanted one line at a time, with a short pause between lines, to the tune Vāgdhenu keeps for its metre: the śloka (anuṣṭubh) for 34 of the 44, the upajāti tune for the triṣṭubh verses (Gita 2.70, Katha 1.2.2 and 1.3.14, Mundaka 3.1.6, Rigveda 10.117.5), vaṃśastha for the jagatī of Rigveda 1.89.1, its prose style for the Taittiriya and Brihadaranyaka passages and Yoga Sutra 2.42, and vasantatilakā for Bhartrihari's āryā, which it has no tune of its own for. It is pārāyaṇa chanting: the Vedic accents (svaras) of the Rigveda and Upanishad verses are not reproduced.
+
+- The recordings are `public/audio/verses/<verse id>.wav` (16-bit mono, 24 kHz), one per verse in `public/js/data/verses.js`.
+- `public/audio/verses/index.json` says how long each chant is and when each line starts. `tools/verse_chant_timings.py` writes it by finding the pauses between lines, and tells you if a verse's lines can't be told apart.
+- To add a chant for a new verse: add the verse to `verses.js` (and refresh the app's copy with `gradlew updateAppCopies`), chant it a line at a time with Vāgdhenu (seed 60, the verse's lines as separate pieces), save the file as `<verse id>.wav` in that folder, then run `python tools/verse_chant_timings.py` from the top of the repository.
+- The page fetches the file with `fetch()` and plays it from a blob address, so the service worker keeps a copy and a chant that has played once plays again offline. A verse with no chant says so quietly instead of failing.
+- The Android app plays these same files from the website, so a new chant needs no app update.
+
 ## Offline use
 
 The installed app opens without a connection. A small service worker (`public/sw.js`) saves the app's own files once a page has loaded, so offline works from the first visit on, and again straight after an update. Offline, FinTrack shows the copy of the database kept on this device, with a banner saying how old it is. Syncing needs the connection; when it comes back, FinTrack syncs quietly by itself if I'm signed in. Google Fonts can't load offline, so the text falls back to the system font.
@@ -213,6 +225,7 @@ public/                    everything the browser loads (this folder is what Ver
   manifest.webmanifest     makes it installable on the home screen
   icons/                   app icons
   demo/                    made-up demo data (tools/make_demo.py rebuilds it)
+  audio/verses/            the chanted verses (.wav) and index.json, their line timings
   js/
     app.js                 start-up, page routing, syncing, and every button and click
     config.js              Google client ID and where the database lives (nothing secret)
@@ -262,10 +275,12 @@ public/                    everything the browser loads (this folder is what Ver
       budgets.js           the budgets card and the budgets sheet
       comparisons.js       the comparison sentences, and the sheet for changing the list
       verse.js             the verse at the foot of each page
+      verse-chant.js       fetching and playing a verse's chant, and where it has got to
     views/                 one file per page, including insights.js, merchant.js, compare.js, year.js, streaks.js, subscriptions.js and ask.js
 tools/
   serve.py                 the local server behind serve.cmd / serve.sh
   make_demo.py             regenerates public/demo
+  verse_chant_timings.py   writes public/audio/verses/index.json: when each line of each chanted verse starts
   build_nightly_prompt.py  builds the prompt to paste into the nightly routine (see SETUP.md)
   test_build_nightly_prompt.py  tests for it; run with `python tools/test_build_nightly_prompt.py`
   lint/                    ESLint for public/ (its own package.json, so Vercel is unaffected); `npm ci` then `npm run lint` there

@@ -33,6 +33,10 @@ export const ICONS = {
   renew: lineIcon('<path d="M20 11a8 8 0 0 0-14-4.5L4 8.5"/><path d="M4 4v4.5h4.5"/><path d="M4 13a8 8 0 0 0 14 4.5l2-2"/><path d="M20 20v-4.5h-4.5"/>'),
   // Crossing arrows: "show me another one".
   shuffle: lineIcon('<path d="M3 7h3.5c5 0 6 10 11 10H21"/><path d="M3 17h3.5c1.5 0 2.7-.9 3.7-2.1"/><path d="M13.8 9.1C14.8 7.9 16 7 17.5 7H21"/><path d="M18.5 4.5L21 7l-2.5 2.5"/><path d="M18.5 14.5L21 17l-2.5 2.5"/>'),
+  // A triangle pointing right: play (listen to the verse).
+  play: lineIcon('<path d="M7 4.5v15l12-7.5z"/>'),
+  // A square: stop.
+  stop: lineIcon('<rect x="6" y="6" width="12" height="12" rx="2"/>'),
   // A calendar with a star: the year in review.
   year: lineIcon('<rect x="3" y="4.5" width="18" height="16.5" rx="2"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/><path d="M12 12.2l1.1 2.2 2.4.3-1.8 1.6.5 2.4-2.2-1.2-2.2 1.2.5-2.4-1.8-1.6 2.4-.3z"/>'),
   sync: lineIcon('<path d="M20 12a8 8 0 0 1-14.3 4.9"/><path d="M4 12A8 8 0 0 1 18.3 7.1"/><path d="M18.5 3v4.2h-4.2"/><path d="M5.5 21v-4.2h4.2"/>'),

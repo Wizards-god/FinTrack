@@ -8,3 +8,6 @@ android/gradlew text eol=lf
 # The app's copies of the website's demo data and verse list are written by "gradlew updateAppCopies"
 # with Unix line endings; keeping them that way on every computer stops them showing as changed.
 android/app/src/main/assets/** text eol=lf
+
+# The verses' chants (public/audio/verses) are audio: never touch their bytes.
+*.wav binary

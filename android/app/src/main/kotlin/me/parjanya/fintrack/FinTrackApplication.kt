@@ -1,5 +1,5 @@
 // The app's process. It owns the few long-lived objects everything else shares: the preferences, the
-// database repository, Google sign-in, the notifier and new builds from GitHub. Each is created the first time something asks
+// database repository, Google sign-in, the notifier, new builds from GitHub and the verse chant player. Each is created the first time something asks
 // for it. The daily sync runs in this process too, even when no screen is open.
 
 package me.parjanya.fintrack
@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import me.parjanya.fintrack.audio.ChantPlayer
 import me.parjanya.fintrack.data.AppPreferences
 import me.parjanya.fintrack.data.DatabaseRepository
 import me.parjanya.fintrack.data.EditQueues
@@ -34,6 +35,9 @@ class FinTrackApplication : Application() {
     val screenshots: ScreenshotQueue by lazy { ScreenshotQueue(this) }
     val seenTransactions: SeenTransactionsFile by lazy { SeenTransactionsFile(this) }
     val updates: AppUpdates by lazy { AppUpdates(this) }
+
+    /** The one player for the verse chants; it outlives any page, so a rotation never cuts a chant off. */
+    val chantPlayer: ChantPlayer by lazy { ChantPlayer(this) }
 
     /** Work that belongs to the whole process rather than to one screen. */
     private val processScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

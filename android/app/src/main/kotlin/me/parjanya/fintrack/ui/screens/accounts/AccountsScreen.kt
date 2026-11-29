@@ -227,6 +227,13 @@ private fun AboutCard(page: PageContext) {
             showChevron = false,
         )
         AppVersionRow(page)
+        // Credit for the voice on the verses (the website's About says the same).
+        Text(
+            text = "The verses are chanted with Vāgdhenu, an open-source Sanskrit chant model from IISc Bengaluru. The voice is its author's.",
+            style = FinTrackTheme.type.caption,
+            color = FinTrackTheme.colors.faint,
+            modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 12.dp),
+        )
     }
 }
 

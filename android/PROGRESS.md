@@ -108,6 +108,15 @@ it at the end of each step, not only at the end of a session. What the app is an
   appearing (and cancelling leaves it off), Ask and its Activity link, Insights end to end, Patterns,
   Streaks, Subscription watch, Compare, Year in review, a merchant page, PDF download (rendered and checked).
 
+- Chanted verses (Nov 29): a Listen / Stop button beside "another verse". The recordings
+  (`public/audio/verses/*.wav`, made with Vāgdhenu) are not in the APK: the first tap fetches the verse's WAV
+  and `index.json` from the website into `filesDir/verse-audio/` (temporary file, renamed when complete, 4 MB
+  cap), so replays work offline. One app-wide `ChantPlayer` (audio/) holds the state, so a rotation or a
+  scrolled-away footer doesn't stop it; it stops on Stop, another verse, a different page (AppFrame passes the
+  back stack entry id) and a lost audio focus. The line being chanted is in the accent colour, the others
+  dim. `:core` has the index parser and the line-at-a-position rule (verses/VerseChants.kt, 6 tests). The
+  Accounts About card credits Vāgdhenu. A chant that can't play (damaged file, audio focus refused during a call) shows "Couldn't play right now"; the app going to the background stops it. Built and unit-tested, not yet heard on the phone.
+
 ## Open
 
 - [ ] Drive with real data: the owner has signed in and the fingerprint lock works (Nov 24, the
