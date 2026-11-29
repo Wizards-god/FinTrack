@@ -2,11 +2,11 @@
 # Checked against Google's Maven repository and Maven Central on 2026-11-16.
 
 [versions]
-agp = "9.5.1"
+agp = "9.5.3"
 kotlin = "2.4.21"
 
 # Jetpack Compose: the BOM picks matching versions of every Compose library.
-composeBom = "2026.09.00"
+composeBom = "2026.11.01"
 activity = "1.13.0"
 coreKtx = "1.19.1"
 splashscreen = "1.2.0"
