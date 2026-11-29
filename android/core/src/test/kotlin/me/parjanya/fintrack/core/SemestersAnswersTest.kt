@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonObject
 import me.parjanya.fintrack.core.data.Database
 import me.parjanya.fintrack.core.finance.Semester
 import me.parjanya.fintrack.core.finance.SemesterSummary
+import me.parjanya.fintrack.core.finance.previousSemester
 import me.parjanya.fintrack.core.finance.semesterFromKey
 import me.parjanya.fintrack.core.finance.semesterOf
 import me.parjanya.fintrack.core.finance.semesterSummaries
@@ -81,6 +82,11 @@ class SemestersAnswersTest {
         assertTrue(rows.any { !it.flag("isCurrent") })
         assertTrue(rows.any { it.textOrNull("previousKey") != null })
         assertTrue(rows.any { it.textOrNull("previousKey") == null })
+        // The "compare" link's rule has two ways to find a key: the school year's semester before, and the
+        // nearest earlier one with data when that one has none. Both are reached.
+        val schoolYearKeys = rows.map { row -> previousSemester(semesterFromKey(row.text("key"))!!).key }
+        assertTrue(rows.indices.any { index -> rows[index].textOrNull("previousKey") == schoolYearKeys[index] })
+        assertTrue(rows.indices.any { index -> rows[index].textOrNull("previousKey").let { it != null && it != schoolYearKeys[index] } })
         assertTrue(rows.any { it.whole("dayCount") == 0 })
         assertTrue(rows.any { it.text("season") == "summer" })
         assertTrue(rows.any { it.obj("totals").number("oneTime") > 0 && it.obj("totals").number("spent") == 0.0 })

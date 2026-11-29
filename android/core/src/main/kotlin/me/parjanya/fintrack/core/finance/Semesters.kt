@@ -121,9 +121,25 @@ data class SemesterSummary(
     val spentPerDay: Double,
     /** True for the semester that today is in. */
     val isCurrent: Boolean,
-    /** The key of the semester before it in the school year, or null when that one has no transactions to compare with. */
+    /** What its "compare" link sets it against (see [comparedWith]), or null when nothing earlier has any transactions. */
     val previousKey: String?,
 )
+
+/**
+ * The semester a row's "compare" link sets it against, as a key, or null when there is none:
+ *   1. the semester before it in the school year ([previousSemester]), when that one has transactions:
+ *      Fall 2026 against Spring 2026, which is the comparison a student means;
+ *   2. otherwise the nearest earlier semester that has any, summers included: a first Fall at college
+ *      has no Spring before it, but the Summer before it still shows how much campus life costs, and
+ *      a link to something says more than no link at all;
+ *   3. otherwise null, when nothing earlier has any transactions (the very first semester).
+ * [earlier] is the semesters with transactions that start before this one, newest first.
+ */
+private fun comparedWith(found: Semester, earlier: List<Semester>, semestersByKey: Map<String, Semester>): String? {
+    val schoolYearKey = previousSemester(found).key
+    if (schoolYearKey in semestersByKey) return schoolYearKey
+    return earlier.firstOrNull()?.key
+}
 
 /**
  * One row per semester that has any transaction (summers included), newest first.
@@ -139,11 +155,11 @@ fun semesterSummaries(database: Database, today: LocalDate): List<SemesterSummar
     }
     val semesters = semestersByKey.values.sortedByDescending { found -> found.from }
 
-    return semesters.map { found ->
+    return semesters.mapIndexed { index, found ->
         val transactions = database.transactions.filter { transaction -> transaction.date >= found.from && transaction.date <= found.to }
         val totals = summarizeTransactions(database, transactions)
         val dayCount = daysWithData(database, found.from, found.to, today)
-        val previousKey = previousSemester(found).key
+        val previousKey = comparedWith(found, semesters.drop(index + 1), semestersByKey)
         SemesterSummary(
             key = found.key,
             season = found.season,
@@ -155,7 +171,7 @@ fun semesterSummaries(database: Database, today: LocalDate): List<SemesterSummar
             dayCount = dayCount,
             spentPerDay = if (dayCount != 0) roundToCents(totals.spent / dayCount) else 0.0,
             isCurrent = found.from <= today && today <= found.to,
-            previousKey = if (previousKey in semestersByKey) previousKey else null,
+            previousKey = previousKey,
         )
     }
 }

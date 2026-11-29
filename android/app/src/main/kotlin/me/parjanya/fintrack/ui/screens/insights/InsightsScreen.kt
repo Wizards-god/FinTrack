@@ -284,7 +284,7 @@ private fun SemesterCard(page: PageContext, semesters: List<SemesterSummary>) {
     val colors = FinTrackTheme.colors
     val type = FinTrackTheme.type
     val canCompare = semesters.any { row -> row.previousKey != null }
-    val tapNote = if (canCompare) " Tap one to compare it with the semester before." else ""
+    val tapNote = if (canCompare) " Tap one to compare it with the one before it." else ""
 
     Card(title = "By semester", subtitle = "Regular spending each semester and summer · one-time purchases apart") {
         semesters.forEachIndexed { index, row ->

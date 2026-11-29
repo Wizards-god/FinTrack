@@ -22,7 +22,8 @@ the phone.
 - Insights has the website's **By semester** card: regular spending each semester and summer (Spring
   January to May, Summer June and July on its own, Fall August to December, all whole months), per day
   (so far for the one under way) and any one-time purchases apart. Tapping a semester opens Compare
-  against the semester before it. Compare's period sheet lists the semesters with data under the months,
+  against the semester before it (or, when that one has no data, the nearest earlier semester or summer
+  that has some). Compare's period sheet lists the semesters with data under the months,
   and links such as `fintrack://compare?a=spring-2026&b=fall-2026` open straight on two semesters.
 
 ## One UI and the phone

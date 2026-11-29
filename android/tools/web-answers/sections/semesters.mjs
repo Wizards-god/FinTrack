@@ -91,6 +91,16 @@ export default async function exportSemesters() {
       purchase('f-2', '2026-01-05', 'Bookstore', 200, 'Shopping'),
       purchase('f-3', '2026-08-02', 'Bookstore', 150, 'Shopping'),
     ], '2026-11-01'],
+    // The "compare" link's fallback: a first Fall whose school year has no Spring sets it against the
+    // Summer before it, and a Fall after a gap of a year against the Fall before the gap.
+    ['a first Fall after a Summer', [
+      purchase('u-1', '2026-07-10', 'Hometown Cafe', 6, 'Coffee & Snacks'),
+      purchase('u-2', '2026-08-20', 'Bookstore', 180, 'Shopping'),
+    ], '2026-10-16'],
+    ['a Fall after a gap', [
+      purchase('g-1', '2024-09-10', 'Bookstore', 90, 'Shopping'),
+      purchase('g-2', '2026-09-10', 'Bookstore', 110, 'Shopping'),
+    ], '2026-10-16'],
     ['nothing at all', [], '2026-10-16'],
   ]) {
     const made = await madeUpDatabase(name, transactions, { today });
