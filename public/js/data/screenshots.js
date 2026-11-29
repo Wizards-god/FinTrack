@@ -88,10 +88,9 @@ async function uploadFiles(chosenFiles, app) {
   app.showToast(`Uploading ${countOf(files.length, 'screenshot')}…${skipped ? ` Skipped ${countOf(skipped, 'file')} that weren’t images or PDFs.` : ''}`);
 
   let uploaded = 0;
-  let names = [];
   try {
     const inboxFolderId = await findInboxFolder(app.raw.folderId);
-    names = uniqueNames(files, await namesInFolder(inboxFolderId));
+    const names = uniqueNames(files, await namesInFolder(inboxFolderId));
     for (const [index, file] of files.entries()) {
       await createBinaryFile({ name: names[index], parentId: inboxFolderId, blob: file, mimeType: file.type });
       uploaded++;

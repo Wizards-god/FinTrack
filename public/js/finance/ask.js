@@ -1508,7 +1508,7 @@ function purchasesAmong(transactions, subjects) {
 const SHORT_WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
 /** The Activity search terms for one subject (see data/search-query.js), or null when it can't be written. */
-function searchTermsFor(subject, database) {
+function searchTermsFor(subject) {
   const clean = (text) => String(text).replaceAll('"', '').toLowerCase();
   if (subject.kind === 'category') return `cat:"${clean(subject.name)}"`;
   if (subject.kind === 'group') return `cat:"${clean(subject.name)}"`;
@@ -1536,7 +1536,7 @@ function buildActivityHref({ subjects, from, to, weekdayFilter, extraTerms, expe
 
   const pieces = [];
   if (subjects.length) {
-    const subjectTerms = searchTermsFor(subjects[0], database);
+    const subjectTerms = searchTermsFor(subjects[0]);
     if (!subjectTerms) return null;
     pieces.push(subjectTerms);
   }
