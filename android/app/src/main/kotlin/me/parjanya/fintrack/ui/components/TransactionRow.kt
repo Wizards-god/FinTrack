@@ -1,5 +1,6 @@
 // One row in a transaction list: initials badge · merchant and details · amount and time.
-// The same information as the website's row (public/js/ui/transaction-row.js).
+// The same information as the website's row (public/js/ui/transaction-row.js), plus a "New" pill on one that
+// arrived since you last looked (NewMarks.kt).
 
 package me.parjanya.fintrack.ui.components
 
@@ -88,6 +89,7 @@ fun TransactionRow(
     ).joinToString(" · ")
 
     val flag = transaction.flag
+    val isNew = transaction.id in LocalNewTransactionIds.current
     val secondLine = if (showFlagReason && flag != null) {
         flag.message
     } else {
@@ -133,6 +135,7 @@ fun TransactionRow(
                     Icon(FinTrackIcons.Receipt, contentDescription = "Receipt attached", tint = colors.faint, modifier = Modifier.size(14.dp))
                 }
                 if (flag != null) FlagPill(flagShortLabel(flag.type))
+                if (isNew) NewPill()
             }
             if (details.isNotEmpty()) {
                 Text(text = details, style = type.secondary, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -10,14 +10,18 @@ import android.app.Application
 import android.app.PendingIntent
 import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -39,6 +43,12 @@ import me.parjanya.fintrack.core.data.problemWith
 import me.parjanya.fintrack.core.data.DataSource
 import me.parjanya.fintrack.core.data.Database
 import me.parjanya.fintrack.core.data.MOST_SCREENSHOTS_AT_ONCE
+import me.parjanya.fintrack.core.data.SeenTransactions
+import me.parjanya.fintrack.core.data.idsBroughtBySync
+import me.parjanya.fintrack.core.data.needsNewBaseline
+import me.parjanya.fintrack.core.data.newMarksClearOnReturn
+import me.parjanya.fintrack.core.data.transactionIdsNewSince
+import me.parjanya.fintrack.core.data.syncBroughtNewText
 import me.parjanya.fintrack.core.finance.referenceDate
 import me.parjanya.fintrack.core.format.countOf
 import me.parjanya.fintrack.core.format.hideLateSyncNoticeFor
@@ -68,6 +78,7 @@ import java.io.IOException
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
 /** What the app is showing. */
@@ -99,6 +110,14 @@ sealed interface SyncStatus {
     /** The last sync didn't work; [message] says why. */
     data class Failed(val message: String) : SyncStatus
 }
+
+/**
+ * "6 new since last night": shown at the top of the pages for a few seconds when a sync lands with
+ * transactions that weren't on screen before it.
+ *
+ * @param landedAt SystemClock.elapsedRealtime() when it landed, so two syncs with the same words are two notices
+ */
+data class SyncLandedNotice(val text: String, val landedAt: Long)
 
 /** The biggest receipt file shown in the transaction sheet; a bigger one is only offered as the Drive link. */
 private const val MAX_RECEIPT_BYTES = 12 * 1024 * 1024
@@ -212,7 +231,53 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val preferences: StateFlow<PreferenceValues?> = app.preferences.values
         .stateIn(viewModelScope, SharingStarted.Eagerly, initialValue = null)
 
+    /* New since you last looked (core/data/NewSince.kt) and the sync's "6 new since last night". */
+
+    /** The transactions that count as already seen; null when nothing has been seen yet. Read from the phone at start. */
+    private val seenBaseline = MutableStateFlow<SeenTransactions?>(null)
+
+    /**
+     * The transactions that weren't loaded when you last left the app: a New pill on each, and "12 new since
+     * you last looked" on Overview. A sync landing while the app is open adds to them.
+     */
+    val newTransactionIds: StateFlow<Set<String>> = combine(app.repository.current, seenBaseline) { data, seen ->
+        if (data == null) emptySet<String>() else transactionIdsNewSince(seen, data.database.source, data.database.transactions.map { transaction -> transaction.id })
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptySet<String>())
+
+    /** What was loaded when the app last left the screen; it becomes [seenBaseline] if you were away long enough. */
+    private var seenWhenLeft: SeenTransactions? = null
+
+    /** SystemClock.elapsedRealtime() when the app last left the screen. */
+    private var leftAtMs = 0L
+
+    /** False while the app is out of sight: a sync landing then gives no tick and no notice. */
+    private var isOnScreen = true
+
+    private val mutableSyncNotice = MutableStateFlow<SyncLandedNotice?>(null)
+
+    /** "6 new since last night", while it shows at the top of the pages; null otherwise. */
+    val syncNotice: StateFlow<SyncLandedNotice?> = mutableSyncNotice.asStateFlow()
+
+    /**
+     * One event each time a sync lands with new transactions while the app is on screen; the activity
+     * answers with a light haptic tick. Nothing is kept for later: a tick only means something right then.
+     */
+    private val syncTickEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val syncTicks: SharedFlow<Unit> = syncTickEvents.asSharedFlow()
+
     init {
+        viewModelScope.launch {
+            // What was seen last time, then a fresh baseline whenever the data on screen can't be compared with
+            // it: the first run, or other data (the demo, then Drive). Those show nothing as new.
+            seenBaseline.value = withContext(Dispatchers.IO) { app.seenTransactions.read() }
+            app.repository.current.collect { data ->
+                val database = data?.database ?: return@collect
+                if (!needsNewBaseline(seenBaseline.value, database.source)) return@collect
+                val seen = SeenTransactions(database.source, database.transactions.mapTo(HashSet()) { transaction -> transaction.id })
+                seenBaseline.value = seen
+                withContext(Dispatchers.IO) { app.seenTransactions.write(seen) }
+            }
+        }
         viewModelScope.launch {
             when (app.preferences.values.first().rememberedSource) {
                 RememberedSource.DEMO -> runCatching { app.repository.loadDemo() }
@@ -254,6 +319,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             app.notes.forgetAll() // the demo's notes were never sent anywhere
             app.screenshots.forgetAll()
             app.repository.closeDemo()
+            forgetSeenTransactions()
         }
     }
 
@@ -366,7 +432,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun download(token: String, isSecondTry: Boolean) {
         try {
             val wasShowingDrive = app.repository.current.value?.database?.source == DataSource.DRIVE
+            // What was on screen before, to tell what this sync brought. Nothing after signing in: that is everything, not news.
+            val idsBefore = if (wasShowingDrive) app.repository.current.value?.database?.transactions?.mapTo(HashSet()) { transaction -> transaction.id } else null
             val data = app.repository.syncFromDrive(token)
+            announceNewFromSync(idsBefore, data.database)
             mutableHasSyncedThisSession.value = true
             mutableDownloadLooksIncomplete.value = false
             mutableNeedsSignIn.value = false
@@ -412,6 +481,24 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             signOutAfterSending = false
             mutableSyncStatus.value = SyncStatus.Failed(problem.message ?: "The database couldn't be read.")
         }
+    }
+
+    /**
+     * A sync landed while the app is on screen and brought transactions that weren't there before it: a light
+     * tick, and "6 new since last night" at the top of the pages for a few seconds.
+     */
+    private fun announceNewFromSync(idsBefore: Set<String>?, database: Database) {
+        if (!isOnScreen) return
+        val brought = idsBroughtBySync(idsBefore, database.transactions.map { transaction -> transaction.id })
+        if (brought.isEmpty()) return
+        val text = syncBroughtNewText(brought.size, database.lastSyncAt, Instant.now(), ZoneId.systemDefault())
+        mutableSyncNotice.value = SyncLandedNotice(text, SystemClock.elapsedRealtime())
+        syncTickEvents.tryEmit(Unit)
+    }
+
+    /** The sync notice has been up long enough, or the page changed. A newer notice since then stays. */
+    fun dismissSyncNotice(notice: SyncLandedNotice) {
+        mutableSyncNotice.compareAndSet(notice, null)
     }
 
     /**
@@ -711,7 +798,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             app.notes.forgetAll()
             app.screenshots.forgetAll()
             app.repository.forgetEverything()
+            mutableSyncNotice.value = null
+            forgetSeenTransactions() // after the data has gone, so it can't start a baseline again from the old data
         }
+    }
+
+    /** Forgets which transactions were seen (signing out, leaving the demo): the next data starts a fresh baseline. */
+    private suspend fun forgetSeenTransactions() {
+        seenWhenLeft = null
+        seenBaseline.value = null
+        withContext(Dispatchers.IO) { app.seenTransactions.forget() }
     }
 
     /**
@@ -784,6 +880,31 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun onAppResumed() {
         realToday.value = LocalDate.now()
         if (hasStarted.value) syncIfStale()
+    }
+
+    /**
+     * The app left the screen (not a rotation, not the fingerprint prompt): what's loaded now counts as
+     * seen, so next time only what arrives after it is marked New. It is written to the phone straight away,
+     * in case Android closes the app meanwhile.
+     */
+    fun onAppLeft() {
+        isOnScreen = false
+        val database = app.repository.current.value?.database ?: return
+        val seen = SeenTransactions(database.source, database.transactions.mapTo(HashSet()) { transaction -> transaction.id })
+        seenWhenLeft = seen
+        leftAtMs = SystemClock.elapsedRealtime()
+        viewModelScope.launch(Dispatchers.IO) { app.seenTransactions.write(seen) }
+    }
+
+    /**
+     * The app is on screen again. After a minute or more away the New marks clear (what was loaded when you
+     * left is now the seen list); a quick step out and back, to a receipt in Drive or the share sheet, keeps them.
+     */
+    fun onAppReturned() {
+        isOnScreen = true
+        val seen = seenWhenLeft ?: return
+        seenWhenLeft = null
+        if (newMarksClearOnReturn(SystemClock.elapsedRealtime() - leftAtMs)) seenBaseline.value = seen
     }
 
     fun selectPeriod(selection: PeriodSelection) {

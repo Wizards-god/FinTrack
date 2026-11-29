@@ -242,6 +242,31 @@ the item and the amount once unlocked; otherwise there is one safe notification 
 things to look at", "A budget needs a look"), and the lock screen only ever shows the safe version.
 Each kind has its own channel (Unusual activity, Budgets, Money getting tight) in the phone's settings.
 
+## New since you last looked
+
+Transactions have no "added at" time, so the app keeps its own note of what you've seen: whenever FinTrack
+leaves the screen, the ids of every transaction loaded then are saved on the phone (app storage, nothing but
+ids; `data/SeenTransactionsFile.kt`). Next time, anything that wasn't in that list is new:
+
+- Each new transaction has a small gold **New** pill on its row, on every page.
+- Overview has one quiet line at the top, "12 new since you last looked", which opens Activity with only those
+  (from every month, since yesterday's can be last month's on the 1st). Its **New since you last looked** chip
+  goes back to everything. Nothing new, no line.
+- The marks stay while the app is open, and a sync landing meanwhile adds to them. Coming back after a minute or
+  more away clears them; stepping out for less (a receipt in Drive, the share sheet, Google's consent screen)
+  keeps them, the same minute Lock FinTrack allows.
+- The first run, and the first look at different data (the demo, then Drive), only start the list: nothing is
+  marked. Signing out forgets it.
+
+**When a sync lands.** If a sync you're watching (opening the app, Refresh, Sync now) brings transactions that
+weren't on screen before it, the phone gives a light tick (One UI's "confirm" on Android 11 and newer) and
+"6 new since last night" shows at the top of the page for about eight seconds, or until you move to another
+page. It says "since last night" when the nightly run wrote the data between 6 pm yesterday and 6 am today on
+the phone's clock, and "6 new from the latest sync" otherwise. No tick for the first download after signing in
+(that's everything, not news), for a sync that lands while the app is out of sight, or for the 5 am sync: the
+New marks cover those next time you open the app. The tick needs no permission and follows the phone's own
+touch-feedback setting. The decisions and the words are in `core/data/NewSince.kt`, tested on the computer.
+
 ## Notes for tonight's sync
 
 **Review → Notes for tonight's sync → Write a note.** Write instructions in plain English, one per line,
@@ -408,7 +433,7 @@ matches, field by field, to the cent. The answers aren't kept in git: they're ma
 website's code, the demo data or the scripts change, so the tests always check against the website
 as it is now. That step needs Node.js, and Python for the morning summary.
 
-148 tests across 32 suites: the database, totals, spending, spendable (including how long it lasts with
+157 tests across 33 suites: the database, totals, spending, spendable (including how long it lasts with
 one-time purchases left out), the card, formatting, the search language, recurring charges, the 30-day
 forecast, patterns, the month-end projection, budgets, merchants, Compare, Flow, moves between accounts,
 changes and settings made in the app, unusual activity, marked as fine, this week, no-spend streaks,
@@ -418,7 +443,8 @@ the PDF report's links (on a hand-written PDF read back the way a viewer reads i
 leave alone), JavaScript-style rounding, the notices at the top of pages, and the morning
 summary (against the Python script, including a missed night), the "Couldn't apply" card (which refusals
 show, their words and titles), the download checks, the widgets' "as of" line, the words for what is
-waiting on the phone (screenshots included), and the rules for shared screenshots (which files, unique names).
+waiting on the phone (screenshots included), the rules for shared screenshots (which files, unique names),
+and which transactions are new since you last looked (and a sync's "6 new since last night").
 
 The app keeps its own copies of the website's demo data (`app/src/main/assets/demo`) and verse list
 (`app/src/main/assets/verses.json`), so it builds without the website. When either changes on `main`,

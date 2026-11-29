@@ -1,5 +1,6 @@
 // Overview: what you spent this month, how it compares with last month, where it went, and what
-// needs a look. The same page as the website's (public/js/views/overview.js).
+// needs a look. The same page as the website's (public/js/views/overview.js), with one line of the
+// app's own at the top: "12 new since you last looked" (ui/components/NewMarks.kt).
 
 package me.parjanya.fintrack.ui.screens.overview
 
@@ -79,6 +80,8 @@ import me.parjanya.fintrack.ui.components.CardLink
 import me.parjanya.fintrack.ui.components.EmptyState
 import me.parjanya.fintrack.ui.components.FinTrackScreen
 import me.parjanya.fintrack.ui.components.FlaggedRow
+import me.parjanya.fintrack.ui.components.LocalNewTransactionIds
+import me.parjanya.fintrack.ui.components.NewSinceYouLastLookedLine
 import me.parjanya.fintrack.ui.components.NoteBox
 import me.parjanya.fintrack.ui.components.OneTimeLine
 import me.parjanya.fintrack.ui.components.PeriodPicker
@@ -143,6 +146,7 @@ fun OverviewScreen(page: PageContext) {
     var isEditingBudgets by rememberSaveable { mutableStateOf(false) }
 
     val waitingOnPhoneNotice = rememberWaitingOnPhoneBanner(page)
+    val newCount = LocalNewTransactionIds.current.size
 
     FinTrackScreen(
         title = "Overview",
@@ -151,6 +155,12 @@ fun OverviewScreen(page: PageContext) {
     ) {
         if (waitingOnPhoneNotice != null) {
             item(key = "waiting-on-phone") { BannerStack(listOf(waitingOnPhoneNotice)) }
+        }
+        // Nothing new: no line.
+        if (newCount > 0) {
+            item(key = "new-since") {
+                NewSinceYouLastLookedLine(count = newCount, onOpen = { page.actions.open(Route.Activity(onlyNew = true)) })
+            }
         }
         item(key = "period") {
             PeriodPicker(page.periodSelection, database, page.realToday, page.actions.selectPeriod)

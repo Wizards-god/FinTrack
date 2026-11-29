@@ -9,6 +9,7 @@ import android.net.Uri
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.view.HapticFeedbackConstants
 import android.view.WindowManager
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -29,6 +30,10 @@ import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import android.widget.Toast
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.launch
 import me.parjanya.fintrack.data.RememberedSource
 import me.parjanya.fintrack.security.LockScreen
 import me.parjanya.fintrack.security.canLockApp
@@ -74,6 +79,14 @@ class MainActivity : FragmentActivity() {
 
         // Only a link that started the app counts; after a rotation the page is already open.
         if (savedInstanceState == null) askedFor(intent)
+
+        // A sync landed with new transactions while the app is on screen: a light tick, like One UI's own
+        // "done". Only collected while the app is showing, so a tick is never saved up for later.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.syncTicks.collect { tickForNewTransactions() }
+            }
+        }
 
         setContent {
             val state by viewModel.state.collectAsStateWithLifecycle()
@@ -281,6 +294,7 @@ class MainActivity : FragmentActivity() {
     override fun onStart() {
         super.onStart()
         appLock.onAppShown()
+        viewModel.onAppReturned()
     }
 
     override fun onResume() {
@@ -293,6 +307,18 @@ class MainActivity : FragmentActivity() {
         super.onStop()
         // The prompt itself takes the app out of sight on some phones; that isn't leaving.
         if (!isPromptShowing) appLock.onAppHidden()
+        // What's loaded now counts as seen for "New since you last looked". Rotating isn't leaving.
+        if (!isPromptShowing && !isChangingConfigurations) viewModel.onAppLeft()
+    }
+
+    /**
+     * The haptic tick for a sync that brought new transactions. performHapticFeedback needs no VIBRATE
+     * permission, and follows the phone's own touch-feedback setting. CONFIRM is Android 11's; before that,
+     * the gentle keyboard tap.
+     */
+    private fun tickForNewTransactions() {
+        val feedback = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.KEYBOARD_TAP
+        window.decorView.performHapticFeedback(feedback)
     }
 
     /** Shows Android's unlock prompt, unless it's already up. */
