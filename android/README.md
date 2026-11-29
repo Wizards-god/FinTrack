@@ -491,7 +491,7 @@ matches, field by field, to the cent. The answers aren't kept in git: they're ma
 website's code, the demo data or the scripts change, so the tests always check against the website
 as it is now. That step needs Node.js, and Python for the morning summary.
 
-168 tests across 34 suites: the database, totals, spending, spendable (including how long it lasts with
+208 tests across 38 suites: the database, totals, spending, spendable (including how long it lasts with
 one-time purchases left out), the card, formatting, the search language, recurring charges, the 30-day
 forecast, patterns, the month-end projection, budgets, merchants, Compare, Flow, moves between accounts,
 changes and settings made in the app, unusual activity, marked as fine, this week, no-spend streaks,

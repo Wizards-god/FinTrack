@@ -95,6 +95,12 @@ it at the end of each step, not only at the end of a session. What the app is an
   by hand on any build. `core/update` (parsing, address checks, decisions, words) has 20 tests; the framework
   files (ReleaseDownloads, ApkChecks, SelfInstall) type-check against Android 17's API. 168 tests in 34 suites.
   Built and core-tested, not yet compiled or tried on the phone.
+- All seven together (Nov 29, branch `feat/app-features`): Note for tonight on the home screen, the Quick Settings
+  tile, Snap a receipt, the monthly recap, New since you last looked, and the new build notice, merged onto one
+  branch off `android`. On Accounts the appearance card has Add to home screen then Add to Quick Settings; Review's
+  notes card has Write a note, Snap a receipt, then Add to home screen; the notice at the top of a page is the sync's
+  "6 new" first, then the usual notices, upload progress, and the new build last. 208 tests in 38 suites.
+  Core-tested, not yet compiled or tried on the phone.
 - Lock FinTrack (fingerprint / face / PIN, 60 s grace, blank Recents), Export a PDF (Share or Download),
   the verse at the foot of every page (exported from public/js/data/verses.js at build time).
 - One UI styling, fonts, four glass widgets, shortcuts, `fintrack://open/<page>` links, 5 am sync,
