@@ -92,7 +92,7 @@ export function shellHtml(routes, currentRouteName, database) {
         <div class="sync-status">${syncStatusHtml(database)}</div>
         <div class="sidebar-actions">
           <button class="btn small" data-action="sync" type="button">${ICONS.sync}<span>Sync</span></button>
-          <button class="btn small icon" data-action="export" type="button" aria-label="Export PDF" title="Export PDF">${ICONS.download}</button>
+          <button class="btn small icon" data-action="export" type="button" aria-label="Export" title="Export">${ICONS.download}</button>
           ${privacyButton('btn small icon')}
           <button class="btn small icon" data-action="theme" type="button" aria-label="${themeButtonLabel()}" title="${themeButtonLabel()}">${themeButtonIcon()}</button>
         </div>

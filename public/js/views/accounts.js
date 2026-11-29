@@ -137,7 +137,7 @@ function dataAndSyncCard(database) {
     </dl>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px">
       <button class="btn small" data-action="sync">${ICONS.sync}Sync now</button>
-      <button class="btn small" data-action="export">${ICONS.download}Export PDF</button>
+      <button class="btn small" data-action="export">${ICONS.download}Export</button>
       <button class="btn small" data-action="privacy" aria-pressed="${amountsHidden}">${amountsHidden ? ICONS.eyeOff : ICONS.eye}Hide amounts</button>
       ${database.folderId ? `<a class="btn small" href="${driveFolderLink(database.folderId)}" target="_blank" rel="noopener">${ICONS.googleDrive}Open database${ICONS.externalLink}</a>` : ''}
       ${isDemo ? '<button class="btn small" data-action="exit-demo">Exit demo</button>' : `<button class="btn small" data-action="sign-out">${ICONS.logout}Sign out</button>`}
