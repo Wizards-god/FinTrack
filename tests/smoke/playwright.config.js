@@ -18,6 +18,9 @@ export default defineConfig({
     // the page's first load still comes from the server and every check sees it. (Blocking them makes
     // Playwright's own code log a false CSP error for Google Fonts on every page.)
     serviceWorkers: 'allow',
+    // The pages fade and grow in; without this, axe could read text halfway through a fade and report
+    // a contrast problem only some of the time. Both stylesheets already honour this setting.
+    reducedMotion: 'reduce',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
@@ -27,7 +30,7 @@ export default defineConfig({
     { name: 'phone-light', use: { ...devices['Pixel 7'], colorScheme: 'light' } },
   ],
   webServer: {
-    command: `python3 tools/serve.py --port ${PORT}`,
+    command: `${process.platform === 'win32' ? 'python' : 'python3'} tools/serve.py --port ${PORT}`,
     cwd: '../..',
     url: `http://127.0.0.1:${PORT}/about`,
     reuseExistingServer: !process.env.CI,
