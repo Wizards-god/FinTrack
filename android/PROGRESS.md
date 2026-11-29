@@ -95,12 +95,12 @@ it at the end of each step, not only at the end of a session. What the app is an
   by hand on any build. `core/update` (parsing, address checks, decisions, words) has 20 tests; the framework
   files (ReleaseDownloads, ApkChecks, SelfInstall) type-check against Android 17's API. 168 tests in 34 suites.
   Built and core-tested, not yet compiled or tried on the phone.
-- All the Nov 29 app features together (Nov 29, branch `feat/app-features`): Note for tonight on the home screen, the Quick Settings
+- All the Nov 29 app features together (Nov 29, branch `feat-app`): Note for tonight on the home screen, the Quick Settings
   tile, Snap a receipt, the monthly recap, New since you last looked, and the new build notice, merged onto one
-  branch off `android`, then the CSV export and By semester (their website side is `feat/website-features`). On Accounts the appearance card has Add to home screen then Add to Quick Settings; Review's
+  branch off `android` (with the CI from ci/app), then the CSV export and By semester (their website side is `feat-web`). On Accounts the appearance card has Add to home screen then Add to Quick Settings; Review's
   notes card has Write a note, Snap a receipt, then Add to home screen; the notice at the top of a page is the sync's
   "6 new" first, then the usual notices, upload progress, and the new build last. 218 tests in 40 suites
-  against `feat/website-features`.
+  against `feat-web`.
   Core-tested, not yet compiled or tried on the phone.
 - Lock FinTrack (fingerprint / face / PIN, 60 s grace, blank Recents), Export a PDF (Share or Download),
   the verse at the foot of every page (exported from public/js/data/verses.js at build time).
@@ -176,12 +176,12 @@ it at the end of each step, not only at the end of a session. What the app is an
       doesn't let it reopen, say so: a notification would do instead); a later update may skip the confirm
       screen. Also: Cancel mid-download leaves nothing in the cache; Accounts > About > App version shows the
       build and its Check answers; flight mode gives "Couldn't reach GitHub"; a PC build never checks by itself.
-- [ ] CSV export (Nov 29, now on `feat/app-features`, with the website's side on `feat/website-features`: run Gradle
-      with `-Pfintrack.websiteRef=origin/feat/website-features` until that is merged). The Export sheet's PDF / CSV chips,
+- [ ] CSV export (Nov 29, now on `feat-app`, with the website's side on `feat-web`: run Gradle
+      with `-Pfintrack.websiteRef=origin/feat-web` until that is merged). The Export sheet's PDF / CSV chips,
       Share and Download for both, and `core/export/TransactionsCsv.kt` checked whole-file against the website
       (151 tests in 33 suites). The app module wasn't compiled (Google's Maven is blocked where it was written):
       build it, then try a CSV through Share (Drive, Gmail) and Download, and open one in Sheets or Excel.
-      Merge order: `feat/website-features` must reach `main` before `feat/app-features` reaches `android`, because
+      Merge order: `feat-web` must reach `main` before `feat-app` reaches `android`, because
       release.yml runs the core tests against `origin/main`, and ExportCsvAnswersTest fails without the
       website's transactions-csv.js there.
 
