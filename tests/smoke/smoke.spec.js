@@ -117,6 +117,7 @@ test('pages reached from links (merchant)', async ({ page }) => {
     expect(href, `no link to /${name} found on Insights`).toBeTruthy();
     const linked = await page.context().newPage();
     const problems = await openAppPage(linked, `${href}${href.includes('demo') ? '' : '&demo'}`);
+    expect(new URL(linked.url()).pathname).toBe(`/${name}`); // an unknown page would quietly show Overview
     await checkAccessibility(linked, name);
     expect(problems).toEqual([]);
     await linked.close();
