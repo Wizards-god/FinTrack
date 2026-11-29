@@ -591,7 +591,7 @@ function semesterCard(database) {
 
   const head = cardHeadHtml('By semester', 'Regular spending each semester and summer · one-time purchases apart');
   const canCompare = semesters.some((row) => row.previousKey);
-  const tapNote = canCompare ? ' Tap one to compare it with the semester before.' : '';
+  const tapNote = canCompare ? ' Tap one to compare it with the one before it.' : '';
   return `<section class="card span-6">${head}
       <div class="list">${semesters.map(semesterRowHtml).join('')}</div>
       <p class="small-print insight-note">Spring is January to May, Summer June and July, Fall August to December.${tapNote}</p>
