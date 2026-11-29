@@ -77,8 +77,8 @@ data class StageResult(
     val tooMany: Boolean = false,
 )
 
-/** How far an upload has got: [done] of [total] files. */
-data class UploadProgress(val done: Int, val total: Int)
+/** How far an upload has got: [done] of [total] files, [receiptPhotos] of which are photos from Snap a receipt. */
+data class UploadProgress(val done: Int, val total: Int, val receiptPhotos: Int = 0)
 
 private val queueJson = Json { ignoreUnknownKeys = true }
 
@@ -288,7 +288,8 @@ class ScreenshotQueue(context: Context) {
             val waiting = mutableAll.value.filter { screenshot -> screenshot.confirmed }
             if (waiting.isEmpty()) return@withLock emptyList()
 
-            mutableProgress.value = UploadProgress(done = 0, total = waiting.size)
+            val receiptPhotos = waiting.count { screenshot -> screenshot.isReceiptPhoto }
+            mutableProgress.value = UploadProgress(done = 0, total = waiting.size, receiptPhotos = receiptPhotos)
             try {
                 val inboxFolderId = drive.findInboxFolder(databaseFolderId)
 
@@ -305,7 +306,7 @@ class ScreenshotQueue(context: Context) {
                     drive.createBinaryFile(driveNames[index], inboxFolderId, fileFor(screenshot), screenshot.mimeType)
                     forget(screenshot)
                     uploaded.add(screenshot)
-                    mutableProgress.value = UploadProgress(done = uploaded.size, total = waiting.size)
+                    mutableProgress.value = UploadProgress(done = uploaded.size, total = waiting.size, receiptPhotos = receiptPhotos)
                     onUploaded(uploaded.size)
                 }
                 uploaded.toList()

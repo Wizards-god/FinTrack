@@ -92,6 +92,19 @@ fun uploadQuestion(files: Int, receiptPhotos: Int): String = when (batchKind(fil
 }
 
 /**
+ * The first words of the progress banner at the top of the pages while files go up: "Uploading screenshots",
+ * "Uploading receipt", "Uploading receipts" or "Uploading files" (a share and a photo waiting together).
+ *
+ * @param files how many files are going up
+ * @param receiptPhotos how many of them are photos from Snap a receipt
+ */
+fun uploadingBannerText(files: Int, receiptPhotos: Int): String = when (batchKind(files, receiptPhotos)) {
+    BatchKind.SCREENSHOTS -> "Uploading screenshots"
+    BatchKind.RECEIPTS -> if (files == 1) "Uploading receipt" else "Uploading receipts"
+    BatchKind.MIXED -> "Uploading files"
+}
+
+/**
  * The toast once files are in Drive: "Uploaded 5 screenshots. Tonight's sync reads them." or "Uploaded the
  * receipt. Tonight's sync reads it."
  *

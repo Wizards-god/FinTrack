@@ -31,6 +31,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import me.parjanya.fintrack.core.format.AddTileOutcome
 import me.parjanya.fintrack.core.format.SPENDABLE_TILE_LABEL
+import me.parjanya.fintrack.core.format.SpendableTileText
+import me.parjanya.fintrack.core.format.lockedSpendableTileText
 import me.parjanya.fintrack.core.format.spendableTileText
 
 /** Opens Review with Write a note open: the "Note for tonight" shortcut's link, which MainActivity handles. */
@@ -53,18 +55,23 @@ class SpendableTileService : TileService() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         listeningScope = scope
 
+        // Android keeps the last tile it was given, amount and all, and shows it until this one is updated.
+        // The load below takes a moment, so on a locked phone the amount is taken off first, before it starts.
+        if (isPhoneLocked()) showNeutralLockedTile()
+
         scope.launch {
             val input = try {
                 loadSpendableTileInput(applicationContext)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                return@launch // keep showing what it showed; the next time the shade opens tries again
+                // Keep showing what it showed, unless the phone is locked: then never leave an amount up.
+                if (isPhoneLocked()) showNeutralLockedTile()
+                return@launch // the next time the shade opens tries again
             }
-            val keyguard = getSystemService(KeyguardManager::class.java)
             val text = spendableTileText(
                 spendable = input.spendable,
-                isPhoneLocked = keyguard?.isKeyguardLocked ?: true, // unsure counts as locked
+                isPhoneLocked = isPhoneLocked(),
                 amountsHidden = input.amountsHidden,
                 hiddenAmount = input.hiddenAmount,
             )
@@ -76,6 +83,20 @@ class SpendableTileService : TileService() {
             tile.state = if (text.isActive) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
             tile.updateTile()
         }
+    }
+
+    /** True when the lock screen is showing. Unsure counts as locked. */
+    private fun isPhoneLocked(): Boolean = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked ?: true
+
+    /** Puts the "Unlock to see" line on the tile, with no figure, and what a tap does with it. */
+    private fun showNeutralLockedTile() {
+        val text: SpendableTileText = lockedSpendableTileText()
+        tapOpensNote = text.opensNote
+        val tile = qsTile ?: return
+        tile.label = SPENDABLE_TILE_LABEL
+        tile.subtitle = text.subtitle
+        tile.state = if (text.isActive) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+        tile.updateTile()
     }
 
     override fun onStopListening() {

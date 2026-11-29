@@ -8,6 +8,7 @@ import me.parjanya.fintrack.core.data.keptOnPhoneMessage
 import me.parjanya.fintrack.core.data.photoTypeOf
 import me.parjanya.fintrack.core.data.receiptPhotoFileName
 import me.parjanya.fintrack.core.data.uploadQuestion
+import me.parjanya.fintrack.core.data.uploadingBannerText
 import me.parjanya.fintrack.core.data.uploadedMessage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -66,5 +67,13 @@ class ReceiptPhotosTest {
         assertEquals("Upload 3 files to FinTrack?", uploadQuestion(files = 3, receiptPhotos = 1))
         assertEquals("Uploaded 3 files. Tonight's sync reads them.", uploadedMessage(files = 3, receiptPhotos = 1))
         assertEquals("Your files are saved on this phone and will be uploaded at the next sync.", keptOnPhoneMessage(files = 3, receiptPhotos = 2))
+    }
+
+    @Test
+    fun `the upload banner names what is going up`() {
+        assertEquals("Uploading screenshots", uploadingBannerText(files = 5, receiptPhotos = 0))
+        assertEquals("Uploading receipt", uploadingBannerText(files = 1, receiptPhotos = 1))
+        assertEquals("Uploading receipts", uploadingBannerText(files = 2, receiptPhotos = 2))
+        assertEquals("Uploading files", uploadingBannerText(files = 3, receiptPhotos = 1))
     }
 }

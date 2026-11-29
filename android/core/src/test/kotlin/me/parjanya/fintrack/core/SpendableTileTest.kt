@@ -7,6 +7,7 @@ package me.parjanya.fintrack.core
 import me.parjanya.fintrack.core.format.AddTileOutcome
 import me.parjanya.fintrack.core.format.addTileMessage
 import me.parjanya.fintrack.core.format.formatBalance
+import me.parjanya.fintrack.core.format.lockedSpendableTileText
 import me.parjanya.fintrack.core.format.spendableTileText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -68,5 +69,16 @@ class SpendableTileTest {
         assertEquals(messages.size, messages.toSet().size)
         assertEquals("Spendable is in Quick Settings", addTileMessage(AddTileOutcome.ADDED))
         assertTrue(messages.none { message -> message.isBlank() || message.contains("—") })
+    }
+
+    @Test
+    fun `the locked text never holds a digit, whatever the figure`() {
+        // The tile shows this text before the saved copy has loaded, so it must not depend on any figure.
+        for (figure in listOf(0.0, 1234.56, -42.5, 9_999_999.99)) {
+            val tile = spendableTileText(figure, isPhoneLocked = true, amountsHidden = false, hiddenAmount = hidden)
+            assertFalse(tile.subtitle.any { character -> character.isDigit() })
+        }
+        assertEquals("Unlock to see", lockedSpendableTileText().subtitle)
+        assertFalse(lockedSpendableTileText().subtitle.any { character -> character.isDigit() })
     }
 }

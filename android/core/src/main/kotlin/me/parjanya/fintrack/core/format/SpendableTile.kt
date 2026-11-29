@@ -40,6 +40,13 @@ fun spendableTileText(
     else -> SpendableTileText(subtitle = formatBalance(spendable), isActive = true, opensNote = true)
 }
 
+/**
+ * The tile with no figure at all: what to put on it straight away, before the saved copy has loaded, whenever
+ * the phone is locked or might be. Android keeps the last tile it was given, so without this the last amount
+ * could stay readable on the lock screen while the load runs.
+ */
+fun lockedSpendableTileText(): SpendableTileText = spendableTileText(spendable = 0.0, isPhoneLocked = true, amountsHidden = false, hiddenAmount = "")
+
 /** How Android answered "Add Spendable to Quick Settings?". */
 enum class AddTileOutcome {
     ADDED,

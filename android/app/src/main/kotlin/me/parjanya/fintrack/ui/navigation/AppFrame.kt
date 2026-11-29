@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -227,7 +228,7 @@ fun AppFrame(
             },
         )
     }
-    // "Uploading screenshots, 2 of 5" shows at the top of every page while files are going up.
+    // "Uploading screenshots, 2 of 5" (or "Uploading receipt, 0 of 1") shows at the top of every page while files are going up.
     val progress = uploadProgress
     val bannersWithProgress = if (progress == null) banners else banners + uploadingBanner(progress)
 
@@ -333,10 +334,14 @@ fun AppFrame(
                 predictivePopEnterTransition = { _ -> backSwipeEnter() },
                 predictivePopExitTransition = { _ -> backSwipeExit() },
             ) {
-                composable<Route.Overview> { OverviewScreen(page) }
+                composable<Route.Overview> {
+                    NewMarksShownEffect(viewModel)
+                    OverviewScreen(page)
+                }
                 composable<Route.Spendable> { SpendableScreen(page) }
                 composable<Route.Activity> { entry ->
                     val route = entry.toRoute<Route.Activity>()
+                    NewMarksShownEffect(viewModel)
                     ActivityScreen(page, startCategory = route.category, startQuery = route.query, startOnlyNew = route.onlyNew)
                 }
                 composable<Route.Insights> { InsightsScreen(page) }
@@ -480,6 +485,19 @@ private inline fun <reified T : Route> NavGraphBuilder.innerPage(noinline conten
         popEnterTransition = { fadeIn(Motion.short()) },
         popExitTransition = { slideOut() },
     ) { entry -> content(entry) }
+}
+
+/**
+ * Tells the view model the New marks are on screen. AppFrame only exists while the app is unlocked with data
+ * ready, and this runs each time the page comes back to the front (the activity's composition survives
+ * leaving the app), so it is set again after every return and leaving only saves what was really shown.
+ */
+@Composable
+private fun NewMarksShownEffect(viewModel: AppViewModel) {
+    LifecycleResumeEffect(Unit) {
+        viewModel.onNewMarksShown()
+        onPauseOrDispose {}
+    }
 }
 
 /**

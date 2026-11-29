@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.parjanya.fintrack.core.data.uploadQuestion
+import me.parjanya.fintrack.core.data.uploadingBannerText
 import me.parjanya.fintrack.core.format.BannerPart
 import me.parjanya.fintrack.data.QueuedScreenshot
 import me.parjanya.fintrack.data.UploadProgress
@@ -162,11 +163,11 @@ private fun upright(bitmap: Bitmap, file: File): Bitmap {
     return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, turn, true)
 }
 
-/** The notice shown at the top of every page while screenshots go up: "Uploading screenshots, 2 of 5 done." */
+/** The notice shown at the top of every page while files go up: "Uploading screenshots, 2 of 5 done." ("Uploading receipt, 0 of 1 done." for a Snap a receipt photo.) */
 fun uploadingBanner(progress: UploadProgress): Banner {
     return Banner(
         parts = listOf(
-            BannerPart("Uploading screenshots", isBold = true),
+            BannerPart(uploadingBannerText(files = progress.total, receiptPhotos = progress.receiptPhotos), isBold = true),
             BannerPart(", ${progress.done} of ${progress.total} done."),
         ),
     )

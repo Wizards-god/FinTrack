@@ -51,6 +51,7 @@ import me.parjanya.fintrack.core.data.SeenTransactions
 import me.parjanya.fintrack.core.data.idsBroughtBySync
 import me.parjanya.fintrack.core.data.needsNewBaseline
 import me.parjanya.fintrack.core.data.newMarksClearOnReturn
+import me.parjanya.fintrack.core.data.shouldSaveSeenOnLeave
 import me.parjanya.fintrack.core.data.transactionIdsNewSince
 import me.parjanya.fintrack.core.data.syncBroughtNewText
 import me.parjanya.fintrack.core.finance.referenceDate
@@ -270,6 +271,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     /** False while the app is out of sight: a sync landing then gives no tick and no notice. */
     private var isOnScreen = true
 
+    /**
+     * True once Overview or Activity has been on screen (unlocked, data ready) since the seen list was last
+     * saved. Leaving the app only saves it when this is set, so a visit that never showed the New marks
+     * (stopped at the unlock prompt, or opened only to add a note) doesn't clear them.
+     */
+    private var newMarksWereShown = false
+
+    /** True from a tap on Snap a receipt until its photo is dealt with, so a quick double tap opens the camera once. */
+    private var snapInProgress = false
+
     private val mutableSyncNotice = MutableStateFlow<SyncLandedNotice?>(null)
 
     /** "6 new since last night", while it shows at the top of the pages; null otherwise. */
@@ -451,8 +462,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val wasShowingDrive = app.repository.current.value?.database?.source == DataSource.DRIVE
             // What was on screen before, to tell what this sync brought. Nothing after signing in: that is everything, not news.
             val idsBefore = if (wasShowingDrive) app.repository.current.value?.database?.transactions?.mapTo(HashSet()) { transaction -> transaction.id } else null
+            // When the copy on screen was written, to tell whether "since last night" is true of what it lacked.
+            val previousLastSyncAt = app.repository.current.value?.database?.lastSyncAt ?: ""
             val data = app.repository.syncFromDrive(token)
-            announceNewFromSync(idsBefore, data.database)
+            announceNewFromSync(idsBefore, previousLastSyncAt, data.database)
             mutableHasSyncedThisSession.value = true
             mutableDownloadLooksIncomplete.value = false
             mutableNeedsSignIn.value = false
@@ -505,11 +518,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
      * A sync landed while the app is on screen and brought transactions that weren't there before it: a light
      * tick, and "6 new since last night" at the top of the pages for a few seconds.
      */
-    private fun announceNewFromSync(idsBefore: Set<String>?, database: Database) {
+    private fun announceNewFromSync(idsBefore: Set<String>?, previousLastSyncAt: String, database: Database) {
         if (!isOnScreen) return
         val brought = idsBroughtBySync(idsBefore, database.transactions.map { transaction -> transaction.id })
         if (brought.isEmpty()) return
-        val text = syncBroughtNewText(brought.size, database.lastSyncAt, Instant.now(), ZoneId.systemDefault())
+        val text = syncBroughtNewText(brought.size, database.lastSyncAt, previousLastSyncAt, Instant.now(), ZoneId.systemDefault())
         mutableSyncNotice.value = SyncLandedNotice(text, SystemClock.elapsedRealtime())
         syncTickEvents.tryEmit(Unit)
     }
@@ -704,16 +717,26 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
      * so that is said before the camera opens, the same words the share path uses.
      */
     fun snapReceipt() {
+        // A second tap while the first is still working would make the photo file again under the first camera.
+        if (snapInProgress) return
+        snapInProgress = true
         viewModelScope.launch {
             when (app.preferences.values.first().rememberedSource) {
-                RememberedSource.DEMO -> return@launch say("In the demo, nothing is uploaded.")
-                RememberedSource.NONE -> return@launch say("Connect Google Drive to upload receipts.")
+                RememberedSource.DEMO -> {
+                    snapInProgress = false
+                    return@launch say("In the demo, nothing is uploaded.")
+                }
+                RememberedSource.NONE -> {
+                    snapInProgress = false
+                    return@launch say("Connect Google Drive to upload receipts.")
+                }
                 RememberedSource.DRIVE -> Unit
             }
 
             val photo = try {
                 withContext(Dispatchers.IO) { app.screenshots.newReceiptPhotoFile() }
             } catch (_: IOException) {
+                snapInProgress = false
                 return@launch say("There isn't room on this phone for the photo.")
             }
             // The same FileProvider the PDF reports are shared through (res/xml/report_file_paths.xml).
@@ -721,13 +744,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** The activity has opened the camera app for [receiptCamera], so it isn't opened twice. */
+    /** The activity has opened the camera app for [receiptCamera], so it isn't opened twice. (The snap is still in progress until the photo comes back.) */
     fun onReceiptCameraOpened() {
         mutableReceiptCamera.value = null
     }
 
     /** No camera app on the phone can take the photo: the empty file is deleted and that is said. */
     fun onNoCameraApp() {
+        snapInProgress = false
         mutableReceiptCamera.value = null
         viewModelScope.launch(Dispatchers.IO) { app.screenshots.discardReceiptPhoto() }
         say("There's no camera app on this phone for FinTrack to use.")
@@ -745,6 +769,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 app.screenshots.stageReceiptPhoto(saved, takenAt = LocalDateTime.now())
             } catch (_: IOException) {
                 say("The photo couldn't be kept. Try again.")
+            } finally {
+                snapInProgress = false // the camera is done either way, so Snap a receipt works again
             }
         }
     }
@@ -993,15 +1019,23 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     /**
      * The app left the screen (not a rotation, not the fingerprint prompt): what's loaded now counts as
      * seen, so next time only what arrives after it is marked New. It is written to the phone straight away,
-     * in case Android closes the app meanwhile.
+     * in case Android closes the app meanwhile. Only when the New marks were actually shown since the last
+     * save: a visit that stopped at the unlock prompt marks nothing as seen.
      */
     fun onAppLeft() {
         isOnScreen = false
+        if (!shouldSaveSeenOnLeave(newMarksWereShown)) return
+        newMarksWereShown = false
         val database = app.repository.current.value?.database ?: return
         val seen = SeenTransactions(database.source, database.transactions.mapTo(HashSet()) { transaction -> transaction.id })
         seenWhenLeft = seen
         leftAtMs = SystemClock.elapsedRealtime()
         viewModelScope.launch(Dispatchers.IO) { app.seenTransactions.write(seen) }
+    }
+
+    /** Overview or Activity is on screen with data ready and the app unlocked: the New marks were shown. */
+    fun onNewMarksShown() {
+        newMarksWereShown = true
     }
 
     /**

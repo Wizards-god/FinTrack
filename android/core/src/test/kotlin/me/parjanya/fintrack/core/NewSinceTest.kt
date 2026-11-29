@@ -10,6 +10,7 @@ import me.parjanya.fintrack.core.data.needsNewBaseline
 import me.parjanya.fintrack.core.data.newMarksClearOnReturn
 import me.parjanya.fintrack.core.data.newSinceYouLastLookedText
 import me.parjanya.fintrack.core.data.transactionIdsNewSince
+import me.parjanya.fintrack.core.data.shouldSaveSeenOnLeave
 import me.parjanya.fintrack.core.data.syncBroughtNewText
 import me.parjanya.fintrack.core.data.wasWrittenLastNight
 import org.junit.Assert.assertEquals
@@ -24,6 +25,9 @@ class NewSinceTest {
 
     // Sunday Nov 29, 2026, 8:30 am in Chicago.
     private val morning = Instant.parse("2026-11-29T14:30:00Z")
+
+    // The copy from the night before: written about 24 hours before this morning's.
+    private val lastNight = "2026-11-28T01:05:00-06:00"
 
     @Test
     fun `new ids are the ones that weren't seen`() {
@@ -68,8 +72,8 @@ class NewSinceTest {
 
     @Test
     fun `the nightly run at 1 am counts as last night`() {
-        assertEquals("6 new since last night", syncBroughtNewText(6, "2026-11-29T01:05:00-06:00", morning, chicago))
-        assertEquals("1 new since last night", syncBroughtNewText(1, "2026-11-29T01:05:00-06:00", morning, chicago))
+        assertEquals("6 new since last night", syncBroughtNewText(6, "2026-11-29T01:05:00-06:00", lastNight, morning, chicago))
+        assertEquals("1 new since last night", syncBroughtNewText(1, "2026-11-29T01:05:00-06:00", lastNight, morning, chicago))
         // Late in the evening before is still last night; so is a run that only finished at 5:59 am.
         assertTrue(wasWrittenLastNight("2026-11-28T18:00:00-06:00", morning, chicago))
         assertTrue(wasWrittenLastNight("2026-11-29T05:59:00-06:00", morning, chicago))
@@ -78,12 +82,12 @@ class NewSinceTest {
     @Test
     fun `any other time is the latest sync`() {
         // Yesterday afternoon, two nights ago, and this morning after 6.
-        assertEquals("6 new from the latest sync", syncBroughtNewText(6, "2026-11-28T15:00:00-06:00", morning, chicago))
-        assertEquals("6 new from the latest sync", syncBroughtNewText(6, "2026-11-28T01:05:00-06:00", morning, chicago))
-        assertEquals("6 new from the latest sync", syncBroughtNewText(6, "2026-11-29T06:00:00-06:00", morning, chicago))
+        assertEquals("6 new from the latest sync", syncBroughtNewText(6, "2026-11-28T15:00:00-06:00", lastNight, morning, chicago))
+        assertEquals("6 new from the latest sync", syncBroughtNewText(6, "2026-11-28T01:05:00-06:00", lastNight, morning, chicago))
+        assertEquals("6 new from the latest sync", syncBroughtNewText(6, "2026-11-29T06:00:00-06:00", lastNight, morning, chicago))
         // No readable time says nothing about the night.
-        assertEquals("6 new from the latest sync", syncBroughtNewText(6, "", morning, chicago))
-        assertEquals("", syncBroughtNewText(0, "2026-11-29T01:05:00-06:00", morning, chicago))
+        assertEquals("6 new from the latest sync", syncBroughtNewText(6, "", lastNight, morning, chicago))
+        assertEquals("", syncBroughtNewText(0, "2026-11-29T01:05:00-06:00", lastNight, morning, chicago))
     }
 
     @Test
@@ -103,5 +107,37 @@ class NewSinceTest {
         assertTrue(wasWrittenLastNight("2026-11-29T01:05:00-06:00", justAfterTheRun, chicago))
         // A time stamped after now is not believed.
         assertFalse(wasWrittenLastNight("2026-11-29T02:00:00-06:00", justAfterTheRun, chicago))
+    }
+
+    @Test
+    fun `a copy from three days ago does not make the new ones last night's`() {
+        val threeDaysOld = "2026-11-26T01:05:00-06:00"
+        assertEquals("18 new from the latest sync", syncBroughtNewText(18, "2026-11-29T01:05:00-06:00", threeDaysOld, morning, chicago))
+    }
+
+    @Test
+    fun `a copy from the night before keeps the since last night wording`() {
+        assertEquals("4 new since last night", syncBroughtNewText(4, "2026-11-29T01:05:00-06:00", "2026-11-28T01:05:00-06:00", morning, chicago))
+        // Just inside the 27 hours, and just outside.
+        assertEquals("4 new since last night", syncBroughtNewText(4, "2026-11-29T01:05:00-06:00", "2026-11-27T22:10:00-06:00", morning, chicago))
+        assertEquals("4 new from the latest sync", syncBroughtNewText(4, "2026-11-29T01:05:00-06:00", "2026-11-27T21:50:00-06:00", morning, chicago))
+    }
+
+    @Test
+    fun `a missing or unreadable previous time is not trusted`() {
+        assertEquals("4 new from the latest sync", syncBroughtNewText(4, "2026-11-29T01:05:00-06:00", "", morning, chicago))
+        assertEquals("4 new from the latest sync", syncBroughtNewText(4, "2026-11-29T01:05:00-06:00", "not a time", morning, chicago))
+    }
+
+    @Test
+    fun `a previous copy newer than the new one is not trusted`() {
+        assertEquals("4 new from the latest sync", syncBroughtNewText(4, "2026-11-29T01:05:00-06:00", "2026-11-29T03:00:00-06:00", morning, chicago))
+    }
+
+    @Test
+    fun `leaving saves the seen list only when the New marks were shown`() {
+        // Locked and cancelled, or opened only to add a note: nothing was drawn, so nothing is saved.
+        assertFalse(shouldSaveSeenOnLeave(marksWereShown = false))
+        assertTrue(shouldSaveSeenOnLeave(marksWereShown = true))
     }
 }

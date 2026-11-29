@@ -11,6 +11,7 @@
 package me.parjanya.fintrack.core.data
 
 import me.parjanya.fintrack.core.format.parseTimestamp
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
@@ -73,16 +74,31 @@ fun idsBroughtBySync(idsBefore: Collection<String>?, idsAfter: Collection<String
 
 /**
  * The line shown when a sync lands with new transactions: "6 new since last night" when the nightly run
- * wrote the data last night (between 6 pm yesterday and 6 am today, on this phone's clock), otherwise
- * "6 new from the latest sync". Empty when there is nothing new.
+ * wrote the data last night (between 6 pm yesterday and 6 am today, on this phone's clock) AND the copy that
+ * was on screen before was itself from the night before, otherwise "6 new from the latest sync". Without the
+ * second check a phone that was off for three days would call three nights of transactions "last night's".
+ * Empty when there is nothing new.
  *
- * @param lastSyncAt when the nightly run wrote the data (meta.json's updated, Database.lastSyncAt)
+ * @param lastSyncAt when the nightly run wrote the new data (meta.json's updated, Database.lastSyncAt)
+ * @param previousLastSyncAt the same for the copy that was on screen before; empty or unreadable counts as old
  * @param now the moment it landed
  * @param zone this phone's time zone
  */
-fun syncBroughtNewText(count: Int, lastSyncAt: String, now: Instant, zone: ZoneId): String {
+fun syncBroughtNewText(count: Int, lastSyncAt: String, previousLastSyncAt: String, now: Instant, zone: ZoneId): String {
     if (count <= 0) return ""
-    return if (wasWrittenLastNight(lastSyncAt, now, zone)) "$count new since last night" else "$count new from the latest sync"
+    val isFromLastNight = wasWrittenLastNight(lastSyncAt, now, zone) && previousCopyWasRecent(lastSyncAt, previousLastSyncAt, zone)
+    return if (isFromLastNight) "$count new since last night" else "$count new from the latest sync"
+}
+
+/** The previous copy may be this much older than the new one for "since last night" to still be true (a night, with some slack). */
+private const val PREVIOUS_COPY_RECENT_HOURS = 27L
+
+/** True when [previousLastSyncAt] was written no more than about a night before [lastSyncAt]. */
+private fun previousCopyWasRecent(lastSyncAt: String, previousLastSyncAt: String, zone: ZoneId): Boolean {
+    val written = parseTimestamp(lastSyncAt, zone) ?: return false
+    val previous = parseTimestamp(previousLastSyncAt, zone) ?: return false
+    val gap = Duration.between(previous, written)
+    return !gap.isNegative && gap <= Duration.ofHours(PREVIOUS_COPY_RECENT_HOURS)
 }
 
 /** True when [lastSyncAt] falls between 6 pm yesterday and 6 am today in [zone], and not after [now]. */
@@ -94,3 +110,10 @@ fun wasWrittenLastNight(lastSyncAt: String, now: Instant, zone: ZoneId): Boolean
     val nightEnd = today.atTime(NIGHT_ENDS).atZone(zone).toInstant()
     return !written.isBefore(nightStart) && written.isBefore(nightEnd)
 }
+
+/**
+ * True when leaving the app should save what's loaded as seen: only if the New marks were actually drawn
+ * (Overview or Activity on screen, data ready, app unlocked) since the last save. Otherwise a visit that
+ * stopped at the unlock prompt, or only added a note, would mark transactions as seen that were never shown.
+ */
+fun shouldSaveSeenOnLeave(marksWereShown: Boolean): Boolean = marksWereShown
