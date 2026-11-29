@@ -23,9 +23,11 @@ sealed interface Route {
      * @param category when set, Activity opens already filtered to this category
      * @param query when set, Activity opens with these filters, written as the website writes them in
      *   its address ("cat=Shopping&q=month%3A2026-10"); see ui/screens/activity/SavedSearches.kt
+     * @param onlyNew when true, Activity opens showing only the transactions that are new since you last
+     *   looked (Overview's "12 new since you last looked"), from every month
      */
     @Serializable
-    data class Activity(val category: String? = null, val query: String? = null) : Route
+    data class Activity(val category: String? = null, val query: String? = null, val onlyNew: Boolean = false) : Route
 
     @Serializable
     data object Insights : Route

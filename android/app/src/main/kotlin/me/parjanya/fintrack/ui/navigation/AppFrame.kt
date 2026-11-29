@@ -1,5 +1,6 @@
 // The frame around the pages once a database is loaded: the pages themselves, the tab bar floating
-// over their bottom edge, and the sheet with a transaction's details.
+// over their bottom edge, and the sheet with a transaction's details. It also hands every page the
+// notices for its top and the transactions to mark New.
 
 package me.parjanya.fintrack.ui.navigation
 
@@ -60,6 +61,7 @@ import me.parjanya.fintrack.SyncStatus
 import me.parjanya.fintrack.core.data.AppSettings
 import me.parjanya.fintrack.core.data.Database
 import me.parjanya.fintrack.core.data.FailedEdit
+import me.parjanya.fintrack.core.format.BannerPart
 import me.parjanya.fintrack.core.finance.activeAnomalies
 import me.parjanya.fintrack.ui.screens.ask.AskScreen
 import me.parjanya.fintrack.ui.screens.compare.CompareScreen
@@ -72,7 +74,9 @@ import java.time.LocalDate
 import me.parjanya.fintrack.export.ExportSheet
 import me.parjanya.fintrack.data.PreferenceValues
 import me.parjanya.fintrack.ui.components.FloatingTabBar
+import me.parjanya.fintrack.ui.components.Banner
 import me.parjanya.fintrack.ui.components.LocalBanners
+import me.parjanya.fintrack.ui.components.LocalNewTransactionIds
 import me.parjanya.fintrack.ui.components.pageBanners
 import me.parjanya.fintrack.ui.components.rememberIsOnline
 import java.time.Instant
@@ -100,6 +104,9 @@ private val BOTTOM_FADE_ABOVE_TAB_BAR = 28.dp
 private const val ONE_MINUTE_MS = 60_000L
 
 private const val BOTTOM_FADE_SOLID_FROM = 0.62f
+
+/** How long "6 new since last night" stays at the top of the pages, unless the page changes first. */
+private const val SYNC_NOTICE_SHOWS_FOR_MS = 8_000L
 
 /**
  * Everything waiting on you: flagged transactions, receipts that never matched, card stretches
@@ -219,6 +226,27 @@ fun AppFrame(
     // "Uploading screenshots, 2 of 5" shows at the top of every page while files are going up.
     val progress = uploadProgress
     val bannersWithProgress = if (progress == null) banners else banners + uploadingBanner(progress)
+
+    // "6 new since last night": a sync just landed with new transactions. It sits first, for about eight
+    // seconds, or until you move to another page, and has no button: it only says what happened.
+    val syncNotice by viewModel.syncNotice.collectAsStateWithLifecycle()
+    val currentEntryId = navController.currentBackStackEntryAsState().value?.id
+    var syncNoticePageId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(syncNotice) {
+        val notice = syncNotice ?: return@LaunchedEffect
+        syncNoticePageId = currentEntryId
+        delay(SYNC_NOTICE_SHOWS_FOR_MS)
+        viewModel.dismissSyncNotice(notice)
+    }
+    LaunchedEffect(currentEntryId) {
+        val notice = syncNotice ?: return@LaunchedEffect
+        if (syncNoticePageId != null && currentEntryId != syncNoticePageId) viewModel.dismissSyncNotice(notice)
+    }
+    val shownNotice = syncNotice
+    val pageNotices = if (shownNotice == null) bannersWithProgress else listOf(Banner(parts = listOf(BannerPart(shownNotice.text, isBold = true)))) + bannersWithProgress
+
+    // The transactions that arrived since you last looked, marked New on every page (NewMarks.kt).
+    val newTransactionIds by viewModel.newTransactionIds.collectAsStateWithLifecycle()
     val page = PageContext(
         database = ready.database,
         settings = ready.settings,
@@ -250,7 +278,7 @@ fun AppFrame(
         if (pendingLink != null) {
             // An Activity link that carries filters opens fresh on top of the page you're on, as a
             // link on a page does; a plain one (the shortcut) brings the tab back as you left it.
-            val carriesFilters = pendingLink is Route.Activity && (pendingLink.category != null || !pendingLink.query.isNullOrEmpty())
+            val carriesFilters = pendingLink is Route.Activity && (pendingLink.category != null || !pendingLink.query.isNullOrEmpty() || pendingLink.onlyNew)
             navController.open(pendingLink, fromTabBar = !carriesFilters)
             onLinkOpened()
         }
@@ -267,7 +295,8 @@ fun AppFrame(
         CompositionLocalProvider(
             LocalBottomClearance provides tabBarClearance,
             LocalAmountsHidden provides preferences.amountsHidden,
-            LocalBanners provides bannersWithProgress,
+            LocalBanners provides pageNotices,
+            LocalNewTransactionIds provides newTransactionIds,
         ) {
             NavHost(
                 navController = navController,
@@ -287,7 +316,7 @@ fun AppFrame(
                 composable<Route.Spendable> { SpendableScreen(page) }
                 composable<Route.Activity> { entry ->
                     val route = entry.toRoute<Route.Activity>()
-                    ActivityScreen(page, startCategory = route.category, startQuery = route.query)
+                    ActivityScreen(page, startCategory = route.category, startQuery = route.query, startOnlyNew = route.onlyNew)
                 }
                 composable<Route.Insights> { InsightsScreen(page) }
                 composable<Route.Flow> { FlowScreen(page) }

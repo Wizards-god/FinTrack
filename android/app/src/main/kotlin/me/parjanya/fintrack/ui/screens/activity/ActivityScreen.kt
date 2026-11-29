@@ -1,5 +1,8 @@
 // Activity: every transaction, newest first, grouped by day, with search, filters and saved searches
 // (SavedSearches.kt). The same page as the website's (public/js/views/activity.js).
+//
+// Opened from Overview's "12 new since you last looked", it shows only those (from every month), with a
+// "New since you last looked" chip that goes back to everything. The website has no such list.
 
 package me.parjanya.fintrack.ui.screens.activity
 
@@ -57,6 +60,7 @@ import me.parjanya.fintrack.ui.components.Card
 import me.parjanya.fintrack.ui.components.Chip
 import me.parjanya.fintrack.ui.components.EmptyState
 import me.parjanya.fintrack.ui.components.FinTrackScreen
+import me.parjanya.fintrack.ui.components.LocalNewTransactionIds
 import me.parjanya.fintrack.ui.components.PeriodPicker
 import me.parjanya.fintrack.ui.components.SentencePart
 import me.parjanya.fintrack.ui.components.SentenceWithAmounts
@@ -113,11 +117,17 @@ private fun hasCategory(transaction: Transaction, category: String): Boolean {
  * @param startCategory when Activity is opened from a category's bar on Overview, the category to show
  * @param startQuery when Activity is opened from a link (an Ask answer, a merchant's page…), its filters
  *   as the website writes them ("cat=Shopping&q=month%3A2026-10"); it wins over [startCategory]
+ * @param startOnlyNew opened from "12 new since you last looked": only the new transactions, from every month
  */
 @Composable
-fun ActivityScreen(page: PageContext, startCategory: String?, startQuery: String? = null) {
+fun ActivityScreen(page: PageContext, startCategory: String?, startQuery: String? = null, startOnlyNew: Boolean = false) {
     val database = page.database
     val period = page.periodSelection.period
+
+    // Only the transactions that are new since you last looked, before any other filter. Not part of the
+    // website's query text (the website has no such list), so it is never in a saved search.
+    var onlyNew by rememberSaveable { mutableStateOf(startOnlyNew) }
+    val newIds = LocalNewTransactionIds.current
 
     // Every filter, kept as the website's query text so it survives rotation and matches saved searches.
     var filtersQuery by rememberSaveable {
@@ -138,10 +148,12 @@ fun ActivityScreen(page: PageContext, startCategory: String?, startQuery: String
     // The search box speaks the website's search language: words, "phrases", cat:food, >50, on:2026-09-05…
     val parsedSearch = remember(search) { parseSearch(search) }
 
-    val shown = remember(database, period, parsedSearch, category, typeFilter, flaggedOnly, hideTransfers, accountId) {
+    val shown = remember(database, period, parsedSearch, category, typeFilter, flaggedOnly, hideTransfers, accountId, onlyNew, newIds) {
         database.transactions.filter { transaction ->
-            // A search with a date in it (on:, from:, to:, month:) looks through every month.
-            (parsedSearch.usesDates || isInPeriod(transaction, period)) &&
+            (!onlyNew || transaction.id in newIds) &&
+                // A search with a date in it (on:, from:, to:, month:) looks through every month, and so do
+                // the new ones (yesterday's can be last month's on the 1st).
+                (onlyNew || parsedSearch.usesDates || isInPeriod(transaction, period)) &&
                 (accountId.isEmpty() || transaction.accountId == accountId) &&
                 (category == null || hasCategory(transaction, category)) &&
                 (typeFilter.kinds == null || transaction.parts.any { part -> part.kind in typeFilter.kinds }) &&
@@ -208,6 +220,8 @@ fun ActivityScreen(page: PageContext, startCategory: String?, startQuery: String
         item(key = "search-tips") { SearchTipsCard() }
         item(key = "filters") {
             FilterChips(
+                onlyNew = onlyNew,
+                onClearOnlyNew = { onlyNew = false },
                 accountName = if (accountId.isNotEmpty()) database.accountName(accountId) else null,
                 onPickAccount = { openPicker = PICK_ACCOUNT },
                 category = category,
@@ -227,10 +241,10 @@ fun ActivityScreen(page: PageContext, startCategory: String?, startQuery: String
         item(key = "summary") {
             // When the list reaches outside the month shown at the top, say why (as the website does).
             val dateTerm = parsedSearch.terms.firstOrNull { term -> term.field == SearchField.DATE }
-            val reachSuffix = if (dateTerm != null && period is Period.Month) {
-                " · Searching all months because of ${dateTerm.operator}:"
-            } else {
-                ""
+            val reachSuffix = when {
+                dateTerm != null && period is Period.Month -> " · Searching all months because of ${dateTerm.operator}:"
+                onlyNew && period is Period.Month -> " · New ones from every month"
+                else -> ""
             }
             val summaryParts = mutableListOf(
                 SentencePart("${countOf(shown.size, "transaction")} · "),
@@ -278,7 +292,11 @@ fun ActivityScreen(page: PageContext, startCategory: String?, startQuery: String
 
         if (days.isEmpty()) {
             item(key = "empty") {
-                Card { EmptyState(title = "Nothing matches", message = "Try another month, or clear a filter.") }
+                if (onlyNew && newIds.isEmpty()) {
+                    Card { EmptyState(title = "Nothing new", message = "Nothing has arrived since you last looked.") }
+                } else {
+                    Card { EmptyState(title = "Nothing matches", message = "Try another month, or clear a filter.") }
+                }
             }
         }
 
@@ -390,6 +408,8 @@ private fun SearchField(text: String, onTextChange: (String) -> Unit) {
 /** The row of filter chips under the search box. It scrolls sideways when it doesn't fit. */
 @Composable
 private fun FilterChips(
+    onlyNew: Boolean,
+    onClearOnlyNew: () -> Unit,
     accountName: String?,
     onPickAccount: () -> Unit,
     category: String?,
@@ -407,6 +427,10 @@ private fun FilterChips(
             .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        // Opened from "12 new since you last looked": this chip says so, and tapping it shows everything again.
+        if (onlyNew) {
+            Chip(text = "New since you last looked", icon = FinTrackIcons.Close, isSelected = true, onClick = onClearOnlyNew)
+        }
         // Account and category: a chip that opens the list to pick from (the website's two menus),
         // showing the choice when one is made. The list's first row clears it.
         Chip(

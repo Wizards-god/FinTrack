@@ -79,6 +79,11 @@ it at the end of each step, not only at the end of a session. What the app is an
   summary's lock-screen rule, its own switch (on to begin with) and channel in Accounts, a sample, and tapping
   opens Compare. Sent by the 5 am sync or the first sync in the app, once per month, up to the 7th, never in the
   demo. Words and the "is it due" rule in core/notify/MonthlyRecap.kt: 167 tests in 33 suites. Built and
+- New since you last looked, and the sync tick (Nov 29, branch `feat/new-since`): the transaction ids seen when
+  the app last left the screen are kept on the phone; new ones get a New pill on their row and Overview says
+  "12 new since you last looked", opening Activity with only those. A sync that lands while the app is open with
+  new transactions gives a haptic tick and "6 new since last night" (or "from the latest sync") at the top of
+  the page for about 8 seconds. The logic and words are in `core/data/NewSince.kt` (NewSinceTest). Built and
   core-tested, not yet compiled or tried on the phone.
 - Lock FinTrack (fingerprint / face / PIN, 60 s grace, blank Recents), Export a PDF (Share or Download),
   the verse at the foot of every page (exported from public/js/data/verses.js at build time).
@@ -140,6 +145,12 @@ it at the end of each step, not only at the end of a session. What the app is an
       (with the phone's Hide content on and off, and Hide amounts), tapping it opens Compare on September vs
       October with September first, the "Monthly recap" channel in the phone's settings, the switch asking for
       notifications when turned back on, and the real one arriving on Dec 1 (once, not again at the next sync).
+- [ ] New since you last looked and the sync tick (Nov 29) are core-tested, not compiled or tried on the phone.
+      Worth a look there: leave the app for a minute, let a sync bring something (or wait for the next night),
+      come back and check the New pills and Overview's line, and that Activity opened from it shows only those
+      and its chip clears it; that rotating or a quick trip to Drive and back keeps the marks; that Sync now with
+      something new gives one tick and the "6 new since last night" notice, which goes after about 8 seconds or
+      on changing page; and that the first sync after signing in gives neither.
 
 ## Code review (Nov 24)
 
