@@ -4,7 +4,7 @@
   "description": "ESLint for the website's code (public/). From this folder: npm ci, then npm run lint.",
   "type": "module",
   "scripts": {
-    "lint": "cd ../.. && tools/lint/node_modules/.bin/eslint -c tools/lint/eslint.config.js public"
+    "lint": "cd ../.. && node tools/lint/node_modules/eslint/bin/eslint.js -c tools/lint/eslint.config.js public"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
