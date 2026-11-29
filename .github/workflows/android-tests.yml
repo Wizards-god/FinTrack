@@ -1,10 +1,11 @@
 # Runs every test of the Android app: the core tests (the records and all the money logic), the parity
-# tests that check the Kotlin against the website's own code on main, and the app module's unit tests.
+# tests that check the Kotlin against the website's own code (public/ and sync/, in the same checkout),
+# and the app module's unit tests.
 #
 # Two ways in:
-#   - the release (release.yml) calls it first, and builds nothing unless every test passes;
-#   - a push to any other branch with the app on it, or a pull request into android, runs it on its own,
-#     so a branch shows whether its tests pass long before it reaches android.
+#   - on main, the release (release.yml) calls it first, and builds nothing unless every test passes;
+#   - a push to any other branch, or a pull request, runs it on its own when it changes the app or the
+#     website code the parity tests read, so a branch shows whether its tests pass before it reaches main.
 # It never builds or publishes an APK and needs no secrets.
 
 name: Android tests
@@ -12,11 +13,24 @@ name: Android tests
 on:
   workflow_call:
   push:
-    # A push to android runs these through release.yml, so not twice; Dependabot's branches get them
-    # from their pull request into android.
-    branches-ignore: [android, "dependabot/**"]
+    # A push to main runs these through release.yml, so not twice; Dependabot's branches get them
+    # from their pull request.
+    branches-ignore: [main, "dependabot/**"]
+    paths:
+      # The app itself, and the website code its parity tests check it against.
+      - "android/**"
+      - "public/js/**"
+      - "public/demo/**"
+      - "sync/**"
+      - ".github/workflows/android-tests.yml"
   pull_request:
-    branches: [android]
+    paths:
+      # The app itself, and the website code its parity tests check it against.
+      - "android/**"
+      - "public/js/**"
+      - "public/demo/**"
+      - "sync/**"
+      - ".github/workflows/android-tests.yml"
   workflow_dispatch:
 
 permissions:
@@ -30,11 +44,6 @@ jobs:
     steps:
       - name: Check out the code
         uses: actions/checkout@v7
-
-      # The parity tests check the app against the website's code, which is on main
-      # (core/build.gradle.kts unpacks it from origin/main).
-      - name: Fetch the website from main
-        run: git fetch --depth=1 origin +refs/heads/main:refs/remotes/origin/main
 
       - name: Set up Java
         uses: actions/setup-java@v6
@@ -63,17 +72,15 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
         # Gradle's open-source cache (MIT), not its default commercial one, which would mean accepting
-        # Gradle's Terms of Use. It is saved by runs on android, the app's branch (by default only the
-        # repository's default branch, main, saves one, and main never runs Gradle); others only read it.
+        # Gradle's Terms of Use. Runs on main save it; other branches and pull requests only read it.
         with:
           cache-provider: basic
-          cache-read-only: ${{ github.ref != 'refs/heads/android' }}
 
       # "test" is every module's tests: :core:test (core and parity) and the app's unit tests (:app:test).
       # --continue runs them all and reports every failure, not just the first.
       - name: Run every test
         working-directory: android
-        run: bash ./gradlew test --continue -Pfintrack.websiteRef=origin/main
+        run: bash ./gradlew test --continue
 
       # Checks, without building anything, that a release build on the PC still runs the tests first
       # (app/build.gradle.kts): its plan has to include both test tasks.

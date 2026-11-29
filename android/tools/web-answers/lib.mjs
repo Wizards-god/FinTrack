@@ -6,8 +6,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-// The website lives on the main branch, not next to the app: Gradle unpacks a copy of it and names
-// the folder in FINTRACK_WEBSITE (see core/build.gradle.kts, fetchWebsite).
+// Gradle copies the parts of the website the tests need (from public/ and sync/ at the top of the
+// repository, or from another commit with -Pfintrack.websiteRef) and names the folder in FINTRACK_WEBSITE
+// (see core/build.gradle.kts, fetchWebsite).
 const REPO = process.env.FINTRACK_WEBSITE || join(HERE, '..', '..', 'core', 'build', 'website');
 const WEB_JS = join(REPO, 'public', 'js');
 const DEMO = join(REPO, 'public', 'demo');

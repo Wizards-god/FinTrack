@@ -1,7 +1,7 @@
 // New builds from GitHub Releases: reading GitHub's answer about the newest release, deciding whether to
 // offer it, and the checks a download has to pass before Android is asked to install it.
 //
-// Every push to the android branch publishes a release (.github/workflows/release.yml): tag android-build-N,
+// Every push to main that changes the app publishes a release (.github/workflows/release.yml): tag android-build-N,
 // named "FinTrack for Android, build N", with one file, FinTrack-N.apk, and GitHub's own sha256 of that file.
 // The app's versionCode is N (app/build.gradle.kts), so comparing the two numbers says whether the release is
 // newer than what's on the phone. A build made on the PC is versionCode 1.

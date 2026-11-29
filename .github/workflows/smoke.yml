@@ -1,11 +1,16 @@
-# Opens every page of the website's demo in a headless browser on every push and pull request, and
+# Opens every page of the website's demo in a headless browser on every push and pull request that touches
+# the website, and
 # fails on errors, broken pages or accessibility problems (tests/smoke/smoke.spec.js says exactly what).
 # Needs no accounts or secrets: the demo is made-up data and nothing outside this site is contacted.
 name: Smoke test
 
 on:
   push:
+    # Changes to the Android app alone don't touch the website (android-tests.yml checks those).
+    paths-ignore: ["android/**", ".github/workflows/android-*.yml", ".github/workflows/release.yml"]
   pull_request:
+    # Changes to the Android app alone don't touch the website (android-tests.yml checks those).
+    paths-ignore: ["android/**", ".github/workflows/android-*.yml", ".github/workflows/release.yml"]
 
 permissions:
   contents: read

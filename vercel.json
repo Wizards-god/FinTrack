@@ -2,6 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "outputDirectory": "public",
+  "ignoreCommand": "git diff --quiet ${VERCEL_GIT_PREVIOUS_SHA:-HEAD^} HEAD -- public vercel.json",
   "rewrites": [
     { "source": "/:page(overview|spendable|activity|insights|flow|accounts|ask|review|merchant|compare|year|streaks|subscriptions)", "destination": "/index.html" },
     { "source": "/about", "destination": "/about.html" },

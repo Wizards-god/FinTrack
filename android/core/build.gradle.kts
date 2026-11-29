@@ -27,25 +27,39 @@ dependencies {
 }
 
 /*
- * The website lives on the main branch, so it isn't in this checkout. The tests still check the
- * Kotlin against the website's own code, so before they run Gradle unpacks the parts they need
- * (public/js, public/demo and sync/) from the main branch into build/website, with git.
- * The branch can be changed with -Pfintrack.websiteRef=... (the default is origin/main).
+ * The tests check the Kotlin against the website's own code, which sits next to the app in this
+ * repository (public/ and sync/ at its top). Before they run, Gradle copies the parts they need
+ * (public/js, public/demo and sync/) into build/website, so the tests always use the website exactly
+ * as it is in this checkout, uncommitted changes included.
+ *
+ * To check against another commit or branch instead (say, a website change on its way), pass
+ * -Pfintrack.websiteRef=<branch or commit>: the same parts are then taken from it with git archive.
  */
-val websiteRef = (project.findProperty("fintrack.websiteRef") as String?) ?: "origin/main"
+val websiteRef = project.findProperty("fintrack.websiteRef") as String?
+val repositoryRoot = rootProject.file("..") // the repository's top folder, where public/ and sync/ are
 val websiteArchive = layout.buildDirectory.file("website.zip")
 val websiteFolder = layout.buildDirectory.dir("website")
 
 val archiveWebsite = tasks.register<Exec>("archiveWebsite") {
-    workingDir = rootProject.file("..") // the repository's root, where public/ sits on main
-    commandLine("git", "archive", "--format=zip", "-o", websiteArchive.get().asFile.absolutePath, websiteRef, "public/js", "public/demo", "sync")
+    // Only used with -Pfintrack.websiteRef (see above).
+    workingDir = repositoryRoot
+    commandLine("git", "archive", "--format=zip", "-o", websiteArchive.get().asFile.absolutePath, websiteRef ?: "HEAD", "public/js", "public/demo", "sync")
     outputs.file(websiteArchive)
     outputs.upToDateWhen { false } // cheap, and the branch may have moved on
 }
 
 val fetchWebsite = tasks.register<Sync>("fetchWebsite") {
-    dependsOn(archiveWebsite)
-    from(zipTree(websiteArchive))
+    if (websiteRef == null) {
+        // The website in this checkout, as it is on disk.
+        from(repositoryRoot) {
+            include("public/js/**", "public/demo/**", "sync/**")
+            // The private nightly runbook (kept out of git) and Python's caches aren't part of the website.
+            exclude("sync/NIGHTLY_SYNC.md", "**/__pycache__/**")
+        }
+    } else {
+        dependsOn(archiveWebsite)
+        from(zipTree(websiteArchive))
+    }
     into(websiteFolder)
 }
 
@@ -83,8 +97,9 @@ tasks.test {
 
 /**
  * The app carries its own copies of the website's demo data and verse list (app/src/main/assets), so
- * it builds without the website. After either changes on main, run "gradlew updateAppCopies" to
- * refresh them; WebsiteCopiesTest fails until then, so they can't drift apart unnoticed.
+ * the app's build never depends on the website. After either changes in public/, run
+ * "gradlew updateAppCopies" to refresh them; WebsiteCopiesTest fails until then, so they can't drift
+ * apart unnoticed.
  */
 val updateAppDemo = tasks.register<Sync>("updateAppDemo") {
     dependsOn(fetchWebsite)

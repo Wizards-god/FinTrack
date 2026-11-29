@@ -1,14 +1,15 @@
-# Checks the app's Kotlin code style with ktlint (android/.editorconfig has the rules) on every push to a
-# branch with the app on it, and on pull requests into android. It builds and publishes nothing.
+# Checks the app's Kotlin code style with ktlint (android/.editorconfig has the rules) on every push and
+# pull request that changes the app. It builds and publishes nothing.
 # A failure lists each problem with its file and line; "gradlew ktlintFormat" fixes most of them.
 name: Android code style
 
 on:
   push:
-    # Dependabot's branches get the check from their pull request into android.
+    # Dependabot's branches get the check from their pull request.
     branches-ignore: ["dependabot/**"]
+    paths: ["android/**", ".github/workflows/android-lint.yml"]
   pull_request:
-    branches: [android]
+    paths: ["android/**", ".github/workflows/android-lint.yml"]
 
 permissions:
   contents: read
@@ -25,11 +26,9 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
         # Gradle's open-source cache (MIT), not its default commercial one, which would mean accepting
-        # Gradle's Terms of Use. It is saved by runs on android, the app's branch (by default only the
-        # repository's default branch, main, saves one, and main never runs Gradle); others only read it.
+        # Gradle's Terms of Use. Runs on main save it; other branches and pull requests only read it.
         with:
           cache-provider: basic
-          cache-read-only: ${{ github.ref != 'refs/heads/android' }}
       - name: ktlint
         working-directory: android
         run: bash ./gradlew ktlintCheck

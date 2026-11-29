@@ -4,8 +4,7 @@ A native Android app for FinTrack, built for my Galaxy S26 Ultra on One UI 9. It
 `Drive/FinTrack/Database` the website reads, and shows it with Samsung's look: big titles that sit low
 enough to reach, rounded cards, a floating tab bar, a deep charcoal dark mode, and the phone's own font.
 
-It has the same pages and features as the website (described in the main README, on the `main`
-branch), and doesn't load any of the website's code: the money logic was translated to Kotlin, and
+It has the same pages and features as the website (described in the [main README](../README.md)), and doesn't load any of the website's code: the money logic was translated to Kotlin, and
 tests check that the two give the same answers (see *Tests*). This file is about what's particular to
 the phone.
 
@@ -433,7 +432,7 @@ gradlew.bat assembleRelease
 ```
 
 It runs every test first (see *Tests*), and a failing test stops the build, so it needs what the tests
-need: Node.js and Python, and the `main` branch fetched (`git fetch origin main`). To build without the
+need: Node.js and Python. To build without the
 tests, for example offline, add `-Pfintrack.skipReleaseTests=true`.
 
 The APK is `app/build/outputs/apk/release/app-release.apk`. It's the one to put on the phone: shrunk
@@ -448,11 +447,14 @@ Or open the `android` folder in Android Studio and press Run.
 
 ## Releases from GitHub
 
-Every push to the `android` branch runs `.github/workflows/release.yml`: it first runs every test
+Every push to `main` that changes the app runs `.github/workflows/release.yml`: it first runs every test
 (`.github/workflows/android-tests.yml`: core, parity and the app's unit tests), and only if they all
 pass builds the release APK and publishes it as a GitHub release named *FinTrack for Android, build N*
-(tag `android-build-N`). Each build's version is its run number (0.1.N, versionCode N), so it always
-installs over the last one. The repository is public (since Nov 27), so the releases are too, and the app
+(tag `android-build-N`). A push that only changes the website code the parity tests read runs the tests
+but builds nothing. Each build's number is one more than the newest `android-build-N` tag (version
+0.1.N, versionCode N), so it always installs over the last one. (Until Nov 29 the app lived on its own
+`android` branch and the number was the workflow's run number; counting from the tags carried on from
+build 11.) The repository is public (since Nov 27), so the releases are too, and the app
 can read them without a token.
 
 **Updating from inside the app.** When FinTrack opens or comes back to the front, it asks GitHub for the
@@ -514,13 +516,14 @@ gradlew.bat test
 
 That's every module's tests: `:core:test` (below) and the app module's unit tests
 (`:app:test`; it has none yet, so that part passes at once).
-GitHub runs the same on every push to a branch with the app on it, and on pull requests into
-`android` (`.github/workflows/android-tests.yml`), and the release runs them before it builds.
+GitHub runs the same on every push and pull request that changes the app or the website code the
+parity tests read (`.github/workflows/android-tests.yml`), and on `main` the release runs them before it builds.
 
 `:core` holds the records and every money sum, with no Android in it, so its tests run in seconds.
-Each test compares the Kotlin with **the website's own code**. The website isn't on this branch: before
-the tests, Gradle unpacks `public/js`, `public/demo` and `sync/` from the `main` branch into
-`core/build/website` (with `git archive`; `-Pfintrack.websiteRef=...` picks another branch or commit if you need one), then runs
+Each test compares the Kotlin with **the website's own code**, which sits next to the app in this
+repository: before the tests, Gradle copies `public/js`, `public/demo` and `sync/` into
+`core/build/website`, exactly as they are in the checkout (`-Pfintrack.websiteRef=<branch or commit>`
+takes them from another commit instead, with `git archive`), then runs
 `tools/export-web-answers.mjs`, which loads the real modules from there, runs them on the demo
 data (and on small made-up databases built to reach the edge cases) with the clock frozen, and saves
 their answers in `core/build/web-answers/`. The tests recompute everything in Kotlin and check it

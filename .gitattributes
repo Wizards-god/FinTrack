@@ -2,3 +2,7 @@
 # GitHub's Linux machines, and Windows batch files can misread labels and "goto" with Unix line endings.
 android/gradlew text eol=lf
 *.bat text eol=crlf
+
+# The app's copies of the website's demo data and verse list are written by "gradlew updateAppCopies"
+# with Unix line endings; keeping them that way on every computer stops them showing as changed.
+android/app/src/main/assets/** text eol=lf

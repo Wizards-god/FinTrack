@@ -1,6 +1,6 @@
 // The app carries its own copies of two things from the website, so it builds without the website:
 // the demo database (app/src/main/assets/demo) and the verse list (app/src/main/assets/verses.json).
-// These tests fail as soon as either differs from the website on the main branch, so the copies
+// These tests fail as soon as either differs from the website's own (in public/), so the copies
 // can't drift apart unnoticed. "gradlew updateAppCopies" refreshes them.
 
 package me.parjanya.fintrack.core

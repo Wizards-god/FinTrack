@@ -6,9 +6,8 @@ it at the end of each step, not only at the end of a session. What the app is an
 
 ## How to resume
 
-1. The work is on branch `android` (renamed from `claude/fintrack-android-native-80d82f` on Nov 24; the
-   owner wants every Android commit and push on `android`), in the worktree
-   `P:\Coding\GitHub\FinTrack\.claude\worktrees\fintrack-android-native-80d82f`. Open that folder.
+1. The app is in `android/` on `main`, next to the website (it had its own `android` branch until
+   Nov 29, when its history was merged into `main`). Work in any checkout of the repository.
 2. Read this file, then `git status` and `git log --oneline -5` to see what changed since.
 3. Build and test from `android/` with `JAVA_HOME` set to Android Studio's JDK:
    `JAVA_HOME="C:/Program Files/Android/Android Studio/jbr" ./gradlew :core:test :app:assembleRelease`
@@ -206,8 +205,8 @@ Not checked: whether Review's receipt summaries should blur under Hide amounts.
   already adapts to it.
 - The app doesn't load the website's code; it's a Kotlin port checked by tests against it. The app
   keeps its own copies of the demo and the verse list (refreshed by `gradlew updateAppCopies`, checked
-  by WebsiteCopiesTest), and the tests unpack the website from `main`.
-- Branches: `android` holds only the app (`android/`, the release workflow); the website is on `main`. (Owner, Nov 24.)
+  by WebsiteCopiesTest), and the tests read the website from the same checkout.
+- One branch: the app is in `android/` on `main`, next to the website. (Owner, Nov 29; from Nov 24 to 29 it had its own `android` branch.)
 - Dark mode is a deep charcoal (#121211) with a softer gold (#BFA16C), not true black: gold on black
   was too stark. The tab bar's highlight is a soft glow, and swiping back shrinks the page toward the
   middle and fades it only at the end (backSwipeExit in AppFrame.kt). (Owner's request, Nov 24.)

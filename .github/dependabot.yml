@@ -1,9 +1,6 @@
 # Dependabot: a weekly look for newer versions of the tools FinTrack uses, each offered as a pull request
 # to review (nothing is merged by itself). Minor and patch updates come grouped in one pull request per
 # kind, so it stays a few pull requests a week at most; a major version comes on its own.
-#
-# GitHub only reads this file from main, so the app's updates (on the android branch) are set up here
-# too, with target-branch: android.
 version: 2
 
 updates:
@@ -20,7 +17,7 @@ updates:
       dev-tools:
         update-types: [minor, patch]
 
-  # The website's GitHub Actions workflows.
+  # The GitHub Actions workflows: the website's and the app's.
   - package-ecosystem: github-actions
     directory: /
     schedule:
@@ -31,10 +28,9 @@ updates:
       actions:
         update-types: [minor, patch]
 
-  # The Android app's libraries and plugins (android/gradle/libs.versions.toml), on the android branch.
+  # The Android app's libraries and plugins (android/gradle/libs.versions.toml).
   - package-ecosystem: gradle
     directory: /android
-    target-branch: android
     schedule:
       interval: weekly
       day: monday
@@ -42,16 +38,4 @@ updates:
     open-pull-requests-limit: 5
     groups:
       android-libraries:
-        update-types: [minor, patch]
-
-  # The app's GitHub Actions workflows (release.yml), on the android branch.
-  - package-ecosystem: github-actions
-    directory: /
-    target-branch: android
-    schedule:
-      interval: weekly
-      day: monday
-      timezone: America/Chicago
-    groups:
-      android-actions:
         update-types: [minor, patch]

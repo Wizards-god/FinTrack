@@ -1,11 +1,15 @@
-# Runs the checks that need no accounts or secrets, on every push and pull request:
+# Runs the website's checks that need no accounts or secrets, on every push and pull request that touches it:
 # the validator's own tests, the demo database against the validator, a syntax check of every script,
 # and ESLint on the website's code.
 name: Check
 
 on:
   push:
+    # Changes to the Android app alone don't touch the website (android-tests.yml checks those).
+    paths-ignore: ["android/**", ".github/workflows/android-*.yml", ".github/workflows/release.yml"]
   pull_request:
+    # Changes to the Android app alone don't touch the website (android-tests.yml checks those).
+    paths-ignore: ["android/**", ".github/workflows/android-*.yml", ".github/workflows/release.yml"]
 
 permissions:
   contents: read

@@ -75,8 +75,8 @@ kotlin {
 }
 
 // The demo data (assets/demo) and the verse list (assets/verses.json) are the app's own copies of
-// the website's, kept in git so the app builds without the website. "gradlew updateAppCopies"
-// refreshes them from the main branch (core/build.gradle.kts).
+// the website's, kept in git so the app's build never depends on the website. "gradlew updateAppCopies"
+// refreshes them from public/ (core/build.gradle.kts).
 
 dependencies {
     implementation(project(":core"))

@@ -1,6 +1,8 @@
-# Builds the Android app on every push to the "android" branch and publishes the APK as a GitHub
-# release, ready to download and install on the phone. Every test runs first (android-tests.yml), and a
-# single failing test stops it: nothing is built or published.
+# Builds the Android app when a push to main changes it, and publishes the APK as a GitHub release,
+# ready to download and install on the phone (and offered by the app's own "new build" notice).
+# Every test runs first (android-tests.yml), and a single failing test stops it: nothing is built or
+# published. A push that only changes the website code the app's parity tests read still runs the tests,
+# but builds nothing, since the app itself is the same.
 #
 # The APK is signed with the same key as the builds made on the PC, kept as the repository secret
 # ANDROID_DEBUG_KEYSTORE (the base64 of ~/.android/debug.keystore), checked against its known SHA-1.
@@ -13,8 +15,16 @@ name: Android release
 
 on:
   push:
-    branches: [android]
-  workflow_dispatch: # also runnable by hand from the Actions tab
+    branches: [main]
+    paths:
+      - "android/**"
+      # The website code the parity tests check the app against.
+      - "public/js/**"
+      - "public/demo/**"
+      - "sync/**"
+      - ".github/workflows/release.yml"
+      - ".github/workflows/android-tests.yml"
+  workflow_dispatch: # runnable by hand from the Actions tab; it always builds
 
 permissions:
   contents: write # to create the release
@@ -32,14 +42,61 @@ jobs:
       contents: read
     uses: ./.github/workflows/android-tests.yml
 
+  # Whether this push changed the app itself (android/). Only then is there a new build to make.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      app: ${{ steps.check.outputs.app }}
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7
+
+      - name: Did the app change?
+        id: check
+        env:
+          BEFORE: ${{ github.event.before }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          # By hand, or when there's no earlier commit to compare with (a new branch, or a rewritten
+          # history), build to be safe.
+          if [ "$EVENT" != "push" ] || [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] \
+             || ! git fetch --quiet --depth=1 origin "$BEFORE"; then
+            echo "app=true" >> "$GITHUB_OUTPUT"
+            echo "No earlier commit to compare with: building."
+            exit 0
+          fi
+          if git diff --quiet "$BEFORE" "$GITHUB_SHA" -- android; then
+            echo "app=false" >> "$GITHUB_OUTPUT"
+            echo "android/ is unchanged since $BEFORE: tests only, no new build."
+          else
+            echo "app=true" >> "$GITHUB_OUTPUT"
+            echo "android/ changed since $BEFORE: building."
+          fi
+
   build:
-    needs: tests
+    needs: [tests, changes]
+    if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
     steps:
       - name: Check out the code
         uses: actions/checkout@v7
+
+      # The build number is the app's versionCode, so it must always go up: a phone refuses an update
+      # with a lower one. It is one more than the newest android-build-N tag, so it keeps counting from
+      # the last release whatever happens to this workflow's own run numbers.
+      - name: Work out the build number
+        id: number
+        run: |
+          latest=$(git ls-remote --tags origin 'refs/tags/android-build-*' \
+            | sed -E 's#.*refs/tags/android-build-([0-9]+)(\^\{\})?$#\1#' | sort -n | tail -1)
+          next=$(( ${latest:-0} + 1 ))
+          echo "number=$next" >> "$GITHUB_OUTPUT"
+          echo "Last release: build ${latest:-none}. This one: build $next."
 
       - name: Put the signing key in place
         env:
@@ -72,7 +129,7 @@ jobs:
           echo "Signing key SHA-1: $actual"
 
       # The runner comes with the Android SDK already; this accepts its licences and adds what the
-      # app is built against (compileSdk 37). (android-actions/setup-android asks for a package
+      # app is built against (compileSdk 37.2). (android-actions/setup-android asks for a package
       # Google no longer ships, so it isn't used.)
       - name: Get the Android SDK ready
         run: |
@@ -83,32 +140,29 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
         # Gradle's open-source cache (MIT), not its default commercial one, which would mean accepting
-        # Gradle's Terms of Use. It is saved by runs on android, the app's branch (by default only the
-        # repository's default branch, main, saves one, and main never runs Gradle); others only read it.
+        # Gradle's Terms of Use. Runs on main save it; other branches and pull requests only read it.
         with:
           cache-provider: basic
-          cache-read-only: ${{ github.ref != 'refs/heads/android' }}
 
       # assembleRelease runs the tests by itself too (app/build.gradle.kts); here the tests job above
       # already ran them on this same commit, so they're skipped rather than run twice. With them skipped,
-      # the build never touches the website (main) or needs Node and Python: those are only for the tests
-      # (core/build.gradle.kts), which is why this job fetches and installs neither.
+      # the build doesn't need Node or Python: those are only for the tests (core/build.gradle.kts).
       - name: Build the APK
         working-directory: android
-        run: bash ./gradlew :app:assembleRelease -Pfintrack.skipReleaseTests=true -Pfintrack.buildNumber=${{ github.run_number }} -Pfintrack.keystore="$RUNNER_TEMP/owner-debug.keystore"
+        run: bash ./gradlew :app:assembleRelease -Pfintrack.skipReleaseTests=true -Pfintrack.buildNumber=${{ steps.number.outputs.number }} -Pfintrack.keystore="$RUNNER_TEMP/owner-debug.keystore"
 
       - name: Name the APK
         run: |
           mkdir -p release
-          cp android/app/build/outputs/apk/release/app-release.apk "release/FinTrack-${{ github.run_number }}.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "release/FinTrack-${{ steps.number.outputs.number }}.apk"
 
       - name: Publish the release
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: android-build-${{ github.run_number }}
+          tag_name: android-build-${{ steps.number.outputs.number }}
           target_commitish: ${{ github.sha }}
-          name: FinTrack for Android, build ${{ github.run_number }}
+          name: FinTrack for Android, build ${{ steps.number.outputs.number }}
           # Just where it came from: what's in the app is in android/README.md.
           body: Built from ${{ github.sha }}.
-          files: release/FinTrack-${{ github.run_number }}.apk
+          files: release/FinTrack-${{ steps.number.outputs.number }}.apk
           make_latest: true
