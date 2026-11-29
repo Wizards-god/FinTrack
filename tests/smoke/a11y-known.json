@@ -1,5 +1,5 @@
 {
-  "_about": "Accessibility problems axe already found on each page when the smoke test was added (Nov 29, 2026). They're tolerated so the test can pass today; any OTHER problem, or any problem on another page, fails it. Take a rule off a page once it's fixed there. What each one is: link-in-text-block = the parjanya.me link in the footer is told apart from the text by colour only; svg-img-alt = a chart drawn as an image has no text alternative; aria-tooltip-name = a chart's hover tooltip has no accessible name; label-content-name-mismatch = a transaction row's accessible name doesn't contain the words it shows; color-contrast = some numbers in Insights' heatmap are too faint.",
+  "_about": "Accessibility problems axe found when the smoke test was added (Nov 29, 2026) that are left as they are, because fixing them would change how the site looks. They're tolerated so the test passes; any OTHER problem, or any problem on another page, fails it. Take a rule off a page once it's fixed there. link-in-text-block = the parjanya.me link in the footer is told apart from the text by colour only (fix: underline it); color-contrast = some numbers in Insights' heatmap are too faint (fix: darker numbers). The chart names, chart tooltips and transaction-row names were fixed.",
   "404": [
     "link-in-text-block"
   ],
@@ -13,7 +13,6 @@
     "link-in-text-block"
   ],
   "activity": [
-    "label-content-name-mismatch",
     "link-in-text-block"
   ],
   "ask": [
@@ -23,36 +22,25 @@
     "link-in-text-block"
   ],
   "flow": [
-    "aria-tooltip-name",
-    "link-in-text-block",
-    "svg-img-alt"
+    "link-in-text-block"
   ],
   "insights": [
     "color-contrast",
-    "label-content-name-mismatch",
     "link-in-text-block"
   ],
   "merchant": [
-    "aria-tooltip-name",
-    "label-content-name-mismatch",
-    "link-in-text-block",
-    "svg-img-alt"
+    "link-in-text-block"
   ],
   "overview": [
-    "aria-tooltip-name",
-    "label-content-name-mismatch",
-    "link-in-text-block",
-    "svg-img-alt"
+    "link-in-text-block"
   ],
   "privacy": [
     "link-in-text-block"
   ],
   "review": [
-    "label-content-name-mismatch",
     "link-in-text-block"
   ],
   "spendable": [
-    "aria-tooltip-name",
     "link-in-text-block"
   ],
   "streaks": [
@@ -65,8 +53,6 @@
     "link-in-text-block"
   ],
   "year": [
-    "aria-tooltip-name",
-    "link-in-text-block",
-    "svg-img-alt"
+    "link-in-text-block"
   ]
 }
