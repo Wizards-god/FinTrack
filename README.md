@@ -23,11 +23,11 @@ This web app signs in with Google Drive access and turns that database into char
 | **Activity** | Every transaction, with search, filters and saved searches. A detail sheet shows the receipt, note, split and linked transaction, and links to everything bought at that place |
 | **Insights** | This week in a few lines, where the month is heading (with a likely range), unusual activity (possible duplicates, unusually large purchases, categories running high), recurring charges and subscriptions (with price changes), top merchants, and when I spend: a calendar, by day of the week, by time of day. It also has **What could that have been?**, and links to **Subscription watch**, **No-spend streaks** and the **year in review** |
 | **Flow** | Where money came from and went (Sankey), monthly spending by group, moves between accounts, money in vs spending |
-| **Accounts** | Balances, the credit card (owed, limit used, how much is itemized), and data and sync settings: notifications, Export PDF, Hide amounts and Sign out |
+| **Accounts** | Balances, the credit card (owed, limit used, how much is itemized), and data and sync settings: notifications, Export (PDF or CSV), Hide amounts and Sign out |
 | **Ask** | Plain questions about my money, answered on this device (see below). In the sidebar on a laptop, and from the box on Overview on a phone |
 | **Review** | Flagged transactions (fix them right there, or tap *Looks right*), changes waiting for tonight's sync, unusual activity to check or mark as fine, receipts waiting for a match, card stretches no screenshot covers, standing rules, and the sync log |
 | **A merchant's page** | Everything at one place: total spent, visits, how often, its share of my spending, month by month, and every purchase. Opens from Insights, Compare, or *All purchases at…* in a transaction's detail sheet |
-| **Year in review** | A whole year at a glance: spent and money in, month by month, top categories and places, the biggest purchase, the busiest and quietest month, subscriptions that started or lapsed, fun facts, a comparison with the year before, and a PDF of it all. Opens from Insights (`/year`) |
+| **Year in review** | A whole year at a glance: spent and money in, month by month, top categories and places, the biggest purchase, the busiest and quietest month, subscriptions that started or lapsed, fun facts, a comparison with the year before, and a PDF of it all (or a CSV of the year's transactions). Opens from Insights (`/year`) |
 | **Compare** | Any two periods side by side, each a month or any range of days (the first half of September against the first half of October, say): the totals (with spending per day when the two aren't the same length), every category, the places that changed the most, and places that are new or gone. Opens from Insights |
 | **No-spend streaks** | My current and best run of days without a purchase, a calendar of the past year, and the same for each category ("days since Dining Out"). Opens from Overview and Insights (`/streaks`) |
 | **Subscription watch** | Everything that renews and what it costs a year, price rises, trials that turned into charges, new subscriptions, and what I plan to cancel. Opens from Insights (`/subscriptions`) |
@@ -125,13 +125,15 @@ Built on the same detection as Insights' recurring charges. It points out a pric
 
 Turns a total into something to picture: "Dining Out since Jan 1: $412.33. That's about 29 movie tickets." It only looks at spending that's a choice, not rent, bills or groceries. The prices are rough, and I can change the list under **Your comparisons**. **Another one** picks a different comparison.
 
-## Exporting a PDF
+## Exporting a PDF or a CSV
 
-**Export PDF** (the download button in the laptop sidebar, or the buttons on Accounts and Insights) makes a spending report for a month, all time, or any range of dates: the totals, a chart of spending by category, the top merchants, and a table of every merchant. The PDF is made in the browser; nothing is uploaded anywhere. It comes out in whichever theme the app is in when I press Download: white pages in light mode, charcoal pages in dark mode.
+**Export** (the download button in the laptop sidebar, or the buttons on Accounts, Insights and the year in review) offers two files for the same choice of period. **Download PDF** makes a spending report for a month, a whole year, all time, or any range of dates: the totals, a chart of spending by category, the top merchants, and a table of every merchant. The PDF is made in the browser; nothing is uploaded anywhere. It comes out in whichever theme the app is in when I press Download: white pages in light mode, charcoal pages in dark mode.
 
 **Include full transaction history** adds every transaction in the period, month by month. It's off by default. Even when it's on, transfers, card payments and moves into investments are left out: they only move my own money between my own accounts. Tuition pass-through and cancelled charges are listed, marked as such.
 
 The PDF uses the standard PDF fonts, so characters they don't have (emoji, most non-Latin scripts) print as `?`.
+
+**Download CSV** saves every transaction in the period as a spreadsheet file, oldest first: date, time, merchant, amount, category, the category a one-time purchase came from, type, one-time, account, status, note and the bank's description. Unlike the PDF's history, transfers, card payments, investing, tuition pass-through and cancelled items are all included, and the Type column says what each one is, so a spreadsheet can filter them. A split transaction is one row per part, so sums by category come out right. Amounts are signed from their own account's point of view, with two decimals and no currency sign. The file is UTF-8 with a byte-order mark, so Excel shows ₹ and é correctly, and a text cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets an apostrophe in front so a spreadsheet never runs it as a formula. Like the PDF, it's made in the browser and nothing is uploaded.
 
 ## Hiding amounts
 
@@ -244,12 +246,12 @@ public/                    everything the browser loads (this folder is what Ver
       subscriptions.js     Subscription watch: alerts, what to review, what's cancelling
       comparisons.js       "What could that have been?": the list, and what's worth comparing
       ask.js               the Ask box: reading a question, and answering it
-    export/                the PDF spending report: a small PDF writer, and the report drawn with it
+    export/                the PDF spending report (a small PDF writer, and the report drawn with it), the CSV of transactions, and the periods both cover
     ui/                    shared pieces: the app frame, period picker, transaction rows and sheet, charts
       charts/heatmap.js    the weekday × time-of-day grid and the calendar
       charts/streak-calendar.js  the no-spend calendar
-      export-sheet.js      the options for the PDF report
-      select-menu.js       the app's own dropdown (the PDF report's period)
+      export-sheet.js      the Export sheet: the period, and Download PDF or Download CSV
+      select-menu.js       the app's own dropdown (the export's period)
       privacy.js           Hide amounts
       notifications.js     what to send after a sync, and sending it
       dismissals.js        unusual items marked as fine
