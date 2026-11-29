@@ -21,16 +21,18 @@ This web app signs in with Google Drive access and turns that database into char
 | **Overview** | Spent this month, pace against last month and where the month is heading, money in (Family Support and other), net, card owed, the **Ask** box, my no-spend streak, **budgets** (how far through each one I am, against the pace of the month), spending by category, recent activity, and anything that needs a look |
 | **Spendable** | Cash across my bank accounts minus what I owe on the card, how long it lasts at my recent pace, and **"Next 30 days"**: a forecast of spendable money day by day, with the bills and income it expects and a warning if money gets tight |
 | **Activity** | Every transaction, with search, filters and saved searches. A detail sheet shows the receipt, note, split and linked transaction, and links to everything bought at that place |
-| **Insights** | This week in a few lines, where the month is heading (with a likely range), unusual activity (possible duplicates, unusually large purchases, categories running high), recurring charges and subscriptions (with price changes), top merchants, and when I spend: a calendar, by day of the week, by time of day. It also has **What could that have been?**, and links to **Subscription watch**, **No-spend streaks** and the **year in review** |
+| **Insights** | This week in a few lines, where the month is heading (with a likely range), unusual activity (possible duplicates, unusually large purchases, categories running high), recurring charges and subscriptions (with price changes), top merchants, when I spend (a calendar, by day of the week, by time of day), and **By semester**: regular spending each semester, per day (so far, for the one under way) and any one-time purchases apart, each linking to Compare against the semester before it (Fall against that year's Spring, Spring against the Fall before), or, when that one has no data, the nearest earlier semester or summer that has some. It also has **What could that have been?**, and links to **Subscription watch**, **No-spend streaks** and the **year in review** |
 | **Flow** | Where money came from and went (Sankey), monthly spending by group, moves between accounts, money in vs spending |
 | **Accounts** | Balances, the credit card (owed, limit used, how much is itemized), and data and sync settings: notifications, Export (PDF or CSV), Hide amounts and Sign out |
 | **Ask** | Plain questions about my money, answered on this device (see below). In the sidebar on a laptop, and from the box on Overview on a phone |
 | **Review** | Flagged transactions (fix them right there, or tap *Looks right*), changes waiting for tonight's sync, unusual activity to check or mark as fine, receipts waiting for a match, card stretches no screenshot covers, standing rules, and the sync log |
 | **A merchant's page** | Everything at one place: total spent, visits, how often, its share of my spending, month by month, and every purchase. Opens from Insights, Compare, or *All purchases at…* in a transaction's detail sheet |
 | **Year in review** | A whole year at a glance: spent and money in, month by month, top categories and places, the biggest purchase, the busiest and quietest month, subscriptions that started or lapsed, fun facts, a comparison with the year before, and a PDF of it all (or a CSV of the year's transactions). Opens from Insights (`/year`) |
-| **Compare** | Any two periods side by side, each a month or any range of days (the first half of September against the first half of October, say): the totals (with spending per day when the two aren't the same length), every category, the places that changed the most, and places that are new or gone. Opens from Insights |
+| **Compare** | Any two periods side by side, each a month, a semester (`/compare?a=spring-2026&b=fall-2026`) or any range of days (the first half of September against the first half of October, say): the totals (with spending per day when the two aren't the same length), every category, the places that changed the most, and places that are new or gone. Opens from Insights |
 | **No-spend streaks** | My current and best run of days without a purchase, a calendar of the past year, and the same for each category ("days since Dining Out"). Opens from Overview and Insights (`/streaks`) |
 | **Subscription watch** | Everything that renews and what it costs a year, price rises, trials that turned into charges, new subscriptions, and what I plan to cancel. Opens from Insights (`/subscriptions`) |
+
+Semesters are whole calendar months: Spring is January to May, Summer (its own short period, never folded into a semester) June and July, and Fall August to December. So a semester's total is always exactly the sum of its months anywhere else in the app. One-time purchases follow the usual rule: shown on their own, not in spending or per day.
 
 Merchant, year, Compare, streaks and Subscription watch aren't in the tab bar; while one is open, Insights stays highlighted.
 
@@ -109,7 +111,7 @@ On Spendable, a forecast starts from today's spendable money, takes off my usual
 
 ## Asking questions
 
-The **Ask** box takes plain English: "how much did I spend on Uber in March vs April?", "biggest purchase this year", "how many times did I go to Campus Burrito?", "how much is left on dining out?". It works by recognising patterns in the question and running the app's own sums, so it uses no AI service and the question never leaves the device.
+The **Ask** box takes plain English: "how much did I spend on Uber in March vs April?", "biggest purchase this year", "how many times did I go to Campus Burrito?", "how much is left on dining out?", "coffee this semester", "fall 2026 vs summer 2026", "this fall vs last fall". It works by recognising patterns in the question and running the app's own sums, so it uses no AI service and the question never leaves the device.
 
 Every answer lists exactly what it understood (the subject, the dates), so a wrong reading is easy to spot. If a word can't be placed, it says so rather than answering a different question, and if the dates come before my history starts, it says that rather than reporting $0.
 
@@ -241,7 +243,8 @@ public/                    everything the browser loads (this folder is what Ver
       budgets.js           how far through each budget I am, suggestions, alerts
       forecast.js          the "Next 30 days" spendable forecast
       year.js              the year in review
-      compare.js           two periods side by side (months or any ranges of days)
+      compare.js           two periods side by side (months, semesters or any ranges of days)
+      semesters.js         spending by semester: Spring, Summer and Fall as whole months
       streaks.js           no-spend days and streaks, and which days the data can vouch for
       subscriptions.js     Subscription watch: alerts, what to review, what's cancelling
       comparisons.js       "What could that have been?": the list, and what's worth comparing

@@ -11,7 +11,7 @@
 //   1. normalizeText      lower-case it, drop punctuation, so "May’s Bakery?" becomes "mays bakery"
 //   2. protectNames       set aside the names of merchants and categories, so a merchant called
 //                         "May’s Bakery" or "Top Shop" isn't mistaken for a month or for the word "top"
-//   3. extractPeriods     find "last month", "in March", "since Sep 5", "between March and May"...
+//   3. extractPeriods     find "last month", "in March", "since Sep 5", "between March and May", "this semester"...
 //   4. extractWeekdays    find "on weekends", "on Saturdays"
 //   5. detectIntent       decide what is being asked: a total, a comparison, a count, an average...
 //   6. leftover words     whatever remains (after small filler words like "the" and "did") is the SUBJECT:
@@ -42,6 +42,7 @@ import { isSpendingKind, ONE_TIME_KIND } from './kinds.js';
 import { merchantHref } from './merchants.js';
 import { findRecurring } from './recurring.js';
 import { spendableMoney } from './spendable.js';
+import { previousSemester, semesterFromKey, semesterOf } from './semesters.js';
 import { firstTransactionDate, hasOneTimePart, merchantKey, oneTimeIn, referenceDate, spendingByMerchant } from './spending.js';
 import { summarizeTransactions } from './totals.js';
 
@@ -61,6 +62,11 @@ const LONGEST_NAME_PHRASE_TO_PROTECT = 6; // merchant names longer than this man
 const MOST_DAYS_IN_A_WEEK = 7;
 const FIRST_YEAR_ALLOWED = 1900; // a four-digit number counts as a year only between these
 const LAST_YEAR_ALLOWED = 2099;
+
+// The words for a season in a question, and the season each one means (finance/semesters.js). "autumn"
+// is fall: a semester's key is still "fall-2026", never "autumn-2026".
+const SEASON_KEYS = { fall: 'fall', autumn: 'fall', spring: 'spring', summer: 'summer' };
+const SEASON_PATTERN = Object.keys(SEASON_KEYS).join('|');
 const MOST_UNITS_BACK = 1000; // "last 5000 days" is a typo, not a question
 
 /** Words that carry no meaning of their own. They are dropped before we look for the subject. */
@@ -408,13 +414,14 @@ function wordsBehind(word, spans) {
  *   { kind, from, to, month, calendar, chip, inPhrase, noun, isAllTime }
  *   from, to    the days it covers, "2026-03-01"; to may be in the future for a month still under way
  *   month       "2026-03" when it is exactly one calendar month, else null (it lets Compare link to its page)
+ *   semester    "fall-2026" when it is exactly one semester (finance/semesters.js), else null (the same, for semesters)
  *   calendar    true for a calendar unit (a month, a week, a year, a range of dates) that can still be under way
  *   chip        what the "understood" list says: "in March 2026"
  *   inPhrase    how a sentence says it: "You spent $50 in March 2026" / "this month"
  *   noun        the period on its own: "March", "last week" (for "nothing for March")
  */
 function makePeriod(details) {
-  return { month: null, calendar: false, isAllTime: false, ...details };
+  return { month: null, semester: null, calendar: false, isAllTime: false, ...details };
 }
 
 function monthPeriod(month, today) {
@@ -633,6 +640,21 @@ function extractPeriods(state, today) {
   consume(wholeWords(`(this|current|last|previous|past|prior) (${UNIT_PATTERN})`), (match) => calendarUnit(match[1], match[2], today));
   consume(wholeWords('year to date|ytd'), () => calendarUnit('this', 'year', today));
 
+  // "this semester", "last semester", and a semester by name: "fall 2026", "fall semester 2026", "summer of
+  // 2026" ("autumn" is another word for fall). Before the dates, which would otherwise take "2026" for the year.
+  consume(wholeWords('(this|current|last|previous|past|prior) semester'), (match) => semesterPeriod(match[1], today));
+  consume(wholeWords(`(${SEASON_PATTERN})(?: semester| of)? (\\d{4})`), (match) => namedSemesterPeriod(match[1], match[2]));
+  // "this fall", "last spring semester", "in the summer", "in fall", "the fall semester": a season with no
+  // year. A bare "fall" or "spring" is left alone, since "did my spending fall" and "Spring Street Deli"
+  // aren't periods: it takes "this", "last", "in" (or "over", "during") or "semester" beside it. Never
+  // with a year after it: "in fall 1850" is a year a question can't name, not this fall and a stray 1850.
+  const noYearAfter = '(?!(?: semester| of)? \\d{4})';
+  consume(wholeWords(`(this|current|last|previous|past|prior) (${SEASON_PATTERN})${noYearAfter}(?: semester)?`), (match) => seasonPeriod(match[1], match[2], today));
+  consume(
+    wholeWords(`(?:(?:in|over|during) )?(?:the )?(${SEASON_PATTERN})${noYearAfter} semester|(?:in|over|during) (?:the )?(${SEASON_PATTERN})${noYearAfter}`),
+    (match) => seasonPeriod('the', match[1] ?? match[2], today),
+  );
+
   consume(wholeWords('today'), () => {
     const label = formatDateWithYear(today);
     return makePeriod({ kind: 'day', from: today, to: today, chip: `today (${label})`, inPhrase: 'today', noun: 'today' });
@@ -767,6 +789,68 @@ function calendarUnit(word, unit, today) {
   }
   // "this day" / "last day" aren't a thing people say.
   return null;
+}
+
+/**
+ * "this semester" is the semester today is in, "last semester" the one before it in the school year
+ * (finance/semesters.js: Spring is January to May, Summer June and July, Fall August to December, and
+ * the semester before a Fall or a Summer is that year's Spring). "past semester" means last semester:
+ * there's no rolling semester's worth of days.
+ */
+function semesterPeriod(word, today) {
+  const isThis = word === 'this' || word === 'current';
+  const current = semesterOf(today);
+  const semester = isThis ? current : previousSemester(current);
+  const words = `${isThis ? 'this' : 'last'} semester`;
+  return makePeriod({
+    kind: 'named', from: semester.from, to: semester.to, semester: semester.key, calendar: true,
+    chip: `${words} (${semester.label})`, inPhrase: words, noun: words,
+  });
+}
+
+/** "fall 2026" (or "autumn 2026"): that semester, by name. Null for a year outside the ones a question can name. */
+function namedSemesterPeriod(seasonWord, yearText) {
+  const year = Number(yearText);
+  if (year < FIRST_YEAR_ALLOWED || year > LAST_YEAR_ALLOWED) return null;
+  const semester = semesterFromKey(`${SEASON_KEYS[seasonWord]}-${yearText}`);
+  if (!semester) return null;
+  return makePeriod({
+    kind: 'named', from: semester.from, to: semester.to, semester: semester.key, calendar: true,
+    chip: `in ${semester.label}`, inPhrase: `in ${semester.label}`, noun: semester.label,
+  });
+}
+
+/**
+ * A season named with no year, read the way "march" and "last march" are:
+ *   "this fall", "current fall"         that season this calendar year (in November, "this spring" is the
+ *                                       Spring that's over, as "this year's spring" would be)
+ *   "last fall", "past fall"...         the most recent one before the semester today is in: in Fall 2026,
+ *                                       "last fall" is Fall 2025 and "last summer" Summer 2026
+ *   "in the fall", "during the summer"  the most recent one that has begun, the one under way included
+ *   "in fall", "the fall semester"      (and "fall semester") the same
+ */
+function seasonPeriod(word, seasonWord, today) {
+  const season = SEASON_KEYS[seasonWord];
+  const current = semesterOf(today);
+  let year = current.year;
+  if (word === 'the') {
+    if (semesterFromKey(`${season}-${year}`).from > today) year -= 1;
+  } else if (word !== 'this' && word !== 'current') {
+    if (semesterFromKey(`${season}-${year}`).from >= current.from) year -= 1;
+  }
+  const semester = semesterFromKey(`${season}-${year}`);
+  if (!semester) return null;
+  if (word === 'the') {
+    return makePeriod({
+      kind: 'named', from: semester.from, to: semester.to, semester: semester.key, calendar: true,
+      chip: `in ${semester.label}`, inPhrase: `in ${semester.label}`, noun: semester.label,
+    });
+  }
+  const words = `${word === 'this' || word === 'current' ? 'this' : 'last'} ${season}`;
+  return makePeriod({
+    kind: 'named', from: semester.from, to: semester.to, semester: semester.key, calendar: true,
+    chip: `${words} (${semester.label})`, inPhrase: words, noun: words,
+  });
 }
 
 /* -------------------------------------------------------------------------- */
@@ -2188,14 +2272,18 @@ function answerCompare(context) {
     { label: 'Difference', value: difference.change === 0 ? 'None' : `${difference.change > 0 ? '+' : '−'}${formatMoney(Math.abs(difference.change))}` },
   ];
 
-  // For two whole months the Compare page shows everything side by side, so the rows link to it.
-  const bothMonths = comparingPeriods && periods.every((period) => period.month);
+  // For two whole months or semesters (or one of each) the Compare page shows everything side by side,
+  // so the rows link to it, with each period written the way Compare's address bar takes it.
+  const compareTexts = comparingPeriods ? periods.map((period) => period.month || period.semester) : [];
   const notes = [];
-  if (bothMonths) {
-    const href = compareHref(periods[0].month, periods[1].month);
+  if (compareTexts.length === 2 && compareTexts.every(Boolean)) {
+    const href = compareHref(compareTexts[0], compareTexts[1]);
     rows[0].href = href;
     rows[1].href = href;
-    if (parsed.subjects.length) notes.push('The Compare page shows all spending for those months, not only the part you asked about.');
+    // A summer isn't a semester (finance/semesters.js), so two periods with a summer among them are "periods".
+    const allSemesters = periods.every((period) => period.semester && !period.semester.startsWith('summer-'));
+    const kinds = periods.every((period) => period.month) ? 'months' : allSemesters ? 'semesters' : 'periods';
+    if (parsed.subjects.length) notes.push(`The Compare page shows all spending for those ${kinds}, not only the part you asked about.`);
   }
   if (comparingPeriods) {
     for (const scope of scopes) {
