@@ -1,6 +1,8 @@
 # Gradle's start scripts need their own line endings whatever the computer: the Unix one runs on
 # GitHub's Linux machines, and Windows batch files can misread labels and "goto" with Unix line endings.
 android/gradlew text eol=lf
+# Shell scripts run with bash, which trips over Windows line endings.
+*.sh text eol=lf
 *.bat text eol=crlf
 
 # The app's copies of the website's demo data and verse list are written by "gradlew updateAppCopies"
