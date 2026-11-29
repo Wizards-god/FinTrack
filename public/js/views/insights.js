@@ -1,6 +1,6 @@
 // Insights: what stands out in your spending. This week in a few lines, where the month is heading,
 // the bills and subscriptions that keep coming back, anything unusual, the places you spend the most,
-// and when you tend to spend. Everything is worked out for "today" as referenceDate gives it, so the
+// when you tend to spend, and spending semester by semester. Everything is worked out for "today" as referenceDate gives it, so the
 // demo shows real results too.
 //
 // Overview and Review show the unusual items as well, so the two pieces they share are exported from
@@ -18,6 +18,7 @@ import { merchantHref } from '../finance/merchants.js';
 import { dailySpending, spendingByWeekday, spendingByWeekdayAndTime } from '../finance/patterns.js';
 import { projectMonthEnd } from '../finance/projection.js';
 import { findRecurring } from '../finance/recurring.js';
+import { semesterFromKey, semesterSummaries } from '../finance/semesters.js';
 import { firstTransactionDate, referenceDate, spendingByMerchant } from '../finance/spending.js';
 import { summarizeTransactions } from '../finance/totals.js';
 import { yearsWithData } from '../finance/year.js';
@@ -57,6 +58,7 @@ export function insightsPage({ database }) {
     ${whenYouSpendCard(database, today, recent)}
     ${streaksInsightCardHtml(database, today)}
     ${comparisonsCardHtml(database, today)}
+    ${semesterCard(database)}
     ${compareCard(database)}
     ${reportCard()}
     ${yearCard(database, today)}
@@ -574,15 +576,62 @@ function weekdayBarsHtml(weekdays) {
 }
 
 /* -------------------------------------------------------------------------- */
+/* By semester                                                                */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Regular spending semester by semester, newest first (finance/semesters.js has where each one starts
+ * and ends): what it came to, per day (so far, for the one under way), and any one-time purchases on
+ * their own. A semester with one before it that has data links to Compare, that one against this one.
+ * Nothing when there are no transactions.
+ */
+function semesterCard(database) {
+  const semesters = semesterSummaries(database);
+  if (!semesters.length) return '';
+
+  const head = cardHeadHtml('By semester', 'Regular spending each semester and summer · one-time purchases apart');
+  const canCompare = semesters.some((row) => row.previousKey);
+  const tapNote = canCompare ? ' Tap one to compare it with the semester before.' : '';
+  return `<section class="card span-6">${head}
+      <div class="list">${semesters.map(semesterRowHtml).join('')}</div>
+      <p class="small-print insight-note">Spring is January to May, Summer June and July, Fall August to December.${tapNote}</p>
+    </section>`;
+}
+
+/**
+ * One semester: "Fall 2026 [So far]" over "$24.10 a day over 116 days · + $389.00 one-time · compare with
+ * Spring 2026", with its regular spending on the right. Every amount is in .num, so Hide amounts blurs it.
+ */
+function semesterRowHtml(row) {
+  const soFar = row.isCurrent ? '<span class="pill">So far</span>' : '';
+
+  const details = [];
+  if (row.dayCount > 0) {
+    details.push(`<span class="num">${formatMoney(row.spentPerDay)}</span> a day over ${countOf(row.dayCount, 'day')}`);
+  }
+  if (row.totals.oneTime > 0.004) details.push(`+ <span class="num">${formatMoney(row.totals.oneTime)}</span> one-time`);
+  const previous = row.previousKey ? semesterFromKey(row.previousKey) : null;
+  if (previous) details.push(`compare with ${escapeHtml(previous.label)}`);
+
+  const inside = `<span class="recurring-name"><span>${escapeHtml(row.label)}</span>${soFar}</span>
+      <span class="recurring-meta">${details.join(' · ')}</span>
+      <span class="recurring-cost"><span class="num">${formatMoney(row.totals.spent)}</span><small>${row.isCurrent ? 'spent so far' : 'spent'}</small></span>`;
+
+  // Only a semester with one before it to compare with is a link; the rest are plain rows.
+  if (!previous) return `<div class="recurring-row">${inside}</div>`;
+  return `<a class="recurring-row" href="${escapeHtml(compareHref(previous.key, row.key))}">${inside}</a>`;
+}
+
+/* -------------------------------------------------------------------------- */
 /* Compare, and the PDF report                                                */
 /* -------------------------------------------------------------------------- */
 
 /**
  * A link to the Compare page, set to the newest month and the one before it. The page lets you pick any
- * other two months, or any two ranges of days.
+ * other two months, two semesters, or any two ranges of days.
  */
 function compareCard(database) {
-  const head = cardHeadHtml('Compare', 'Any two months, or any two ranges of days, side by side');
+  const head = cardHeadHtml('Compare', 'Any two months, semesters or ranges of days, side by side');
   const months = database.months;
   if (months.length < 2) {
     // With one month of data, Compare starts on its first half against its second half.
