@@ -6,8 +6,8 @@
 //   - axe finds an accessibility problem (WCAG 2.1 A and AA) that isn't listed in a11y-known.json.
 //
 // The list of app pages comes straight from vercel.json, so a new page is tested without touching this file.
-// Requests to other sites (Google sign-in, Google Fonts) are answered with an empty reply, so the test
-// never depends on the network and never signs in to anything.
+// Requests to other sites (Google sign-in, Google Fonts) are blocked, so the test never depends on the
+// network and never signs in to anything.
 import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
@@ -42,18 +42,19 @@ async function watch(page, { expectedStatus = 200 } = {}) {
   const problems = [];
   const ownOrigin = new URL(test.info().project.use.baseURL).origin;
 
-  // Other sites get an empty answer: nothing leaves this computer, and a slow Google never fails the test.
+  // Requests to other sites are blocked here, so nothing leaves this computer and a slow Google never
+  // fails the test. (Answering them with an empty reply instead makes Chromium report a CSP problem that
+  // a real visit doesn't have.) The browser logs each blocked one as an error; those are left out below.
   await page.route('**/*', (route) => {
     const url = new URL(route.request().url());
     if (url.origin === ownOrigin || url.protocol === 'data:' || url.protocol === 'blob:') return route.continue();
-    const type = route.request().resourceType();
-    const contentType = type === 'script' ? 'text/javascript' : type === 'stylesheet' ? 'text/css' : 'text/plain';
-    return route.fulfill({ status: 200, contentType, body: '' });
+    return route.abort('blockedbyclient');
   });
+  const blockedHere = (message) => message.text().includes('ERR_BLOCKED_BY_CLIENT') && !(message.location().url ?? '').startsWith(ownOrigin);
 
   page.on('pageerror', (error) => problems.push(`Uncaught error: ${error.message}`));
   page.on('console', (message) => {
-    if (message.type() === 'error') problems.push(`Console error: ${message.text()}`);
+    if (message.type() === 'error' && !blockedHere(message)) problems.push(`Console error: ${message.text()}`);
   });
   page.on('requestfailed', (request) => {
     if (request.url().startsWith(ownOrigin)) problems.push(`Failed to load ${request.url()}: ${request.failure()?.errorText}`);
