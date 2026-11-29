@@ -1,0 +1,4 @@
+# Gradle's start scripts need their own line endings whatever the computer: the Unix one runs on
+# GitHub's Linux machines, and Windows batch files can misread labels and "goto" with Unix line endings.
+android/gradlew text eol=lf
+*.bat text eol=crlf

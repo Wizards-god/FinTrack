@@ -12,7 +12,8 @@ plugins {
  *   gradlew ktlintCheck   lists any style problems and fails if there are some (GitHub runs it on every push)
  *   gradlew ktlintFormat  fixes the ones it can by itself
  */
-val ktlint: Configuration by configurations.creating
+// Made with create() rather than "by configurations.creating", which Gradle 10 removes.
+val ktlint: Configuration = configurations.create("ktlint")
 
 dependencies {
     ktlint(libs.ktlint.cli) {

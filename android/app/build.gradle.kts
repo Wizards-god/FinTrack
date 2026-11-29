@@ -11,7 +11,12 @@ plugins {
 
 android {
     namespace = "me.parjanya.fintrack"
-    compileSdk = 37 // Android 17, what One UI 9 is built on
+    // Android 17, what One UI 9 is built on, at its minor release 37.2. Compose 1.13 (the 2026.11 BOM) needs
+    // at least 37.1 to compile against. This only changes which APIs the code may call; targetSdk below
+    // is what changes how Android treats the app, and minSdk which phones it installs on.
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId = "me.parjanya.fintrack"
