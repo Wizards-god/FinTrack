@@ -5,7 +5,8 @@
 //   - "Tonight's data looks incomplete ...", when a download failed its checks and the saved copy is shown;
 //   - "Showing your saved copy from ...", with a Refresh button, until a sync works after the app opens.
 //
-// Overview and Review also show "N changes waiting on this phone" (WaitingOnPhoneNotice), drawn the same way.
+// Overview and Review also show "N changes waiting on this phone" (WaitingOnPhoneNotice), drawn the same way,
+// and every page shows "Build 9 is ready to install" while GitHub has a newer build (update/UpdateBanner.kt).
 //
 // The app's frame works out which of them apply (pageBanners, from :core's bannerContents) and hands them to every page through
 // LocalBanners; FinTrackScreen draws them under the page's title.
@@ -55,11 +56,19 @@ import java.time.Instant
  *
  * @param refresh when given, the banner has a Refresh button that does this
  * @param button when given, the banner has this button under its sentence (its words are too long to sit beside it)
+ * @param secondButton a second one beside it ("Not now" beside "Install")
+ * @param progress from 0 to 1, drawn as a meter under the sentence (a download), or null for none
  */
-data class Banner(val parts: List<BannerPart>, val refresh: (() -> Unit)? = null, val button: BannerButton? = null)
+data class Banner(
+    val parts: List<BannerPart>,
+    val refresh: (() -> Unit)? = null,
+    val button: BannerButton? = null,
+    val secondButton: BannerButton? = null,
+    val progress: Float? = null,
+)
 
-/** A button under a notice's sentence: "Nothing new, hide for a day", "Sign in". */
-data class BannerButton(val text: String, val icon: ImageVector?, val onClick: () -> Unit)
+/** A button under a notice's sentence: "Nothing new, hide for a day", "Sign in", "Install". */
+data class BannerButton(val text: String, val icon: ImageVector?, val onClick: () -> Unit, val style: ButtonStyle = ButtonStyle.TONAL)
 
 /** The notices every page shows under its title. The app's frame sets it; FinTrackScreen reads it. */
 val LocalBanners = compositionLocalOf<List<Banner>> { emptyList() }
@@ -134,8 +143,15 @@ private fun BannerBox(banner: Banner) {
                 FinTrackButton(text = "Refresh", onClick = banner.refresh, icon = FinTrackIcons.Sync)
             }
         }
-        if (banner.button != null) {
-            FinTrackButton(text = banner.button.text, onClick = banner.button.onClick, icon = banner.button.icon)
+        if (banner.progress != null) {
+            Meter(fraction = banner.progress)
+        }
+        if (banner.button != null || banner.secondButton != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                for (button in listOfNotNull(banner.button, banner.secondButton)) {
+                    FinTrackButton(text = button.text, onClick = button.onClick, icon = button.icon, style = button.style)
+                }
+            }
         }
     }
 }

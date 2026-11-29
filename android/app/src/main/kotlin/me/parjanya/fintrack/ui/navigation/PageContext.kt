@@ -119,6 +119,8 @@ class PageActions(
     val openExport: () -> Unit,
     /** Asks Google for permission to save changes to Drive (Accounts' Saving changes). */
     val allowSaving: () -> Unit,
+    /** Accounts' Check for updates: asks GitHub for a newer build, and hands back what it found, in a sentence. */
+    val checkForUpdates: (onAnswer: (String) -> Unit) -> Unit,
 )
 
 /** The top bar's Export PDF button, for pages that don't use [StandardBarActions] (they have no Hide or Review buttons). */

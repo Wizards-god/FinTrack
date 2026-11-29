@@ -365,9 +365,25 @@ Or open the `android` folder in Android Studio and press Run.
 
 Every push to the `android` branch runs `.github/workflows/release.yml`: it runs the tests,
 builds the release APK, and publishes it as a GitHub release named *FinTrack for Android, build N*
-(tag `android-build-N`). To install, open the release on the phone, download `FinTrack-N.apk` and
-open it. Each build's version is its run number (0.1.N), so it always installs over the last one.
-The repository is private, so the releases are too.
+(tag `android-build-N`). Each build's version is its run number (0.1.N, versionCode N), so it always
+installs over the last one. The repository is public (since Nov 27), so the releases are too, and the app
+can read them without a token.
+
+**Updating from inside the app.** When FinTrack opens or comes back to the front, it asks GitHub for the
+newest release (at most every 6 hours). If that build is newer than the one on the phone, every page shows
+*Build 9 is ready to install* with **Install** and **Not now** (Not now hides it until a newer build).
+Install downloads `FinTrack-N.apk` with its progress in the notice, then checks it before Android sees it:
+the size and sha256 must be the ones GitHub published, and the APK must be FinTrack, that build, and signed
+with exactly the same key as the app on the phone; anything else is deleted with a plain message. Then
+Android's own installer takes over: the first time it asks you to confirm (later updates may go straight
+in), and FinTrack closes while Android puts the new build in place, then opens again by itself.
+The very first Install opens Settings to allow FinTrack to install unknown apps; allow it and tap Install
+again. A cancelled download or a cancelled install leaves nothing behind: the part that came down is deleted,
+and nothing on the phone changes. **Accounts > About > App version** shows the build and checks GitHub when
+tapped. A build made on the PC (versionCode 1) never asks GitHub by itself, since it was put there on
+purpose, but tapping App version still works there and offers the newest release. You can still install
+by hand: open the release on the phone, download `FinTrack-N.apk` and open it (the first build that has the
+in-app update has to go on this way, once).
 
 The APK has to be signed with the same key as the PC builds: Google sign-in only works with the key
 registered in Google Cloud, and Android only updates an app with an APK signed by the same key. So
@@ -408,7 +424,7 @@ matches, field by field, to the cent. The answers aren't kept in git: they're ma
 website's code, the demo data or the scripts change, so the tests always check against the website
 as it is now. That step needs Node.js, and Python for the morning summary.
 
-148 tests across 32 suites: the database, totals, spending, spendable (including how long it lasts with
+168 tests across 34 suites: the database, totals, spending, spendable (including how long it lasts with
 one-time purchases left out), the card, formatting, the search language, recurring charges, the 30-day
 forecast, patterns, the month-end projection, budgets, merchants, Compare, Flow, moves between accounts,
 changes and settings made in the app, unusual activity, marked as fine, this week, no-spend streaks,
@@ -418,7 +434,10 @@ the PDF report's links (on a hand-written PDF read back the way a viewer reads i
 leave alone), JavaScript-style rounding, the notices at the top of pages, and the morning
 summary (against the Python script, including a missed night), the "Couldn't apply" card (which refusals
 show, their words and titles), the download checks, the widgets' "as of" line, the words for what is
-waiting on the phone (screenshots included), and the rules for shared screenshots (which files, unique names).
+waiting on the phone (screenshots included), the rules for shared screenshots (which files, unique names),
+and new builds from GitHub (reading GitHub's real release JSON, which download addresses and redirects are
+accepted, the size, sha256 and signing-key checks, every 6 hours but never by itself on a PC build, Not now,
+and the notice's words). Those last two suites don't compare with the website: it has no updates of its own.
 
 The app keeps its own copies of the website's demo data (`app/src/main/assets/demo`) and verse list
 (`app/src/main/assets/verses.json`), so it builds without the website. When either changes on `main`,
@@ -434,6 +453,7 @@ android/
     verses/                  the verse shuffle bag
     format/                  money, dates and words, written exactly as the website writes them
     notify/MorningSummary.kt the morning summary's words (the same as sync/morning_notification.py)
+    update/                  new builds from GitHub: reading the release, the checks on a download, the words
   app/                       the Android app
     data/                    loading: the demo, the copy saved on the phone, Google sign-in and Drive
     sync/DailySync.kt        the 5 am sync
@@ -445,6 +465,7 @@ android/
     export/                  the PDF spending report, and the sheet that makes and shares it
     security/                Lock FinTrack: the fingerprint prompt and the lock screen
     widget/                  the four home-screen widgets, and their shared colours (WidgetStyle.kt)
+    update/                  the new-build notice: asking GitHub, downloading, checking the APK, installing it
     ui/theme/                colors, text, fonts, sizes and motion: the One UI look, all in one place
     ui/components/           the pieces pages are built from: page frame, cards, rows, tab bar, buttons
     ui/charts/               bars and the line chart

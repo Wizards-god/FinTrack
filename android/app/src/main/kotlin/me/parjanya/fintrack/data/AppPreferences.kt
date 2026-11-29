@@ -1,5 +1,5 @@
-// The handful of choices that stay on this phone: the theme, Hide amounts, and where the data came
-// from last time. They are kept in a small preferences file (Jetpack DataStore), never in Drive.
+// The handful of choices that stay on this phone: the theme, Hide amounts, where the data came
+// from last time, and what the app last heard from GitHub about a new build. They are kept in a small preferences file (Jetpack DataStore), never in Drive.
 
 package me.parjanya.fintrack.data
 
@@ -8,6 +8,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -16,7 +17,9 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import me.parjanya.fintrack.core.format.LateNoticeHiding
+import me.parjanya.fintrack.core.update.AppRelease
 import me.parjanya.fintrack.ui.theme.ThemeMode
+import java.time.Instant
 
 private val Context.preferencesStore: DataStore<Preferences> by preferencesDataStore(name = "fintrack-preferences")
 
@@ -93,6 +96,12 @@ data class PreferenceValues(
      * never asked again, whatever the answer. (The morning summary switch asks on its own when it is turned on.)
      */
     val notificationPermissionAsked: Boolean = false,
+    /** When GitHub last answered about a new build ("2026-11-29T08:00:00Z"), "" for never (update/AppUpdates.kt). */
+    val updateLastCheckedAt: String = "",
+    /** The newest build GitHub offered then, kept so the notice stays up between checks; null for none. */
+    val updateRelease: AppRelease? = null,
+    /** The build "Not now" was pressed for, 0 for never: the notice stays away until a newer one. */
+    val updateDismissedBuild: Int = 0,
 )
 
 /** Ids already sent are kept to this many; the oldest are dropped so the list can't grow forever (as on the website). */
@@ -115,6 +124,9 @@ class AppPreferences(private val context: Context) {
         val lateNoticeHiddenFor = stringPreferencesKey("late_notice_hidden_for")
         val lateSyncAlertedFor = stringPreferencesKey("late_sync_alerted_for")
         val notificationPermissionAsked = booleanPreferencesKey("notification_permission_asked")
+        val updateLastCheckedAt = stringPreferencesKey("update_last_checked_at")
+        val updateRelease = stringPreferencesKey("update_release") // core's AppRelease as JSON
+        val updateDismissedBuild = intPreferencesKey("update_dismissed_build")
 
         // Each list of sent ids is stored as one piece of JSON text: a list of strings, in order.
         val notifiedUnusualActivity = stringPreferencesKey("notified_unusual_activity")
@@ -148,6 +160,9 @@ class AppPreferences(private val context: Context) {
             lateNoticeHiding = readLateNoticeHiding(stored[Keys.lateNoticeHiddenUntil], stored[Keys.lateNoticeHiddenFor]),
             lateSyncAlertedFor = stored[Keys.lateSyncAlertedFor].orEmpty(),
             notificationPermissionAsked = stored[Keys.notificationPermissionAsked] ?: false,
+            updateLastCheckedAt = stored[Keys.updateLastCheckedAt].orEmpty(),
+            updateRelease = readRelease(stored[Keys.updateRelease]),
+            updateDismissedBuild = stored[Keys.updateDismissedBuild] ?: 0,
         )
     }
 
@@ -210,6 +225,23 @@ class AppPreferences(private val context: Context) {
         context.preferencesStore.edit { stored -> stored[Keys.notificationPermissionAsked] = asked }
     }
 
+    /** Remembers that GitHub answered at [checkedAt], and the build it offered (null forgets the last one). */
+    suspend fun setUpdateCheck(checkedAt: Instant, release: AppRelease?) {
+        context.preferencesStore.edit { stored ->
+            stored[Keys.updateLastCheckedAt] = checkedAt.toString()
+            if (release == null) {
+                stored.remove(Keys.updateRelease)
+            } else {
+                stored[Keys.updateRelease] = Json.encodeToString(AppRelease.serializer(), release)
+            }
+        }
+    }
+
+    /** "Not now" on the new-build notice, for [buildNumber]; 0 forgets it (Check for updates in Accounts). */
+    suspend fun setUpdateDismissedBuild(buildNumber: Int) {
+        context.preferencesStore.edit { stored -> stored[Keys.updateDismissedBuild] = buildNumber }
+    }
+
     suspend fun setLastSummaryDate(date: String) {
         context.preferencesStore.edit { stored -> stored[Keys.lastSummaryDate] = date }
     }
@@ -232,6 +264,16 @@ class AppPreferences(private val context: Context) {
 private fun readLateNoticeHiding(until: String?, updated: String?): LateNoticeHiding? {
     if (until.isNullOrEmpty() || updated.isNullOrEmpty()) return null
     return LateNoticeHiding(until = until, updated = updated)
+}
+
+/** The build last offered, or null when there's none stored (or this version can't read what is). */
+private fun readRelease(stored: String?): AppRelease? {
+    if (stored.isNullOrEmpty()) return null
+    return try {
+        Json.decodeFromString(AppRelease.serializer(), stored)
+    } catch (_: Exception) {
+        null
+    }
 }
 
 private val idListSerializer = ListSerializer(String.serializer())

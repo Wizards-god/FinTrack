@@ -91,6 +91,8 @@ import me.parjanya.fintrack.ui.screens.transaction.TransactionSheet
 import me.parjanya.fintrack.ui.theme.FinTrackTheme
 import me.parjanya.fintrack.ui.theme.Metrics
 import me.parjanya.fintrack.ui.theme.Motion
+import me.parjanya.fintrack.core.update.DOWNLOAD_CANCELLED_MESSAGE
+import me.parjanya.fintrack.update.updateBanner
 
 /** How far above the tab bar the page starts fading out. */
 private val BOTTOM_FADE_ABOVE_TAB_BAR = 28.dp
@@ -171,6 +173,7 @@ fun AppFrame(
             exitDemo = viewModel::exitDemo,
             openExport = { isExporting = true },
             allowSaving = viewModel::allowSaving,
+            checkForUpdates = viewModel::checkForUpdates,
         )
     }
 
@@ -183,6 +186,7 @@ fun AppFrame(
     val needsSignIn by viewModel.needsSignIn.collectAsStateWithLifecycle()
     val sharedScreenshots by viewModel.sharedScreenshotsToConfirm.collectAsStateWithLifecycle()
     val uploadProgress by viewModel.uploadProgress.collectAsStateWithLifecycle()
+    val updateOffer by viewModel.updateOffer.collectAsStateWithLifecycle()
 
     // The notices every page shows under its title: offline, the sync's alerts, a late sync, an incomplete
     // download, a saved copy.
@@ -215,6 +219,22 @@ fun AppFrame(
     // "Uploading screenshots, 2 of 5" shows at the top of every page while files are going up.
     val progress = uploadProgress
     val bannersWithProgress = if (progress == null) banners else banners + uploadingBanner(progress)
+    // "Build 9 is ready to install" comes last: the notices about your data matter more.
+    val offer = updateOffer
+    val pageNotices = if (offer == null) {
+        bannersWithProgress
+    } else {
+        bannersWithProgress + updateBanner(
+            offer = offer,
+            install = { viewModel.installUpdate(context) },
+            notNow = viewModel::notNowUpdate,
+            cancel = {
+                viewModel.cancelUpdateDownload()
+                Toast.makeText(context, DOWNLOAD_CANCELLED_MESSAGE, Toast.LENGTH_SHORT).show()
+            },
+            openInstaller = { viewModel.openUpdateInstaller(context) },
+        )
+    }
     val page = PageContext(
         database = ready.database,
         settings = ready.settings,
@@ -262,7 +282,7 @@ fun AppFrame(
         CompositionLocalProvider(
             LocalBottomClearance provides tabBarClearance,
             LocalAmountsHidden provides preferences.amountsHidden,
-            LocalBanners provides bannersWithProgress,
+            LocalBanners provides pageNotices,
         ) {
             NavHost(
                 navController = navController,
