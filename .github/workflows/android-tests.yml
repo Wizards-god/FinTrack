@@ -29,7 +29,7 @@ jobs:
 
     steps:
       - name: Check out the code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       # The parity tests check the app against the website's code, which is on main
       # (core/build.gradle.kts unpacks it from origin/main).
