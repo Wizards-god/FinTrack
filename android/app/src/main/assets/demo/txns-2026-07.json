@@ -1,0 +1,18 @@
+{"schema":1,"month":"2026-07","updated":"2026-11-24T08:55:00-06:00","n":16,"txns":[
+{"id":"demo-0008","acct":"demo-checking","date":"2026-07-29","amt":-2.0,"merchant":"Bus Day Pass","kind":"spend","cat":"Transport","src":"manual","by":"claude"},
+{"id":"demo-0007","acct":"demo-card","date":"2026-07-28","amt":-8.89,"merchant":"Pharmacy Plus","kind":"spend","cat":"Health & Fitness","src":"manual","by":"claude","time":"18:36"},
+{"id":"demo-0006","acct":"demo-card","date":"2026-07-27","amt":-22.04,"merchant":"County Grocer","kind":"spend","cat":"Groceries","src":"manual","by":"claude","time":"10:36"},
+{"id":"demo-0005","acct":"demo-card","date":"2026-07-25","amt":-13.1,"merchant":"Main Street Noodles","kind":"spend","cat":"Dining Out","src":"manual","by":"claude","time":"09:14"},
+{"id":"demo-0135","acct":"demo-card","date":"2026-07-25","amt":-9.99,"merchant":"Meal Box","kind":"spend","cat":"Bills & Subscriptions","src":"manual","by":"claude","time":"09:00"},
+{"id":"demo-0003","acct":"demo-checking","date":"2026-07-23","amt":-8.54,"merchant":"Campus Burrito","kind":"spend","cat":"Dining Out","src":"manual","by":"claude"},
+{"id":"demo-0004","acct":"demo-checking","date":"2026-07-23","amt":-22.4,"merchant":"Arcade Bar","kind":"spend","cat":"Entertainment","src":"manual","by":"claude"},
+{"id":"demo-0002","acct":"demo-card","date":"2026-07-22","amt":-10.5,"merchant":"Main Street Noodles","kind":"spend","cat":"Dining Out","src":"manual","by":"claude","time":"10:27"},
+{"id":"demo-0087","acct":"demo-card","date":"2026-07-21","amt":180,"merchant":"Payment received","kind":"card_payment","cat":"Card Payment","src":"manual","by":"claude","cp":"demo-checking","time":"18:02","pair":"demo-0086"},
+{"id":"demo-0086","acct":"demo-checking","date":"2026-07-21","amt":-180,"merchant":"Card payment","kind":"card_payment","cat":"Card Payment","src":"manual","by":"claude","cp":"demo-card","pair":"demo-0087"},
+{"id":"demo-0001","acct":"demo-card","date":"2026-07-20","amt":-5.95,"merchant":"Brew Lab Coffee","kind":"spend","cat":"Coffee & Snacks","src":"manual","by":"claude","time":"10:52"},
+{"id":"demo-0088","acct":"demo-checking","date":"2026-07-15","amt":-100,"merchant":"To Demo Savings","kind":"transfer","cat":"Transfer","src":"manual","by":"claude","cp":"demo-savings","pair":"demo-0089"},
+{"id":"demo-0089","acct":"demo-savings","date":"2026-07-15","amt":100,"merchant":"From Demo Checking","kind":"transfer","cat":"Transfer","src":"manual","by":"claude","cp":"demo-checking","pair":"demo-0088"},
+{"id":"demo-0085","acct":"demo-checking","date":"2026-07-06","amt":-25,"merchant":"Phone plan","kind":"spend","cat":"Bills & Subscriptions","src":"manual","by":"claude"},
+{"id":"demo-0084","acct":"demo-card","date":"2026-07-05","amt":-12.99,"merchant":"StreamBox","kind":"spend","cat":"Bills & Subscriptions","src":"manual","by":"claude","time":"06:00"},
+{"id":"demo-0083","acct":"demo-checking","date":"2026-07-03","amt":600,"merchant":"Mom (monthly transfer)","kind":"family","cat":"Family Support","src":"manual","by":"claude"}
+]}

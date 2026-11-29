@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark mode opens on the same deep charcoal as the app (ui/theme/Colors.kt). -->
+    <color name="window_background">#121211</color>
+</resources>

@@ -1,0 +1,233 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Reading the database from Google Drive. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Knowing whether the phone is online, for the "You're offline" banner. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!--
+        The morning summary, and the heads-ups ("the nightly sync didn't run", "sign in again"). Android asks you once,
+        after Google Drive is connected; Accounts > Morning summary asks again only if you switch the summary on.
+    -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!--
+        Installing a new build from GitHub over this one, when you tap Install on the "Build 9 is ready" notice
+        (update/SelfInstall.kt). Android also asks once, in Settings, before FinTrack may install anything
+        ("Install unknown apps"), and the file is checked to be FinTrack, newer, and signed with your key first.
+    -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <!--
+        allowBackup is off on purpose: the copy of the database kept on the phone is financial data,
+        and it should not travel into a cloud backup or onto another phone by itself. Signing in
+        again downloads it fresh.
+    -->
+    <application
+        android:name=".FinTrackApplication"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:enableOnBackInvokedCallback="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.FinTrack.Starting">
+
+        <!--
+            singleTask: a shortcut, a notification or "Hi Bixby, open FinTrack" always comes back to
+            the one FinTrack window instead of stacking a second copy on top.
+        -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize">
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!--
+                Links straight to a page: fintrack://open/spendable, fintrack://open/review …
+                The app shortcuts use them, and so can a Samsung Routine or a home-screen widget.
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:host="open"
+                    android:scheme="fintrack" />
+            </intent-filter>
+
+            <!--
+                The same links with the page as the host, for pages that take parameters:
+                fintrack://activity?cat=Groceries, fintrack://merchant?name=Uber,
+                fintrack://compare?a=2026-09&b=2026-10, fintrack://year?y=2025 ...
+                (routeForLink in ui/navigation/Routes.kt reads them.)
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="fintrack" />
+                <data android:host="overview" />
+                <data android:host="spendable" />
+                <data android:host="activity" />
+                <data android:host="insights" />
+                <data android:host="flow" />
+                <data android:host="accounts" />
+                <data android:host="review" />
+                <data android:host="merchant" />
+                <data android:host="compare" />
+                <data android:host="year" />
+                <data android:host="streaks" />
+                <data android:host="subscriptions" />
+                <data android:host="ask" />
+            </intent-filter>
+
+            <!--
+                Text shared to FinTrack (from a browser, a message, Google Keep…) opens Review's Write a note with
+                that text filled in, so a thought can be sent to tonight's sync in two taps (MainActivity.askedFor).
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+
+            <!--
+                Images and PDFs shared to FinTrack (a screenshot of a card's activity, a receipt) open a sheet that
+                asks whether to upload them to the FinTrack folder in Drive (MainActivity.askedFor, data/ScreenshotQueue.kt).
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="application/pdf" />
+            </intent-filter>
+
+            <!-- The shortcuts shown when you press and hold the app icon. -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity>
+
+        <!--
+            Hands a PDF report to the app you choose in the share sheet (export/ReportFiles.kt), and hands
+            the phone's camera app the file to write a Snap a receipt photo into (data/ScreenshotQueue.kt).
+            It can only give out the "reports" folder of the app's cache and the "camera" folder of its files
+            (res/xml/report_file_paths.xml), and only the one file in each share or photo.
+
+            There is no CAMERA permission on purpose: the camera app takes the photo, not FinTrack. Declaring
+            it would make Android refuse to open the camera app until FinTrack was granted it.
+        -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/report_file_paths" />
+        </provider>
+
+        <!--
+            Says "Added to your home screen" once One UI's launcher has put the Note for tonight shortcut there
+            (Accounts or Review > Add to home screen; shortcuts/NoteShortcut.kt). Not exported: only FinTrack's own
+            pin request, sent back by Android as FinTrack, can reach it.
+        -->
+        <receiver
+            android:name=".shortcuts.NoteShortcutAddedReceiver"
+            android:exported="false" />
+
+        <!--
+            The Spendable tile in the pull-down shade (tile/SpendableTileService.kt): what you can spend as its
+            second line, none while the phone is locked or Hide amounts is on, and a tap opens Note for tonight.
+            Only the shade itself may bind it (BIND_QUICK_SETTINGS_TILE). Accounts > Add to Quick Settings asks
+            Android to add it on Android 13 and later; older, you drag it in from the shade's Edit.
+        -->
+        <service
+            android:name=".tile.SpendableTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_spendable"
+            android:label="Spendable"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!--
+            How an update FinTrack started went (update/SelfInstall.kt): Android's install session answers here,
+            through the PendingIntent FinTrack hands it, with its confirm screen or why it didn't install.
+            Not exported: only that PendingIntent reaches it.
+        -->
+        <receiver
+            android:name=".update.InstallStatusReceiver"
+            android:exported="false" />
+
+        <!--
+            The new build has replaced the old one: opens FinTrack again, but only after an update FinTrack
+            started itself (not after adb or the Files app). Android sends this to the app alone.
+        -->
+        <receiver
+            android:name=".update.AppUpdatedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- The home-screen widgets (widget/*.kt). -->
+        <receiver
+            android:name=".widget.SpendableWidgetReceiver"
+            android:exported="true"
+            android:label="Spendable">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_spendable_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.SpentWidgetReceiver"
+            android:exported="true"
+            android:label="Spent this month">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_spent_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.BudgetsWidgetReceiver"
+            android:exported="true"
+            android:label="Budgets">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_budgets_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.ComingUpWidgetReceiver"
+            android:exported="true"
+            android:label="Coming up">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_coming_up_info" />
+        </receiver>
+    </application>
+
+</manifest>

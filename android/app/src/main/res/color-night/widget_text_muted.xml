@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Labels and second lines on the glass. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:color="#FFFFFF"
+        android:alpha="0.62" />
+</selector>
