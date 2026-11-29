@@ -7,6 +7,7 @@ const PORT = 8484;
 
 export default defineConfig({
   testDir: '.',
+  testMatch: '**/*.spec.js', // a11y-filter.test.js is a plain node:test file, run by node on its own
   timeout: 60_000,
   fullyParallel: true,
   forbidOnly: !!process.env.CI,

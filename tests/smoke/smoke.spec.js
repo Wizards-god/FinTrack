@@ -3,7 +3,8 @@
 //   - the page throws an error, or logs one to the console (a blocked script or style counts too);
 //   - a file the page asks this site for is missing or fails to load;
 //   - the app shows "Something went wrong drawing this page", or never draws the page at all;
-//   - axe finds an accessibility problem (WCAG 2.1 A and AA) that isn't listed in a11y-known.json.
+//   - axe finds an accessibility problem (WCAG 2.1 A and AA) that isn't listed (rule and element) in a11y-known.json,
+//     or a listed problem that axe no longer finds.
 //
 // The list of app pages comes straight from vercel.json, so a new page is tested without touching this file.
 // Requests to other sites (Google sign-in, Google Fonts) are blocked, so the test never depends on the
@@ -11,6 +12,7 @@
 import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { sortAxeResults, targetText } from './a11y-filter.js';
 
 const repoRoot = new URL('../../', import.meta.url);
 const vercel = JSON.parse(readFileSync(new URL('vercel.json', repoRoot), 'utf8'));
@@ -75,19 +77,25 @@ async function watch(page, { expectedStatus = 200 } = {}) {
   return problems;
 }
 
-/** Runs axe on the page and fails on any problem not listed in a11y-known.json for this page. */
+/**
+ * Runs axe on the page. Fails on any problem (rule + element) not listed in a11y-known.json for this page,
+ * and on any listed entry axe no longer finds, so the list only ever shrinks.
+ */
 async function checkAccessibility(page, pageName) {
   // preload: false stops axe fetching the Google Fonts stylesheet itself, which the site's CSP rightly
   // refuses (connect-src), and which would show up as a console error that isn't the site's.
   // (options() comes first: called after withTags() it would replace the tag list.)
   const results = await new AxeBuilder({ page }).options({ preload: false }).withTags(AXE_TAGS).analyze();
-  const known = new Set(knownA11y[pageName] ?? []);
-  const fresh = results.violations.filter((violation) => !known.has(violation.id));
+  const { fresh, stale } = sortAxeResults(results.violations, knownA11y[pageName] ?? [], test.info().project.name);
   const summary = fresh.map((violation) => {
-    const where = violation.nodes.slice(0, 3).map((node) => node.target.join(' ')).join(' | ');
-    return `${violation.id} (${violation.impact}): ${violation.help}. ${violation.nodes.length} element(s), e.g. ${where}`;
+    // Every element is listed, so each can be copied into a11y-known.json if it really can't be fixed yet.
+    const where = violation.nodes.map((node) => targetText(node)).join(' | ');
+    return `${violation.id} (${violation.impact}): ${violation.help}. ${violation.nodes.length} element(s): ${where}`;
   });
-  expect(summary, `New accessibility problems on ${pageName}. Fix them, or (only if it can't be fixed yet) list the rule under "${pageName}" in tests/smoke/a11y-known.json`).toEqual([]);
+  expect(summary, `New accessibility problems on ${pageName}. Fix them, or (only if it can't be fixed yet) add the rule and element under "${pageName}" in tests/smoke/a11y-known.json`).toEqual([]);
+
+  const staleText = stale.map((entry) => `${entry.rule} on ${entry.target}`);
+  expect(staleText, `Known accessibility problems on ${pageName} that axe no longer finds (fixed, or the element changed). Remove them from tests/smoke/a11y-known.json`).toEqual([]);
 }
 
 /** Opens one app page of the demo and checks it was drawn properly. */

@@ -269,6 +269,11 @@ tools/
   build_nightly_prompt.py  builds the prompt to paste into the nightly routine (see SETUP.md)
   test_build_nightly_prompt.py  tests for it; run with `python tools/test_build_nightly_prompt.py`
   lint/                    ESLint for public/ (its own package.json, so Vercel is unaffected); `npm ci` then `npm run lint` there
+tests/
+  smoke/                   the website smoke test: opens every demo page in a headless browser (its own package.json)
+    smoke.spec.js          the checks; the list of pages comes from vercel.json
+    a11y-known.json        accessibility problems left as they are for now, each one a rule on one element of one page
+    a11y-filter.js         matches axe's findings against that list; tested by a11y-filter.test.js
 sync/
   validate.py              checks the database before the nightly job uploads it (--previous also compares with last night's copy)
   test_validate.py         tests for validate.py; run with `python sync/test_validate.py`
@@ -276,13 +281,32 @@ sync/
   restore.py               undoes the escaping Drive adds when the nightly job reads a file
   NIGHTLY_SYNC.md          the nightly job's instructions (git-ignored: it names my accounts, family and Drive folders)
 SETUP.md                   setting it up, the nightly routine, the morning notification, and restoring from a backup
-.github/workflows/         check.yml runs the tests, the demo check, a syntax check of public/js and ESLint on every push
+.github/workflows/         check.yml runs the tests, the demo check, a syntax check of public/js and ESLint on every push; smoke.yml runs the smoke test on every push and pull request
 .github/dependabot.yml     weekly update pull requests for the lint and test tools, the workflows, and the app's libraries
 vercel.json                hosting settings: serve public/, page addresses (/about, /privacy, /terms, /429), security headers
 android/                   the native Android app, on the `android` branch (its own README explains it)
 ```
 
-There's no build step and there are no dependencies. The only third parties the app loads are Google Fonts (Poppins, and Tiro Devanagari Sanskrit for the verses) and Google Identity Services (sign-in). Its Content Security Policy blocks everything else.
+There's no build step, and the site itself has no dependencies: nothing is installed to run it. Only the developer tools (`tools/lint` and `tests/smoke`) have their own `package.json`. The only third parties the app loads are Google Fonts (Poppins, and Tiro Devanagari Sanskrit for the verses) and Google Identity Services (sign-in). Its Content Security Policy blocks everything else.
+
+### The smoke test
+
+`tests/smoke` opens every page of the demo (`/<page>?demo`) and the site's own pages (About, Privacy, Terms, 404, 429) in a headless browser, in the computer layout (dark) and the phone layout (light), and fails if:
+
+- a page throws an error, logs one to the console, or asks this site for a file that is missing;
+- the app shows "Something went wrong drawing this page", or never draws the page;
+- axe finds an accessibility problem (WCAG 2.1 A and AA) that isn't listed in `a11y-known.json`.
+
+It runs on every push and pull request (`.github/workflows/smoke.yml`), needs no accounts, and never contacts another site. To run it on your computer (needs Node and Python):
+
+```
+cd tests/smoke
+npm ci
+npx playwright install chromium
+npx playwright test
+```
+
+`a11y-known.json` lists the accessibility problems that are left as they are for now, because fixing them would change how the site looks. Each entry is one rule on one element of one page, so a new element breaking the same rule still fails the test. An entry that axe no longer finds fails the test too, which is the reminder to delete it once the problem is fixed. `node --test a11y-filter.test.js` (in `tests/smoke`) tests the matching on its own, with no browser.
 
 ## Privacy and security
 

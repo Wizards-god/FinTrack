@@ -1,58 +1,181 @@
 {
-  "_about": "Accessibility problems axe found when the smoke test was added (Nov 29, 2026) that are left as they are, because fixing them would change how the site looks. They're tolerated so the test passes; any OTHER problem, or any problem on another page, fails it. Take a rule off a page once it's fixed there. link-in-text-block = the parjanya.me link in the footer is told apart from the text by colour only (fix: underline it); color-contrast = some numbers in Insights' heatmap are too faint (fix: darker numbers). The chart names, chart tooltips and transaction-row names were fixed.",
   "404": [
-    "link-in-text-block"
+    {
+      "rule": "link-in-text-block",
+      "target": "a[href$=\"parjanya.me\"]"
+    }
   ],
   "429": [
-    "link-in-text-block"
+    {
+      "rule": "link-in-text-block",
+      "target": "a[href$=\"parjanya.me\"]"
+    }
   ],
+  "_about": "Accessibility problems that axe finds and that are left as they are for now, because fixing them would change how the site looks. Each entry is one rule on one element (as axe writes the element's selector) on one page, so the test tolerates exactly these: the same rule on any other element, or on another page, still fails it. An entry with a \"project\" only applies in that layout (computer-dark or phone-light). An entry that axe no longer finds also fails the test (\"stale\"), so delete entries as the problems get fixed. link-in-text-block = the parjanya.me link in the footer is told apart from the text by colour only (fix: underline it); color-contrast = some numbers in Insights' heatmap are too faint (fix: darker numbers). The heatmap selectors name cells by position, so they can need updating if the demo data changes.",
   "about": [
-    "link-in-text-block"
+    {
+      "rule": "link-in-text-block",
+      "target": "a[href$=\"parjanya.me\"]"
+    }
   ],
   "accounts": [
-    "link-in-text-block"
+    {
+      "rule": "link-in-text-block",
+      "target": "a[href$=\"parjanya.me\"]"
+    }
   ],
   "activity": [
-    "link-in-text-block"
+    {
+      "rule": "link-in-text-block",
+      "target": "a[href$=\"parjanya.me\"]"
+    }
   ],
   "ask": [
-    "link-in-text-block"
+    {
+      "rule": "link-in-text-block",
+      "target": "a[href$=\"parjanya.me\"]"
+    }
   ],
   "compare": [
-    "link-in-text-block"
+    {
+      "rule": "link-in-text-block",
+      "target": "a[href$=\"parjanya.me\"]"
+    }
   ],
   "flow": [
-    "link-in-text-block"
+    {
+      "rule": "link-in-text-block",
+      "target": "a[href$=\"parjanya.me\"]"
+    }
   ],
   "insights": [
-    "color-contrast",
-    "link-in-text-block"
+    {
+      "rule": "color-contrast",
+      "target": ".heatmap-row[role=\"row\"]:nth-child(2) > .heat-3.heatmap-cell[role=\"cell\"]:nth-child(4) > .num",
+      "project": "computer-dark"
+    },
+    {
+      "rule": "color-contrast",
+      "target": ".heatmap-row[role=\"row\"]:nth-child(2) > .heat-3.heatmap-cell[role=\"cell\"]:nth-child(6) > .num",
+      "project": "computer-dark"
+    },
+    {
+      "rule": "color-contrast",
+      "target": "span[title=\"Tue late · $64.00 · 1 purchase\"] > .num",
+      "project": "computer-dark"
+    },
+    {
+      "rule": "color-contrast",
+      "target": ".heatmap-row[role=\"row\"]:nth-child(4) > .heat-3.heatmap-cell[role=\"cell\"]:nth-child(5) > .num",
+      "project": "computer-dark"
+    },
+    {
+      "rule": "color-contrast",
+      "target": ".heatmap-row[role=\"row\"]:nth-child(4) > .heat-3.heatmap-cell[role=\"cell\"]:nth-child(6) > .num",
+      "project": "computer-dark"
+    },
+    {
+      "rule": "color-contrast",
+      "target": ".heatmap-row[role=\"row\"]:nth-child(6) > .heat-3.heatmap-cell[role=\"cell\"]:nth-child(3) > .num",
+      "project": "computer-dark"
+    },
+    {
+      "rule": "color-contrast",
+      "target": ".heatmap-row[role=\"row\"]:nth-child(6) > .heat-3.heatmap-cell[role=\"cell\"]:nth-child(4) > .num",
+      "project": "computer-dark"
+    },
+    {
+      "rule": "color-contrast",
+      "target": ".heatmap-row[role=\"row\"]:nth-child(6) > .heat-3.heatmap-cell[role=\"cell\"]:nth-child(6) > .num",
+      "project": "computer-dark"
+    },
+    {
+      "rule": "color-contrast",
+      "target": ".heatmap-row[role=\"row\"]:nth-child(7) > .heat-3.heatmap-cell[role=\"cell\"]:nth-child(3) > .num",
+      "project": "computer-dark"
+    },
+    {
+      "rule": "color-contrast",
+      "target": ".heatmap-row[role=\"row\"]:nth-child(7) > .heat-3.heatmap-cell[role=\"cell\"]:nth-child(4) > .num",
+      "project": "computer-dark"
+    },
+    {
+      "rule": "color-contrast",
+      "target": ".heatmap-row[role=\"row\"]:nth-child(7) > .heat-3.heatmap-cell[role=\"cell\"]:nth-child(5) > .num",
+      "project": "computer-dark"
+    },
+    {
+      "rule": "color-contrast",
+      "target": ".heatmap-row[role=\"row\"]:nth-child(7) > .heat-3.heatmap-cell[role=\"cell\"]:nth-child(6) > .num",
+      "project": "computer-dark"
+    },
+    {
+      "rule": "color-contrast",
+      "target": ".heatmap-row[role=\"row\"]:nth-child(8) > .heat-3.heatmap-cell[role=\"cell\"]:nth-child(5) > .num",
+      "project": "computer-dark"
+    },
+    {
+      "rule": "color-contrast",
+      "target": ".heatmap-row[role=\"row\"]:nth-child(8) > .heat-3.heatmap-cell[role=\"cell\"]:nth-child(6) > .num",
+      "project": "computer-dark"
+    },
+    {
+      "rule": "link-in-text-block",
+      "target": "a[href$=\"parjanya.me\"]"
+    }
   ],
   "merchant": [
-    "link-in-text-block"
+    {
+      "rule": "link-in-text-block",
+      "target": "a[href$=\"parjanya.me\"]"
+    }
   ],
   "overview": [
-    "link-in-text-block"
+    {
+      "rule": "link-in-text-block",
+      "target": "a[href$=\"parjanya.me\"]"
+    }
   ],
   "privacy": [
-    "link-in-text-block"
+    {
+      "rule": "link-in-text-block",
+      "target": "a[rel=\"noopener\"][href$=\"parjanya.me\"]"
+    }
   ],
   "review": [
-    "link-in-text-block"
+    {
+      "rule": "link-in-text-block",
+      "target": "a[href$=\"parjanya.me\"]"
+    }
   ],
   "spendable": [
-    "link-in-text-block"
+    {
+      "rule": "link-in-text-block",
+      "target": "a[href$=\"parjanya.me\"]"
+    }
   ],
   "streaks": [
-    "link-in-text-block"
+    {
+      "rule": "link-in-text-block",
+      "target": "a[href$=\"parjanya.me\"]"
+    }
   ],
   "subscriptions": [
-    "link-in-text-block"
+    {
+      "rule": "link-in-text-block",
+      "target": "a[href$=\"parjanya.me\"]"
+    }
   ],
   "terms": [
-    "link-in-text-block"
+    {
+      "rule": "link-in-text-block",
+      "target": "a[href$=\"parjanya.me\"][rel=\"noopener\"]"
+    }
   ],
   "year": [
-    "link-in-text-block"
+    {
+      "rule": "link-in-text-block",
+      "target": "a[href$=\"parjanya.me\"]"
+    }
   ]
 }
