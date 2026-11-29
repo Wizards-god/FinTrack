@@ -54,7 +54,11 @@ async function watch(page, { expectedStatus = 200 } = {}) {
 
   page.on('pageerror', (error) => problems.push(`Uncaught error: ${error.message}`));
   page.on('console', (message) => {
-    if (message.type() === 'error' && !blockedHere(message)) problems.push(`Console error: ${message.text()}`);
+    if (message.type() !== 'error' || blockedHere(message)) return;
+    // The browser logs a page that answers 404 as an error too; for the 404 page that's the point.
+    const location = message.location().url ?? '';
+    if (expectedStatus !== 200 && location === page.url() && message.text().includes(`status of ${expectedStatus}`)) return;
+    problems.push(`Console error: ${message.text()} (from ${location || 'the page'}${message.location().lineNumber ? `:${message.location().lineNumber}` : ''})`);
   });
   page.on('requestfailed', (request) => {
     if (request.url().startsWith(ownOrigin)) problems.push(`Failed to load ${request.url()}: ${request.failure()?.errorText}`);
