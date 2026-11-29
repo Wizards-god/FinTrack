@@ -1,5 +1,7 @@
 // "Notes for tonight's sync" on Review: write a note in plain English, and the next nightly Claude run
 // applies it (see data/Notes.kt for how it travels). Each waiting note shows where it is, with Undo.
+// Under Write a note, a quiet "Add to home screen" puts the Note for tonight shortcut there (shortcuts/NoteShortcut.kt);
+// it goes away once the shortcut is on the home screen.
 
 package me.parjanya.fintrack.ui.screens.review
 
@@ -34,11 +36,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import me.parjanya.fintrack.core.data.DataSource
 import me.parjanya.fintrack.data.PendingNote
+import me.parjanya.fintrack.shortcuts.addNoteToHomeScreen
+import me.parjanya.fintrack.shortcuts.rememberNoteOnHomeScreen
 import me.parjanya.fintrack.ui.components.ButtonStyle
 import me.parjanya.fintrack.ui.components.Card
 import me.parjanya.fintrack.ui.components.FinTrackButton
@@ -71,6 +76,8 @@ fun NotesCard(page: PageContext, onWriteNote: () -> Unit) {
     val colors = FinTrackTheme.colors
     val type = FinTrackTheme.type
     val isDemo = page.database.source == DataSource.DEMO
+    val context = LocalContext.current
+    val isOnHomeScreen = rememberNoteOnHomeScreen()
 
     Card(
         title = "Notes for tonight's sync",
@@ -89,6 +96,15 @@ fun NotesCard(page: PageContext, onWriteNote: () -> Unit) {
             onClick = onWriteNote,
             modifier = Modifier.fillMaxWidth(),
         )
+        // Quiet, and only until the shortcut is there: one tap on the home screen then opens this sheet.
+        if (!isOnHomeScreen) {
+            FinTrackButton(
+                text = "Add to home screen",
+                style = ButtonStyle.TEXT,
+                onClick = { addNoteToHomeScreen(context, page.actions.showMessage) },
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+            )
+        }
         if (isDemo) {
             Text(
                 text = "In the demo, notes stay on this phone.",

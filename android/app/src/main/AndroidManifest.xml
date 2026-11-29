@@ -124,6 +124,15 @@
                 android:resource="@xml/report_file_paths" />
         </provider>
 
+        <!--
+            Says "Added to your home screen" once One UI's launcher has put the Note for tonight shortcut there
+            (Accounts or Review > Add to home screen; shortcuts/NoteShortcut.kt). Not exported: only FinTrack's own
+            pin request, sent back by Android as FinTrack, can reach it.
+        -->
+        <receiver
+            android:name=".shortcuts.NoteShortcutAddedReceiver"
+            android:exported="false" />
+
         <!-- The home-screen widgets (widget/*.kt). -->
         <receiver
             android:name=".widget.SpendableWidgetReceiver"
