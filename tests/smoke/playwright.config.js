@@ -15,8 +15,7 @@ export default defineConfig({
   use: {
     baseURL: `http://127.0.0.1:${PORT}`,
     // Service workers stay on, as for a real visitor. Each test starts in a fresh browser profile, so
-    // the page's first load still comes from the server and every check sees it. (Blocking them makes
-    // Playwright's own code log a false CSP error for Google Fonts on every page.)
+    // the page's first load still comes from the server and every check sees it.
     serviceWorkers: 'allow',
     // The pages fade and grow in; without this, axe could read text halfway through a fade and report
     // a contrast problem only some of the time. Both stylesheets already honour this setting.
