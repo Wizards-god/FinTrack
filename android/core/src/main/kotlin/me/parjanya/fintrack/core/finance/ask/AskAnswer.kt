@@ -788,9 +788,11 @@ private fun answerCompare(context: AnswerContext): AskAnswer {
         val href = compareHref(compareTexts[0]!!, compareTexts[1]!!)
         firstRow = firstRow.copy(href = href)
         secondRow = secondRow.copy(href = href)
+        // A summer isn't a semester (Semesters.kt), so two periods with a summer among them are "periods".
+        val allSemesters = periods.all { period -> period.semester?.startsWith("summer-") == false }
         val kinds = when {
             periods.all { period -> period.month != null } -> "months"
-            periods.all { period -> period.semester != null } -> "semesters"
+            allSemesters -> "semesters"
             else -> "periods"
         }
         if (parsed.subjects.isNotEmpty()) notes.add("The Compare page shows all spending for those $kinds, not only the part you asked about.")

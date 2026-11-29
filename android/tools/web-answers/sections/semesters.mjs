@@ -84,6 +84,10 @@ export default async function exportSemesters() {
     ['several years on Jul 31', severalYears(), '2026-07-31'],
     // "today" in Spring 2026: Summer 2026's purchases are still to come, so it counts no days.
     ['several years in April', severalYears(), '2026-04-20'],
+    // "today" on the first day of Summer 2026: it is current, with one day so far.
+    ['several years on Jun 1', severalYears(), '2026-06-01'],
+    // "today" on the first day of Fall 2026, which has no transactions, so nothing is current.
+    ['several years on Aug 1', severalYears(), '2026-08-01'],
     ['one purchase', [purchase('p-1', '2026-08-01', 'Only Store', 12.34, 'Shopping')], '2026-08-01'],
     ['only one-time', [oneTimePurchase('o-1', '2026-01-20', 'Airline', 500, 'Travel')], '2026-10-16'],
     ['a Spring after a Fall', [

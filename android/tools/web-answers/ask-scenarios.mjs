@@ -249,7 +249,7 @@ export async function askDatasets() {
   ];
 
   return [
-    { name: 'demo', kind: 'demo', size: 'full', made: null, database: demo, today: '2026-10-16', todays: ['2026-10-04', '2026-10-11', '2026-08-31', '2026-11-30', '2027-01-03', '2026-07-20', '2026-07-03'] },
+    { name: 'demo', kind: 'demo', size: 'full', made: null, database: demo, today: '2026-10-16', todays: ['2026-10-04', '2026-10-11', '2026-08-31', '2026-11-30', '2027-01-03', '2026-07-20', '2026-07-03', '2026-06-01', '2026-08-01'] },
     { name: 'rich', kind: 'rich', size: 'medium', made: rich, database: rich.database, today: '2026-10-16', todays: ['2026-10-04', '2026-01-01', '2026-03-31', '2026-12-31'] },
     { name: 'rich, a year on', kind: 'rich', size: 'small', made: richLater, database: richLater.database, today: '2027-03-04', todays: [] },
     ...smalls.map((made) => ({ name: made.name, kind: 'small', size: 'small', made, database: made.database, today: made.today, todays: [] })),
@@ -280,6 +280,8 @@ const PERIOD_PHRASES = [
   // Seasons with no year, and "autumn" for fall. A bare "spring" or "autumn" is not a period.
   'autumn 2026', 'in autumn 2025', 'this spring', 'this summer', 'this autumn', 'current fall', 'last fall', 'last spring', 'last summer',
   'past fall', 'previous autumn', 'during the summer', 'over the summer', 'in the spring', 'in the autumn', 'in spring', 'autumn',
+  'in fall', 'in summer', 'during autumn', 'fall semester', 'the fall semester', 'in the spring semester', 'last fall semester',
+  'this summer semester', 'fall semester 2026', 'spring semester 2026', 'summer of 2026', 'in the summer of 2026', 'fall of 2025', 'semester',
 ];
 
 /** Templates that take a period: {P} is replaced by each of the phrases. */
@@ -432,6 +434,8 @@ const PLAIN_QUESTIONS = [
   'fall 2026 vs october', 'october 2026 vs fall 2026', 'coffee this semester vs september', 'fall 2026 vs last 30 days', 'fall 2026 vs 2026',
   'this fall vs last fall', 'coffee this fall vs this summer', 'autumn 2026 vs spring 2026', 'in the fall vs in the summer',
   'did my spending fall this month', 'autumn-2026', 'fall-2026', 'how much did I spend in autumn',
+  'coffee fall 2026 vs summer 2026', 'coffee fall 2026 vs fall 2025', 'coffee in summer vs this summer', 'coffee fall semester vs october',
+  'fall semester 2026 vs summer of 2026', 'did my spending fall in fall', 'spring semester vs fall semester',
 ];
 
 /** Merchant, category and note words of one database, for the templates. */
@@ -504,6 +508,7 @@ export function questionsFor(dataset) {
     'how much did I invest this year', 'top merchants this month', 'show me food last week', 'what did I buy yesterday', 'on feb 29', 'last 12 months',
     'how much did I spend this semester', 'last semester', 'this semester vs last semester', 'coffee this semester', 'average per day this semester',
     'this fall', 'last fall', 'this spring', 'last summer', 'in the summer', 'in the fall vs last spring', 'this semester vs this month',
+    'in fall', 'in summer', 'fall semester', 'coffee this semester vs last summer', 'coffee in summer vs in spring',
   ];
   for (const today of dataset.todays) {
     for (const question of relative) add(question, today);

@@ -408,16 +408,21 @@ internal fun extractPeriods(state: QuestionState, today: LocalDate) {
     }
     consume(wholeWords("year to date|ytd")) { _, _ -> calendarUnit("this", AskUnit.YEAR, today) }
 
-    // "this semester", "last semester", and a semester by name: "fall 2026", "spring 2027", "summer 2026"
-    // ("autumn" is another word for fall). Before the dates, which would otherwise take "2026" for the year.
+    // "this semester", "last semester", and a semester by name: "fall 2026", "fall semester 2026", "summer of
+    // 2026" ("autumn" is another word for fall). Before the dates, which would otherwise take "2026" for the year.
     consume(wholeWords("(this|current|last|previous|past|prior) semester")) { match, _ -> semesterPeriod(match.groupValues[1], today) }
-    consume(wholeWords("($SEASON_PATTERN) ([0-9]{4})")) { match, _ -> namedSemesterPeriod(match.groupValues[1], match.groupValues[2]) }
-    // "this fall", "last spring", "in the summer": a season with no year. A bare "fall" or "spring" is left
-    // alone, since "did my spending fall" and "Spring Street Deli" aren't periods.
-    consume(wholeWords("(this|current|last|previous|past|prior) ($SEASON_PATTERN)")) { match, _ ->
+    consume(wholeWords("($SEASON_PATTERN)(?: semester| of)? ([0-9]{4})")) { match, _ -> namedSemesterPeriod(match.groupValues[1], match.groupValues[2]) }
+    // "this fall", "last spring semester", "in the summer", "in fall", "the fall semester": a season with no
+    // year. A bare "fall" or "spring" is left alone, since "did my spending fall" and "Spring Street Deli"
+    // aren't periods: it takes "this", "last", "in" (or "over", "during") or "semester" beside it. Never
+    // with a year after it: "in fall 1850" is a year a question can't name, not this fall and a stray 1850.
+    val noYearAfter = "(?!(?: semester| of)? [0-9]{4})"
+    consume(wholeWords("(this|current|last|previous|past|prior) ($SEASON_PATTERN)$noYearAfter(?: semester)?")) { match, _ ->
         seasonPeriod(match.groupValues[1], match.groupValues[2], today)
     }
-    consume(wholeWords("(?:in|over|during) the ($SEASON_PATTERN)")) { match, _ -> seasonPeriod("the", match.groupValues[1], today) }
+    consume(
+        wholeWords("(?:(?:in|over|during) )?(?:the )?($SEASON_PATTERN)$noYearAfter semester|(?:in|over|during) (?:the )?($SEASON_PATTERN)$noYearAfter"),
+    ) { match, _ -> seasonPeriod("the", match.groupValues[1].ifEmpty { match.groupValues[2] }, today) }
 
     consume(wholeWords("today")) { _, _ ->
         val label = formatDateWithYear(today)
@@ -598,6 +603,7 @@ private fun namedSemesterPeriod(seasonWord: String, yearText: String): AskPeriod
  *   "last fall", "past fall"...         the most recent one before the semester today is in: in Fall 2026,
  *                                       "last fall" is Fall 2025 and "last summer" Summer 2026
  *   "in the fall", "during the summer"  the most recent one that has begun, the one under way included
+ *   "in fall", "the fall semester"      (and "fall semester") the same
  */
 private fun seasonPeriod(word: String, seasonWord: String, today: LocalDate): AskPeriod? {
     val season = SEASON_KEYS.getValue(seasonWord)
