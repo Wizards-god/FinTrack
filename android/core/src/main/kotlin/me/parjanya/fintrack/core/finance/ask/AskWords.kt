@@ -42,6 +42,13 @@ internal const val MOST_DAYS_IN_A_WEEK = 7
 internal const val FIRST_YEAR_ALLOWED = 1900
 internal const val LAST_YEAR_ALLOWED = 2099
 
+/**
+ * The words for a season in a question, and the season each one means (Semesters.kt). "autumn" is fall:
+ * a semester's key is still "fall-2026", never "autumn-2026".
+ */
+internal val SEASON_KEYS: Map<String, String> = linkedMapOf("fall" to "fall", "autumn" to "fall", "spring" to "spring", "summer" to "summer")
+internal val SEASON_PATTERN: String = SEASON_KEYS.keys.joinToString("|")
+
 /** "last 5000 days" is a typo, not a question. */
 internal const val MOST_UNITS_BACK = 1000
 

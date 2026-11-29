@@ -418,7 +418,7 @@ as it is now. That step needs Node.js, and Python for the morning summary.
 one-time purchases left out), the card, formatting, the search language, recurring charges, the 30-day
 forecast, patterns, the month-end projection, budgets, merchants, Compare (semesters included), spending by semester, Flow, moves between accounts,
 changes and settings made in the app, unusual activity, marked as fine, this week, no-spend streaks,
-subscriptions, the year in review, *What could that have been?*, Ask (about 9,300 questions over nine
+subscriptions, the year in review, *What could that have been?*, Ask (about 10,200 questions over nine
 databases), one-time purchases (the kind, moving in and out, totals, anomalies, Ask), the verse shuffle,
 the PDF report's links (on a hand-written PDF read back the way a viewer reads it, and files they must
 leave alone), JavaScript-style rounding, the notices at the top of pages, and the morning

@@ -277,6 +277,9 @@ const PERIOD_PHRASES = [
   // Semesters (Spring Jan–May, Summer Jun–Jul, Fall Aug–Dec), and words that only look like one.
   'this semester', 'last semester', 'past semester', 'current semester', 'previous semester', 'in fall 2026', 'fall 2026',
   'in spring 2026', 'in summer 2026', 'in fall 2025', 'in spring 2027', 'in fall 1850', 'in spring 2200', 'in the fall', 'this fall',
+  // Seasons with no year, and "autumn" for fall. A bare "spring" or "autumn" is not a period.
+  'autumn 2026', 'in autumn 2025', 'this spring', 'this summer', 'this autumn', 'current fall', 'last fall', 'last spring', 'last summer',
+  'past fall', 'previous autumn', 'during the summer', 'over the summer', 'in the spring', 'in the autumn', 'in spring', 'autumn',
 ];
 
 /** Templates that take a period: {P} is replaced by each of the phrases. */
@@ -424,6 +427,11 @@ const PLAIN_QUESTIONS = [
   // Semesters, last so the small databases' share of this list stays the same.
   'fall 2026 vs summer 2026', 'summer 2026 vs fall 2026', 'spring 2026 vs fall 2026', 'coffee in fall 2026 vs summer 2026',
   'did I spend more in fall 2026 or summer 2026', 'this semester vs last semester', 'one-time purchases this semester', 'income this semester',
+  // Compare links for a semester beside a month (and none beside a range or a year), seasons with no year,
+  // and words that only look like a season.
+  'fall 2026 vs october', 'october 2026 vs fall 2026', 'coffee this semester vs september', 'fall 2026 vs last 30 days', 'fall 2026 vs 2026',
+  'this fall vs last fall', 'coffee this fall vs this summer', 'autumn 2026 vs spring 2026', 'in the fall vs in the summer',
+  'did my spending fall this month', 'autumn-2026', 'fall-2026', 'how much did I spend in autumn',
 ];
 
 /** Merchant, category and note words of one database, for the templates. */
@@ -495,6 +503,7 @@ export function questionsFor(dataset) {
     'when did I last buy coffee', 'how much did I save this month', 'how much came in this year', 'subscriptions', 'how much can I spend',
     'how much did I invest this year', 'top merchants this month', 'show me food last week', 'what did I buy yesterday', 'on feb 29', 'last 12 months',
     'how much did I spend this semester', 'last semester', 'this semester vs last semester', 'coffee this semester', 'average per day this semester',
+    'this fall', 'last fall', 'this spring', 'last summer', 'in the summer', 'in the fall vs last spring', 'this semester vs this month',
   ];
   for (const today of dataset.todays) {
     for (const question of relative) add(question, today);
