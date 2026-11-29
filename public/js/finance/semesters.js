@@ -77,7 +77,7 @@ export function semesterFromKey(key) {
  * Fall 2026, and a summer is set against the Spring just before it. (Summer is never "the semester
  * before" anything: setting a semester against a summer at home says little.)
  */
-function previousSemester({ season, year }) {
+export function previousSemester({ season, year }) {
   if (season === 'spring') return semester('fall', year - 1);
   return semester('spring', year); // fall and summer both look back to that year's Spring
 }
