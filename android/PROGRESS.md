@@ -74,6 +74,12 @@ it at the end of each step, not only at the end of a session. What the app is an
   like a shared screenshot. The name ("Receipt - Nov 29, 9.35 am.jpg"), the picture type from its first bytes,
   and the sheet's and toasts' words are in `:core` (ReceiptPhotos.kt): 153 tests in 33 suites. The sheet's
   thumbnails now follow a photo's EXIF rotation. Built and core-tested, not yet compiled or tried on the phone.
+- Monthly recap (Nov 29, branch `feat/monthly-recap`): on the 1st, last month in one line ("Spent $X, 8% less
+  than September, plus $Y one-time. Net +$Z."), a lock-screen version with only the percentage, the morning
+  summary's lock-screen rule, its own switch (on to begin with) and channel in Accounts, a sample, and tapping
+  opens Compare. Sent by the 5 am sync or the first sync in the app, once per month, up to the 7th, never in the
+  demo. Words and the "is it due" rule in core/notify/MonthlyRecap.kt: 167 tests in 33 suites. Built and
+  core-tested, not yet compiled or tried on the phone.
 - Lock FinTrack (fingerprint / face / PIN, 60 s grace, blank Recents), Export a PDF (Share or Download),
   the verse at the foot of every page (exported from public/js/data/verses.js at build time).
 - One UI styling, fonts, four glass widgets, shortcuts, `fintrack://open/<page>` links, 5 am sync,
@@ -130,6 +136,10 @@ it at the end of each step, not only at the end of a session. What the app is an
       sheet, nothing in Sign out's warning); offline, it waits and goes at the next sync; with Lock FinTrack on
       and over a minute in the camera, unlocking still shows the sheet; the demo's toast; and that the merged
       manifest has no CAMERA permission (a library adding it would stop the camera opening).
+- [ ] Monthly recap (Nov 29): compile, then on the phone: *Send a sample recap* in Accounts locked and unlocked
+      (with the phone's Hide content on and off, and Hide amounts), tapping it opens Compare on September vs
+      October with September first, the "Monthly recap" channel in the phone's settings, the switch asking for
+      notifications when turned back on, and the real one arriving on Dec 1 (once, not again at the next sync).
 
 ## Code review (Nov 24)
 

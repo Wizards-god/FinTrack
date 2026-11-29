@@ -44,6 +44,8 @@ import me.parjanya.fintrack.core.data.keptOnPhoneMessage
 import me.parjanya.fintrack.core.data.uploadedMessage
 import me.parjanya.fintrack.core.finance.referenceDate
 import me.parjanya.fintrack.core.format.countOf
+import me.parjanya.fintrack.core.format.formatMonthName
+import me.parjanya.fintrack.core.notify.monthlyRecap
 import me.parjanya.fintrack.core.format.hideLateSyncNoticeFor
 import me.parjanya.fintrack.core.format.parseTimestamp
 import me.parjanya.fintrack.data.AppFont
@@ -61,6 +63,7 @@ import me.parjanya.fintrack.data.RememberedSource
 import me.parjanya.fintrack.data.drive.AccessTokenResult
 import me.parjanya.fintrack.data.drive.SignInNeeded
 import me.parjanya.fintrack.notify.HeadsUps
+import me.parjanya.fintrack.notify.MonthlyRecaps
 import me.parjanya.fintrack.security.AppLockState
 import me.parjanya.fintrack.sync.DailySync
 import me.parjanya.fintrack.widget.refreshAllWidgets
@@ -72,6 +75,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 
 /** What the app is showing. */
@@ -385,6 +389,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             DailySync.schedule(app)
             rememberWhoIsSignedIn(token)
             HeadsUps.sendNew(app, data) // unusual activity, a budget over, money getting tight (once each)
+            MonthlyRecaps.sendIfDue(app, data) // last month in one line, when a 5 am sync didn't already send it
             // Notes first, then edits, once saving has been allowed (otherwise the token can only read).
             // If either can't go, its message is the one shown.
             if (savingAllowed()) {
@@ -911,6 +916,25 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setNotificationsEnabled(enabled: Boolean) {
         viewModelScope.launch { app.preferences.setNotificationsEnabled(enabled) }
+    }
+
+    fun setMonthlyRecapEnabled(enabled: Boolean) {
+        viewModelScope.launch { app.preferences.setMonthlyRecapEnabled(enabled) }
+    }
+
+    /**
+     * "Send a sample recap" in Accounts: posts last month's recap from the data on screen, without waiting for
+     * the 1st. It isn't remembered as sent, so the real one still comes. In the demo "last month" is the one
+     * before the month its history ends in.
+     */
+    fun sendSampleRecap() {
+        val data = app.repository.current.value ?: return
+        val month = YearMonth.from(referenceDate(data.database, LocalDate.now())).minusMonths(1)
+        if (monthlyRecap(data.database, month, showAmounts = false) == null) {
+            say("No recap for ${formatMonthName(month)}: FinTrack has nothing from that month.")
+            return
+        }
+        app.notifier.postMonthlyRecap(data, month, amountsHidden = preferences.value?.amountsHidden == true)
     }
 
     /**

@@ -93,6 +93,13 @@ data class PreferenceValues(
      * never asked again, whatever the answer. (The morning summary switch asks on its own when it is turned on.)
      */
     val notificationPermissionAsked: Boolean = false,
+    /**
+     * The monthly recap on the 1st (notify/MonthlyRecaps.kt). On unless switched off; it still only arrives when
+     * Android allows FinTrack's notifications.
+     */
+    val monthlyRecapEnabled: Boolean = true,
+    /** The month whose recap was last sent or skipped ("2026-10"), so each month's comes once. "" before the first. */
+    val lastRecapMonth: String = "",
 )
 
 /** Ids already sent are kept to this many; the oldest are dropped so the list can't grow forever (as on the website). */
@@ -115,6 +122,8 @@ class AppPreferences(private val context: Context) {
         val lateNoticeHiddenFor = stringPreferencesKey("late_notice_hidden_for")
         val lateSyncAlertedFor = stringPreferencesKey("late_sync_alerted_for")
         val notificationPermissionAsked = booleanPreferencesKey("notification_permission_asked")
+        val monthlyRecapEnabled = booleanPreferencesKey("monthly_recap_enabled")
+        val lastRecapMonth = stringPreferencesKey("last_recap_month")
 
         // Each list of sent ids is stored as one piece of JSON text: a list of strings, in order.
         val notifiedUnusualActivity = stringPreferencesKey("notified_unusual_activity")
@@ -148,6 +157,8 @@ class AppPreferences(private val context: Context) {
             lateNoticeHiding = readLateNoticeHiding(stored[Keys.lateNoticeHiddenUntil], stored[Keys.lateNoticeHiddenFor]),
             lateSyncAlertedFor = stored[Keys.lateSyncAlertedFor].orEmpty(),
             notificationPermissionAsked = stored[Keys.notificationPermissionAsked] ?: false,
+            monthlyRecapEnabled = stored[Keys.monthlyRecapEnabled] ?: true,
+            lastRecapMonth = stored[Keys.lastRecapMonth].orEmpty(),
         )
     }
 
@@ -212,6 +223,15 @@ class AppPreferences(private val context: Context) {
 
     suspend fun setLastSummaryDate(date: String) {
         context.preferencesStore.edit { stored -> stored[Keys.lastSummaryDate] = date }
+    }
+
+    suspend fun setMonthlyRecapEnabled(enabled: Boolean) {
+        context.preferencesStore.edit { stored -> stored[Keys.monthlyRecapEnabled] = enabled }
+    }
+
+    /** Remembers that the recap for [month] ("2026-10") was sent or skipped, so it never comes twice. */
+    suspend fun setLastRecapMonth(month: String) {
+        context.preferencesStore.edit { stored -> stored[Keys.lastRecapMonth] = month }
     }
 
     /**

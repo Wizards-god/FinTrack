@@ -393,6 +393,43 @@ private fun LockScreenPrivacyRow() {
     }
 }
 
+/**
+ * "Monthly recap": its switch, and a sample while it is on. It is on to begin with, but only arrives when Android
+ * allows FinTrack's notifications, so the row says so when they're off. That is checked again each time you come
+ * back to the app, as LockScreenPrivacyRow does.
+ */
+@Composable
+private fun MonthlyRecapRows(page: PageContext, isDemo: Boolean) {
+    val context = LocalContext.current
+    val notifier = (context.applicationContext as FinTrackApplication).notifier
+    var canNotify by remember { mutableStateOf(notifier.canNotify()) }
+    LifecycleResumeEffect(Unit) {
+        canNotify = notifier.canNotify()
+        onPauseOrDispose {}
+    }
+
+    SwitchRow(
+        title = "Monthly recap",
+        detail = when {
+            isDemo -> "Last month in one line, on the 1st. In the demo, use the sample below."
+            page.monthlyRecapEnabled && !canNotify -> "Last month in one line, on the 1st. Notifications are off for FinTrack, so it can't arrive."
+            else -> "Last month in one line, on the 1st"
+        },
+        icon = FinTrackIcons.Calendar,
+        isOn = page.monthlyRecapEnabled,
+        onChange = page.actions.setMonthlyRecapEnabled,
+    )
+    if (page.monthlyRecapEnabled) {
+        ActionRow(
+            title = "Send a sample recap",
+            detail = "Last month, as it would arrive on the 1st",
+            icon = FinTrackIcons.ArrowRight,
+            onClick = page.actions.sendSampleRecap,
+            showChevron = false,
+        )
+    }
+}
+
 /** One font choice, its name written in that font. */
 @Composable
 private fun FontChip(choice: FontChoice, isSelected: Boolean, onClick: () -> Unit) {
@@ -671,6 +708,8 @@ private fun DataAndSyncCard(page: PageContext) {
                 showChevron = false,
             )
         }
+
+        MonthlyRecapRows(page, isDemo)
 
         ActionRow(
             title = "Review",
