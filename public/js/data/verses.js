@@ -41,6 +41,15 @@ export const VERSES = [
     lesson: 'The verse speaks of battle, but the evenness it asks for fits money too: a loss should not shake you and a windfall should not go to your head.',
   },
 
+  // https://heritage.iitk.ac.in/gitasupersite/srimad?language=dv&field_chapter_value=2&field_nsutra_value=40
+  {
+    id: 'gita-2-40',
+    source: 'Bhagavad Gita 2.40',
+    sanskrit: 'नेहाभिक्रमनाशोऽस्ति प्रत्यवायो न विद्यते ।\nस्वल्पमप्यस्य धर्मस्य त्रायते महतो भयात् ॥',
+    translation: 'On this path no effort is ever lost, and nothing you do turns against you. Even a little of it protects you from great fear.',
+    lesson: 'A savings habit you paused is not wasted, because what you put aside before the pause still counts, so pick it up again rather than starting over.',
+  },
+
   // https://heritage.iitk.ac.in/gitasupersite/srimad?language=dv&field_chapter_value=2&field_nsutra_value=47
   {
     id: 'gita-2-47',
@@ -66,6 +75,15 @@ export const VERSES = [
     sanskrit: 'बुद्धियुक्तो जहातीह उभे सुकृतदुष्कृते ।\nतस्माद्योगाय युज्यस्व योगः कर्मसु कौशलम् ॥',
     translation: 'A person united with steady wisdom lets go of both good and bad deeds here and now. So commit to this discipline, because it is skill in action.',
     lesson: 'Doing ordinary things well, like paying bills on time and checking where money went, is a skill, and skills improve with practice.',
+  },
+
+  // https://heritage.iitk.ac.in/gitasupersite/srimad?language=dv&field_chapter_value=2&field_nsutra_value=56
+  {
+    id: 'gita-2-56',
+    source: 'Bhagavad Gita 2.56',
+    sanskrit: 'दुःखेष्वनुद्विग्नमनाः सुखेषु विगतस्पृहः ।\nवीतरागभयक्रोधः स्थितधीर्मुनिरुच्यते ॥',
+    translation: 'One who is not shaken by sorrow and does not crave pleasure, who is free of clinging, fear and anger, is called a sage of steady mind.',
+    lesson: 'Big money decisions made in a panic or in a rush of excitement tend to go wrong, so let the feeling pass before you act.',
   },
 
   // Verses 2.62 and 2.63 are one thought, so they are one entry.
@@ -115,6 +133,15 @@ export const VERSES = [
     lesson: 'Measuring your finances against someone else’s is a poor guide, so build around your own goals, income and values.',
   },
 
+  // https://heritage.iitk.ac.in/gitasupersite/srimad?language=dv&field_chapter_value=4&field_nsutra_value=22
+  {
+    id: 'gita-4-22',
+    source: 'Bhagavad Gita 4.22',
+    sanskrit: 'यदृच्छालाभसन्तुष्टो द्वन्द्वातीतो विमत्सरः ।\nसमः सिद्धावसिद्धौ च कृत्वापि न निबध्यते ॥',
+    translation: 'Content with whatever comes on its own, past the pull of opposites, free of envy, and the same in success and failure, such a person acts and is not bound by it.',
+    lesson: 'An income that goes up and down is easier to live with when your plan is built on the leaner months and the better ones are treated as a bonus.',
+  },
+
   // https://heritage.iitk.ac.in/gitasupersite/srimad?language=dv&field_chapter_value=4&field_nsutra_value=38
   {
     id: 'gita-4-38',
@@ -140,6 +167,15 @@ export const VERSES = [
     sanskrit: 'उद्धरेदात्मनाऽऽत्मानं नात्मानमवसादयेत् ।\nआत्मैव ह्यात्मनो बन्धुरात्मैव रिपुरात्मनः ॥',
     translation: 'Lift yourself up by your own effort and do not let yourself sink. You are your own friend, and you are also your own enemy.',
     lesson: 'Nobody else can build your money habits for you, and most of the help and most of the harm comes from your own choices.',
+  },
+
+  // https://heritage.iitk.ac.in/gitasupersite/srimad?language=dv&field_chapter_value=6&field_nsutra_value=16
+  {
+    id: 'gita-6-16',
+    source: 'Bhagavad Gita 6.16',
+    sanskrit: 'नात्यश्नतस्तु योगोऽस्ति न चैकान्तमनश्नतः ।\nन चातिस्वप्नशीलस्य जाग्रतो नैव चार्जुन ॥',
+    translation: 'Yoga is not for one who eats too much, nor for one who does not eat at all, Arjuna, nor for one who sleeps too much, nor for one who keeps himself awake.',
+    lesson: 'Cutting every small pleasure to save more tends to end in a splurge, so leave a little room in the budget for enjoying yourself.',
   },
 
   // https://heritage.iitk.ac.in/gitasupersite/srimad?language=dv&field_chapter_value=6&field_nsutra_value=17
@@ -360,6 +396,25 @@ export const VERSES = [
     sanskrit: 'जलबिन्दुनिपातेन क्रमशः पूर्यते घटः ।\nस हेतुः सर्वविद्यानां धर्मस्य च धनस्य च ॥',
     translation: 'A pot fills one drop at a time. The same holds for every kind of learning, for goodness, and for wealth.',
     lesson: 'Small amounts set aside regularly beat the occasional big effort, so a modest habit you keep is worth more than a bold plan you drop.',
+  },
+
+  // https://www.siva.sh/chanakya-neeti/13/7 (numbered 13.7 there; other pages quote the same text). A Mahabharata
+  // and Panchatantra version of the saying ends "दीर्घसूत्री विनश्यति" instead; this is the Chanakya Niti reading.
+  {
+    id: 'chanakya-plan-ahead',
+    source: 'Chanakya Niti, traditionally credited',
+    sanskrit: 'अनागतविधाता च प्रत्युत्पन्नमतिस्तथा ।\nद्वावेतौ सुखमेधेते यद्भविष्यो विनश्यति ॥',
+    translation: 'Two kinds of people do well: the one who prepares for what has not happened yet, and the one who thinks clearly when trouble arrives. The one who shrugs and says “whatever will be, will be” comes to ruin.',
+    lesson: 'An emergency fund set up before you need it, and a calm look at the numbers when a surprise bill lands, do more than hoping it all works out.',
+  },
+
+  // https://www.siva.sh/chanakya-neeti/16/20 (numbered 16.20 there; other pages quote the same text).
+  {
+    id: 'chanakya-within-reach',
+    source: 'Chanakya Niti, traditionally credited',
+    sanskrit: 'पुस्तकस्था तु या विद्या परहस्तगतं धनम् ।\nकार्यकाले समुत्पन्ने न सा विद्या न तद्धनम् ॥',
+    translation: 'Knowledge that stays in a book and money that sits in someone else’s hands are no help when the moment comes to use them. Then it is neither knowledge nor wealth.',
+    lesson: 'Money that is lent out or locked away cannot pay for an emergency, so keep some of it where you can reach it the same day.',
   },
 
   // ---------------------------------------------------------------------------
