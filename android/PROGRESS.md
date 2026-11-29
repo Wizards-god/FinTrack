@@ -22,7 +22,7 @@ it at the end of each step, not only at the end of a session. What the app is an
 ## Done
 
 - `:core`: every money module of the website, ported and checked against the website's own answers:
-  100 tests in 24 suites (see README, *Tests*), including Ask (about 9,300 questions), unusual activity,
+  tested in `:core` (see README, *Tests*, for the current count), including Ask (about 9,300 questions), unusual activity,
   this week, dismissals, streaks, subscriptions, year in review, *What could that have been?*, changes
   and settings made in the app, the verse shuffle.
 - Every page the website has: Overview (Ask box, streak strip, budgets with Edit), Spendable, Activity
@@ -34,14 +34,12 @@ it at the end of each step, not only at the end of a session. What the app is an
   format), settings (budgets, marked as fine, subscription marks, saved searches, comparisons) merged into
   app-settings.json, queued on the phone and sent at once or at the next sync, Undo before or after
   sending. Demo edits stay on the phone.
-- One-time purchases (Nov 27), ported from the website's `one-time-web` branch: the `one_off` kind and the
+- One-time purchases (Nov 27), ported from the website (now merged into `main`): the `one_off` kind and the
   One-time category in `:core`, `was`, moving in and out of One-time (Edit, *Move back to*, *Mark as
   one-time* on unusual activity), the one-time totals everywhere the spec lists, hatched bars, the Spent
-  widget line and the PDF. 110 tests in 26 suites now compare it with the website. Built and tested, not
-  yet tried on the phone. Until the website's branch is merged to `main`, run Gradle with
-  `-Pfintrack.websiteRef=one-time-web`, and run `updateAppCopies` again after the merge.
-- The improvements (Nov 27), matching the website's `improve-web` branch (not merged yet: run Gradle with
-  `-Pfintrack.websiteRef=improve-web` and `updateAppCopies` again after the merge). 129 tests in 30 suites.
+  widget line and the PDF. The tests compare it with the website. Built and tested, not
+  yet tried on the phone.
+- The improvements (Nov 27), matching the website's (merged into `main`).
   - A missed nightly run: the late rule is 27 hours; "Nothing new, hide for a day" on the notice; an "as of"
     line on all four widgets, amber when late; the morning summary's first line says the data is old; one
     discreet heads-up per missed night from the 5 am sync; the sign-in notification whatever the summary
@@ -51,57 +49,57 @@ it at the end of each step, not only at the end of a session. What the app is an
   - Quick capture: the "Note for tonight" shortcut and sharing text to FinTrack; **Looks right** on each flagged
     row (Review and Overview) and **Mark all as right**.
   - A download is checked before it replaces the saved copy (notice if it fails); one earlier saved copy is kept.
-- One-time fixes, round 2 (Nov 28), matching the website's `fix2-web` branch (not merged yet: run Gradle with
-  `-Pfintrack.websiteRef=origin/fix2-web`, and `updateAppCopies` again after the merge). How long it lasts
+- One-time fixes, round 2 (Nov 28), matching the website's (merged into `main`). How long it lasts
   leaves one-time purchases out (bank ones whole, card payments reduced by the one-time card charges each one
   paid off, matched oldest charge first) and says how much, with its own empty state when only one-time money left the accounts;
   This week says "Plus $X one-time, not counted." and "No regular purchases this week."; Compare's Net note
   and One-time row; Ask's one-time sentence on show, average and compare answers; the onetime search tip;
   the one-time lines on the Spendable and Budgets widgets; and a real link in the PDF footer, added as a
-  PDF incremental update (core/pdf/PdfLinks.kt). 148 tests in 32 suites. Not yet tried on the phone.
-- Note for tonight on the home screen (Nov 29, branch `feat/pin-note`): **Add to home screen** on Review's notes
+  PDF incremental update (core/pdf/PdfLinks.kt). Not yet tried on the phone.
+- Note for tonight on the home screen (Nov 29): **Add to home screen** on Review's notes
   card (hidden once it's there) and a row in Accounts' appearance card pin the existing `note` shortcut with
   `ShortcutManager.requestPinShortcut`; "Added to your home screen" only when the launcher confirms
   (shortcuts/NoteShortcut.kt, a non-exported receiver); the by-hand steps where pinning isn't supported. Built,
   NoteShortcut.kt type-checked against Android 17's API; not yet compiled or tried on the phone.
-- Quick Settings tile (Nov 29, branch `feat/qs-tile`): *Spendable* in the pull-down shade, its line the widget's
+- Quick Settings tile (Nov 29): *Spendable* in the pull-down shade, its line the widget's
   figure, *Unlock to see* while locked, ••••• under Hide amounts, *Not connected* with nothing connected; a tap opens
   Note for tonight (unlocking first). Accounts → Add to Quick Settings on Android 13 and later. The wording and the
   choice of line are in `:core` (SpendableTileTest). Built and core-tested, not yet compiled or tried on the phone.
-- Snap a receipt (Nov 29, branch `feat/receipt-snap`): Review's Notes card has a **Snap a receipt** button that
+- Snap a receipt (Nov 29): Review's Notes card has a **Snap a receipt** button that
   opens the phone's camera app (ActivityResultContracts.TakePicture, no CAMERA permission) and stages the photo
   in the screenshot queue, so the share sheet asks "Upload this receipt to FinTrack?" and it uploads or waits
   like a shared screenshot. The name ("Receipt - Nov 29, 9.35 am.jpg"), the picture type from its first bytes,
-  and the sheet's and toasts' words are in `:core` (ReceiptPhotos.kt): 153 tests in 33 suites. The sheet's
+  and the sheet's, banner's and toasts' words are in `:core` (ReceiptPhotos.kt). The sheet's
   thumbnails now follow a photo's EXIF rotation. Built and core-tested, not yet compiled or tried on the phone.
-- Monthly recap (Nov 29, branch `feat/monthly-recap`): on the 1st, last month in one line ("Spent $X, 8% less
+- Monthly recap (Nov 29): on the 1st, last month in one line ("Spent $X, 8% less
   than September, plus $Y one-time. Net +$Z."), a lock-screen version with only the percentage, the morning
   summary's lock-screen rule, its own switch (on to begin with) and channel in Accounts, a sample, and tapping
   opens Compare. Sent by the 5 am sync or the first sync in the app, once per month, up to the 7th, never in the
-  demo. Words and the "is it due" rule in core/notify/MonthlyRecap.kt: 167 tests in 33 suites. Built and
+  demo. Words and the "is it due" rule in core/notify/MonthlyRecap.kt. Built and
   core-tested, not yet compiled or tried on the phone.
-- New since you last looked, and the sync tick (Nov 29, branch `feat/new-since`): the transaction ids seen when
+- New since you last looked, and the sync tick (Nov 29): the transaction ids seen when
   the app last left the screen are kept on the phone; new ones get a New pill on their row and Overview says
   "12 new since you last looked", opening Activity with only those. A sync that lands while the app is open with
   new transactions gives a haptic tick and "6 new since last night" (or "from the latest sync") at the top of
-  the page for about 8 seconds. The logic and words are in `core/data/NewSince.kt` (NewSinceTest). Built and
+  the page for about 8 seconds ("since last night" only when the copy it replaced was itself from the night
+  before). Leaving the app only saves the seen list if the New marks were actually shown. The logic and words
+  are in `core/data/NewSince.kt` (NewSinceTest). Built and
   core-tested, not yet compiled or tried on the phone.
-- New build notice with in-app install (Nov 29, branch `feat/update-banner`): on opening or coming back, at most
+- New build notice with in-app install (Nov 29): on opening or coming back, at most
   every 6 hours and never by itself on a PC build, the app asks GitHub's API for the latest release; a newer
   build shows "Build 9 is ready to install" on every page (Install / Not now, remembered per build), downloads
   into `cacheDir/updates` with progress and Cancel, checks size, sha256, package, build number and signing
   certificates, then installs with PackageInstaller (confirm screen from the status receiver, relaunch on
   MY_PACKAGE_REPLACED after an update FinTrack started). Accounts > About has "App version · build N" to check
   by hand on any build. `core/update` (parsing, address checks, decisions, words) has 20 tests; the framework
-  files (ReleaseDownloads, ApkChecks, SelfInstall) type-check against Android 17's API. 168 tests in 34 suites.
+  files (ReleaseDownloads, ApkChecks, SelfInstall) type-check against Android 17's API.
   Built and core-tested, not yet compiled or tried on the phone.
-- All the Nov 29 app features together (Nov 29, branch `feat-app`): Note for tonight on the home screen, the Quick Settings
-  tile, Snap a receipt, the monthly recap, New since you last looked, and the new build notice, merged onto one
-  branch off `android` (with the CI from ci/app), then the CSV export and By semester (their website side is `feat-web`). On Accounts the appearance card has Add to home screen then Add to Quick Settings; Review's
+- All the Nov 29 app features together (Nov 29, now merged into `android`, with the website's side merged
+  into `main`): Note for tonight on the home screen, the Quick Settings tile, Snap a receipt, the monthly
+  recap, New since you last looked, and the new build notice, then the CSV export and By semester. On Accounts the appearance card has Add to home screen then Add to Quick Settings; Review's
   notes card has Write a note, Snap a receipt, then Add to home screen; the notice at the top of a page is the sync's
-  "6 new" first, then the usual notices, upload progress, and the new build last. 218 tests in 40 suites
-  against `feat-web`.
-  Core-tested, not yet compiled or tried on the phone.
+  "6 new" first, then the usual notices, upload progress (named for what is going up: screenshots, a receipt,
+  files), and the new build last. Core-tested, not yet compiled or tried on the phone.
 - Lock FinTrack (fingerprint / face / PIN, 60 s grace, blank Recents), Export a PDF (Share or Download),
   the verse at the foot of every page (exported from public/js/data/verses.js at build time).
 - One UI styling, fonts, four glass widgets, shortcuts, `fintrack://open/<page>` links, 5 am sync,
@@ -176,14 +174,10 @@ it at the end of each step, not only at the end of a session. What the app is an
       doesn't let it reopen, say so: a notification would do instead); a later update may skip the confirm
       screen. Also: Cancel mid-download leaves nothing in the cache; Accounts > About > App version shows the
       build and its Check answers; flight mode gives "Couldn't reach GitHub"; a PC build never checks by itself.
-- [ ] CSV export (Nov 29, now on `feat-app`, with the website's side on `feat-web`: run Gradle
-      with `-Pfintrack.websiteRef=origin/feat-web` until that is merged). The Export sheet's PDF / CSV chips,
-      Share and Download for both, and `core/export/TransactionsCsv.kt` checked whole-file against the website
-      (151 tests in 33 suites). The app module wasn't compiled (Google's Maven is blocked where it was written):
-      build it, then try a CSV through Share (Drive, Gmail) and Download, and open one in Sheets or Excel.
-      Merge order: `feat-web` must reach `main` before `feat-app` reaches `android`, because
-      release.yml runs the core tests against `origin/main`, and ExportCsvAnswersTest fails without the
-      website's transactions-csv.js there.
+- [ ] CSV export (Nov 29, merged: the website's side is in `main`, the app's in `android`). The Export
+      sheet's PDF / CSV chips, Share and Download for both, and `core/export/TransactionsCsv.kt` checked
+      whole-file against the website. Try a CSV through Share (Drive, Gmail) and Download on the phone, and
+      open one in Sheets or Excel.
 
 ## Code review (Nov 24)
 

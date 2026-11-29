@@ -518,7 +518,7 @@ GitHub runs the same on every push to a branch with the app on it, and on pull r
 `:core` holds the records and every money sum, with no Android in it, so its tests run in seconds.
 Each test compares the Kotlin with **the website's own code**. The website isn't on this branch: before
 the tests, Gradle unpacks `public/js`, `public/demo` and `sync/` from the `main` branch into
-`core/build/website` (with `git archive`; `-Pfintrack.websiteRef=...` picks another branch), then runs
+`core/build/website` (with `git archive`; `-Pfintrack.websiteRef=...` picks another branch or commit if you need one), then runs
 `tools/export-web-answers.mjs`, which loads the real modules from there, runs them on the demo
 data (and on small made-up databases built to reach the edge cases) with the clock frozen, and saves
 their answers in `core/build/web-answers/`. The tests recompute everything in Kotlin and check it
@@ -526,7 +526,7 @@ matches, field by field, to the cent. The answers aren't kept in git: they're ma
 website's code, the demo data or the scripts change, so the tests always check against the website
 as it is now. That step needs Node.js, and Python for the morning summary.
 
-218 tests across 40 suites: the database, totals, spending, spendable (including how long it lasts with
+225 tests across 40 suites: the database, totals, spending, spendable (including how long it lasts with
 one-time purchases left out), the card, formatting, the search language, recurring charges, the 30-day
 forecast, patterns, the month-end projection, budgets, merchants, Compare (semesters included), spending by semester, Flow, moves between accounts,
 changes and settings made in the app, unusual activity, marked as fine, this week, no-spend streaks,
