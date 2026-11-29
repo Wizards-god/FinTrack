@@ -139,7 +139,24 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         pass  # keep the terminal quiet
 
 
-class IPv6Server(http.server.ThreadingHTTPServer):
+class Server(http.server.ThreadingHTTPServer):
+    """Answers each request on its own thread.
+
+    Python lets only 5 connections wait to be answered by default. A browser opening the app asks for
+    about 60 small files at once, and the smoke test (tests/smoke) opens several browsers together, so
+    with 5 the computer starts refusing connections and pages fail to load. 128 is plenty.
+    """
+    request_queue_size = 128
+
+    def handle_error(self, request, client_address):
+        # A browser that closes a page before a file has finished sending isn't a problem worth a
+        # traceback in the terminal; anything else still gets one.
+        if isinstance(sys.exc_info()[1], (ConnectionAbortedError, ConnectionResetError, BrokenPipeError)):
+            return
+        super().handle_error(request, client_address)
+
+
+class IPv6Server(Server):
     """The same server, listening on an IPv6 address."""
     address_family = socket.AF_INET6
 
@@ -162,7 +179,7 @@ def main():
     port = int(sys.argv[sys.argv.index("--port") + 1]) if "--port" in sys.argv else DEFAULT_PORT
     handler = functools.partial(Handler, directory=os.path.join(PROJECT_ROOT, "public"))
     # 127.0.0.1 and ::1, not 0.0.0.0: other devices on the network can't reach it.
-    with http.server.ThreadingHTTPServer(("127.0.0.1", port), handler) as server:
+    with Server(("127.0.0.1", port), handler) as server:
         also_serve_on_ipv6_loopback(port, handler)
         print(f"FinTrack running at http://localhost:{port}  (Ctrl+C to stop)")
         try:
