@@ -1,11 +1,15 @@
 // What happens when images or a PDF are shared to FinTrack: a sheet asks "Upload 5 screenshots to FinTrack?"
 // with a small thumbnail of each, and Upload or Cancel. The files are already copied onto the phone by then
-// (data/ScreenshotQueue.kt), so nothing is lost whatever the answer. Also here: the "Uploading screenshots"
-// notice that shows while they go up.
+// (data/ScreenshotQueue.kt), so nothing is lost whatever the answer. A photo from Review's Snap a receipt
+// gets the same sheet, asking "Upload this receipt to FinTrack?" (the words are in :core, ReceiptPhotos.kt).
+// Also here: the "Uploading screenshots" notice that shows while they go up.
 
 package me.parjanya.fintrack.ui.screens.share
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -29,8 +33,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import me.parjanya.fintrack.core.data.uploadQuestion
 import me.parjanya.fintrack.core.format.BannerPart
-import me.parjanya.fintrack.core.format.countOf
 import me.parjanya.fintrack.data.QueuedScreenshot
 import me.parjanya.fintrack.data.UploadProgress
 import me.parjanya.fintrack.ui.components.Banner
@@ -49,7 +53,7 @@ private val THUMBNAIL_SIZE = 64.dp
 private const val THUMBNAIL_PIXELS = 192
 
 /**
- * "Upload 5 screenshots to FinTrack?"
+ * "Upload 5 screenshots to FinTrack?", or "Upload this receipt to FinTrack?" for a photo from Snap a receipt.
  *
  * @param screenshots the shared files the sheet asks about (never empty)
  * @param copyOf where a file's copy on the phone is
@@ -73,7 +77,7 @@ fun ShareScreenshotsSheet(
     }
 
     ConfirmSheet(
-        title = "Upload ${countOf(screenshots.size, "screenshot")} to FinTrack?",
+        title = uploadQuestion(files = screenshots.size, receiptPhotos = screenshots.count { screenshot -> screenshot.isReceiptPhoto }),
         message = message,
         actions = listOf(
             ConfirmAction("Upload", ButtonStyle.PRIMARY, onClick = {
@@ -133,7 +137,29 @@ private fun decodeSmall(file: File): ImageBitmap? {
         sampleSize *= 2
     }
     val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-    return BitmapFactory.decodeFile(file.path, options)?.asImageBitmap()
+    val bitmap = BitmapFactory.decodeFile(file.path, options) ?: return null
+    return upright(bitmap, file).asImageBitmap()
+}
+
+/**
+ * Turns a photo the right way up. A camera app often saves the picture as the sensor saw it and only notes
+ * in the photo's EXIF how it should be turned, so a receipt photo would show on its side otherwise.
+ * Screenshots carry no such note and come back as they are.
+ */
+private fun upright(bitmap: Bitmap, file: File): Bitmap {
+    val degrees = try {
+        when (ExifInterface(file.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+            else -> 0f
+        }
+    } catch (_: Exception) {
+        0f // not a picture with EXIF (a PNG, say), or unreadable: shown as it is
+    }
+    if (degrees == 0f) return bitmap
+    val turn = Matrix().apply { postRotate(degrees) }
+    return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, turn, true)
 }
 
 /** The notice shown at the top of every page while screenshots go up: "Uploading screenshots, 2 of 5 done." */

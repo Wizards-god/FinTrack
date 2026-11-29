@@ -110,6 +110,11 @@ object FinTrackIcons {
     /** A pencil. */
     val Edit: ImageVector by lazy { lineIcon("Edit", "M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z", "M13.5 6.5l4 4") }
 
+    /** A camera: Snap a receipt. */
+    val Camera: ImageVector by lazy {
+        lineIcon("Camera", "M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z", circle(12f, 13f, 3.5f))
+    }
+
     /** A curved arrow back. */
     val Undo: ImageVector by lazy { lineIcon("Undo", "M9 14L4 9l5-5", "M4 9h10.5a5.5 5.5 0 0 1 0 11H11") }
 

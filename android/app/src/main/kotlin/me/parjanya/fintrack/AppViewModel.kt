@@ -10,6 +10,7 @@ import android.app.Application
 import android.app.PendingIntent
 import android.content.Intent
 import android.net.Uri
+import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +40,8 @@ import me.parjanya.fintrack.core.data.problemWith
 import me.parjanya.fintrack.core.data.DataSource
 import me.parjanya.fintrack.core.data.Database
 import me.parjanya.fintrack.core.data.MOST_SCREENSHOTS_AT_ONCE
+import me.parjanya.fintrack.core.data.keptOnPhoneMessage
+import me.parjanya.fintrack.core.data.uploadedMessage
 import me.parjanya.fintrack.core.finance.referenceDate
 import me.parjanya.fintrack.core.format.countOf
 import me.parjanya.fintrack.core.format.hideLateSyncNoticeFor
@@ -68,6 +71,7 @@ import java.io.IOException
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
 
 /** What the app is showing. */
@@ -108,9 +112,6 @@ private const val EDIT_KEPT_MESSAGE = "Your change is saved on this phone and wi
 
 /** Shown when "Allow" in Saving changes couldn't reach Google; the website's wording. */
 private const val ALLOW_FAILED_MESSAGE = "Could not ask Google. Try again."
-
-/** Shown when screenshots couldn't be sent: they are not lost, they wait on the phone. */
-private const val SCREENSHOTS_KEPT_MESSAGE = "Your screenshots are saved on this phone and will be uploaded at the next sync."
 
 /** Coming back to the app after this long syncs again by itself, as the website does. */
 private val SYNC_AGAIN_AFTER: Duration = Duration.ofMinutes(10)
@@ -183,6 +184,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     /** How far an upload of screenshots has got, or null when none is under way. */
     val uploadProgress: StateFlow<UploadProgress?> = app.screenshots.progress
+
+    /**
+     * Snap a receipt asks for the camera: the content:// address of the file the camera app should write the
+     * photo into, until the activity has opened the camera app (it calls [onReceiptCameraOpened]); null otherwise.
+     * Handed over like Google's consent screen, so the camera's answer comes back to the activity even when the
+     * lock or a rotation redrew the pages meanwhile.
+     */
+    private val mutableReceiptCamera = MutableStateFlow<Uri?>(null)
+    val receiptCamera: StateFlow<Uri?> = mutableReceiptCamera.asStateFlow()
 
     /** Where a shared file's copy on this phone is, for the sheet's thumbnails. */
     fun copyOf(screenshot: QueuedScreenshot) = app.screenshots.fileFor(screenshot)
@@ -523,17 +533,21 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     /** "Upload" on the sheet: queues the shared files for Drive and sends them now when Drive can be reached. */
     fun uploadSharedScreenshots() {
         viewModelScope.launch {
+            // "Your receipt is saved…" for a photo from Snap a receipt, "Your screenshots are saved…" for a share.
+            val staged = app.screenshots.all.value.filter { screenshot -> !screenshot.confirmed }
+            val keptMessage = keptOnPhoneMessage(files = staged.size, receiptPhotos = staged.count { screenshot -> screenshot.isReceiptPhoto })
+
             withContext(Dispatchers.IO) { app.screenshots.confirmStaged() }
             if (app.repository.current.value?.database?.source != DataSource.DRIVE) {
                 // Drive is remembered but the saved copy is showing (an offline start): the files wait for a sync.
-                say(SCREENSHOTS_KEPT_MESSAGE)
+                say(keptMessage)
                 return@launch
             }
 
             // The first time, Google asks once for permission to save; the sync that follows a yes sends them.
-            val token = tokenThatMaySave(SCREENSHOTS_KEPT_MESSAGE)
+            val token = tokenThatMaySave(keptMessage)
             if (token == null) {
-                say(SCREENSHOTS_KEPT_MESSAGE)
+                say(keptMessage)
                 return@launch
             }
             val status = sendScreenshots(token)
@@ -555,28 +569,89 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val folderId = app.repository.current.value?.database?.folderId.orEmpty()
         if (folderId.isEmpty()) return SyncStatus.Idle
 
+        val waiting = app.screenshots.all.value.filter { screenshot -> screenshot.confirmed }
+        val keptMessage = keptOnPhoneMessage(files = waiting.size, receiptPhotos = waiting.count { screenshot -> screenshot.isReceiptPhoto })
         var uploaded = 0
         return try {
-            val total = app.screenshots.sendAll(DriveClient(token), folderId) { count -> uploaded = count }
-            // Zero means another send (the daily worker, a sync) took the queue while this one waited its turn.
-            if (total > 0) {
-                say("Uploaded ${countOf(total, "screenshot")}. Tonight's sync reads ${if (total == 1) "it" else "them"}.")
+            val sent = app.screenshots.sendAll(DriveClient(token), folderId) { count -> uploaded = count }
+            // None means another send (the daily worker, a sync) took the queue while this one waited its turn.
+            if (sent.isNotEmpty()) {
+                say(uploadedMessage(files = sent.size, receiptPhotos = sent.count { screenshot -> screenshot.isReceiptPhoto }))
             }
             SyncStatus.Idle
         } catch (_: SavingNotAllowed) {
             SyncStatus.Failed("Google didn't allow FinTrack to upload your screenshots. Check that drive.file is under Data Access in Google Cloud.")
         } catch (_: SignInNeeded) {
             app.googleAuth.forgetToken(token)
-            SyncStatus.Failed(screenshotsKeptMessage(uploaded))
+            SyncStatus.Failed(screenshotsKeptMessage(uploaded, keptMessage))
         } catch (_: IOException) {
-            SyncStatus.Failed(screenshotsKeptMessage(uploaded))
+            SyncStatus.Failed(screenshotsKeptMessage(uploaded, keptMessage))
         }
     }
 
-    /** What to say when an upload stopped: how many went, and that the rest are safe on the phone. */
-    private fun screenshotsKeptMessage(uploaded: Int): String {
-        if (uploaded == 0) return SCREENSHOTS_KEPT_MESSAGE
+    /**
+     * What to say when an upload stopped: how many went, and that the rest are safe on the phone.
+     *
+     * @param noneWentMessage what to say when none went ("Your screenshots are saved…", "Your receipt is saved…")
+     */
+    private fun screenshotsKeptMessage(uploaded: Int, noneWentMessage: String): String {
+        if (uploaded == 0) return noneWentMessage
         return "Uploaded $uploaded. The rest are saved on this phone and will be uploaded at the next sync."
+    }
+
+    /* ---------------------------------------------------------------------- */
+    /* Snap a receipt                                                         */
+    /* ---------------------------------------------------------------------- */
+
+    /**
+     * "Snap a receipt" on Review. Makes the file the phone's camera app will write the photo into and asks the
+     * activity to open the camera ([receiptCamera]). Without Drive connected there is nowhere to send a photo,
+     * so that is said before the camera opens, the same words the share path uses.
+     */
+    fun snapReceipt() {
+        viewModelScope.launch {
+            when (app.preferences.values.first().rememberedSource) {
+                RememberedSource.DEMO -> return@launch say("In the demo, nothing is uploaded.")
+                RememberedSource.NONE -> return@launch say("Connect Google Drive to upload receipts.")
+                RememberedSource.DRIVE -> Unit
+            }
+
+            val photo = try {
+                withContext(Dispatchers.IO) { app.screenshots.newReceiptPhotoFile() }
+            } catch (_: IOException) {
+                return@launch say("There isn't room on this phone for the photo.")
+            }
+            // The same FileProvider the PDF reports are shared through (res/xml/report_file_paths.xml).
+            mutableReceiptCamera.value = FileProvider.getUriForFile(app, "${app.packageName}.files", photo)
+        }
+    }
+
+    /** The activity has opened the camera app for [receiptCamera], so it isn't opened twice. */
+    fun onReceiptCameraOpened() {
+        mutableReceiptCamera.value = null
+    }
+
+    /** No camera app on the phone can take the photo: the empty file is deleted and that is said. */
+    fun onNoCameraApp() {
+        mutableReceiptCamera.value = null
+        viewModelScope.launch(Dispatchers.IO) { app.screenshots.discardReceiptPhoto() }
+        say("There's no camera app on this phone for FinTrack to use.")
+    }
+
+    /**
+     * The camera app has finished. A photo joins the queue and the sheet asks "Upload this receipt to FinTrack?";
+     * a cancelled one leaves nothing behind.
+     *
+     * @param saved what the camera app answered: true when it took the photo
+     */
+    fun onReceiptPhotoTaken(saved: Boolean) {
+        viewModelScope.launch {
+            try {
+                app.screenshots.stageReceiptPhoto(saved, takenAt = LocalDateTime.now())
+            } catch (_: IOException) {
+                say("The photo couldn't be kept. Try again.")
+            }
+        }
     }
 
     /** Shows a short message as a toast (the activity collects [messages]). */

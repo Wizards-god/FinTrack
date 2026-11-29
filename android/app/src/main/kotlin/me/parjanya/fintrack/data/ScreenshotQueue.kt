@@ -14,6 +14,12 @@
 // because there the files are still on the computer when you pick them.
 //
 // The queue is a small list (screenshots/queue.json) beside the copies, in the app's private storage.
+//
+// Snap a receipt (Review) joins the same queue. The phone's own camera app writes the photo into
+// camera/receipt.jpg, handed to it through the app's FileProvider (res/xml/report_file_paths.xml). It is a
+// folder of its own so the clean-up below, which deletes copies no entry names, can't delete a photo the
+// camera is still taking. Once the camera app is done, the photo is moved into the screenshots folder as a
+// staged file and the same sheet asks "Upload this receipt to FinTrack?".
 
 package me.parjanya.fintrack.data
 
@@ -33,12 +39,17 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import me.parjanya.fintrack.core.data.MOST_SCREENSHOTS_AT_ONCE
+import me.parjanya.fintrack.core.data.PHOTO_HEADER_BYTES
+import me.parjanya.fintrack.core.data.PhotoType
 import me.parjanya.fintrack.core.data.isImageOrPdf
+import me.parjanya.fintrack.core.data.photoTypeOf
+import me.parjanya.fintrack.core.data.receiptPhotoFileName
 import me.parjanya.fintrack.core.data.uniqueFileNames
 import me.parjanya.fintrack.data.drive.DriveClient
 import me.parjanya.fintrack.data.drive.DriveProblem
 import java.io.File
 import java.io.IOException
+import java.time.LocalDateTime
 import java.util.UUID
 
 /** One shared file kept on this phone until it is in Drive. */
@@ -52,6 +63,8 @@ data class QueuedScreenshot(
     val mimeType: String,
     /** False while the sheet is still asking "Upload 5 screenshots?"; true once Upload was pressed. */
     val confirmed: Boolean = false,
+    /** A photo taken with Snap a receipt rather than a shared file, so the sheet and the toasts can call it a receipt. */
+    val isReceiptPhoto: Boolean = false,
 )
 
 /** What came of copying a share onto the phone. */
@@ -72,6 +85,12 @@ private val queueJson = Json { ignoreUnknownKeys = true }
 class ScreenshotQueue(context: Context) {
     private val folder = File(context.filesDir, "screenshots").apply { mkdirs() }
     private val queueFile = File(folder, "queue.json")
+
+    /** Where the camera app writes a receipt photo, until it joins the queue. Kept apart from [folder] (see the top of this file). */
+    private val cameraFolder = File(context.filesDir, "camera").apply { mkdirs() }
+
+    /** The one photo the camera app is taking. One at a time: a new one replaces a photo that was never finished. */
+    private val receiptPhoto = File(cameraFolder, "receipt.jpg")
 
     /** Only one upload at a time (a sync and the Upload button could otherwise send the same file twice). */
     private val sendLock = Mutex()
@@ -162,6 +181,78 @@ class ScreenshotQueue(context: Context) {
     }
 
     /* ---------------------------------------------------------------------- */
+    /* Snap a receipt                                                         */
+    /* ---------------------------------------------------------------------- */
+
+    /**
+     * Makes the empty file the camera app writes the photo into, and answers it (the caller hands it over
+     * as a content:// address from the FileProvider). Anything left from a photo never finished is replaced.
+     *
+     * @throws IOException when the file can't be made
+     */
+    fun newReceiptPhotoFile(): File {
+        cameraFolder.mkdirs()
+        receiptPhoto.delete()
+        if (!receiptPhoto.createNewFile()) throw IOException("Couldn't make the file for the photo")
+        return receiptPhoto
+    }
+
+    /** Deletes the photo file: the camera was cancelled, or there is no camera app to take it. */
+    fun discardReceiptPhoto() {
+        receiptPhoto.delete()
+    }
+
+    /**
+     * The camera app has finished. A photo it saved joins the queue as a staged file, so the sheet asks
+     * "Upload this receipt to FinTrack?"; when it saved nothing (cancelled, or left the file empty) the file
+     * is deleted. Answers whether there was a photo.
+     *
+     * @param saved what the camera app said: true when it took the photo
+     * @param takenAt when, for the photo's name in Drive ("Receipt - Nov 29, 9.35 am.jpg")
+     * @throws IOException when the photo couldn't be moved into the queue (it is deleted)
+     */
+    suspend fun stageReceiptPhoto(saved: Boolean, takenAt: LocalDateTime): Boolean = withContext(Dispatchers.IO) {
+        if (!saved || !receiptPhoto.isFile || receiptPhoto.length() == 0L) {
+            receiptPhoto.delete()
+            return@withContext false
+        }
+        // Camera apps save a JPEG into a file they're handed, but a phone set to high efficiency pictures might save a HEIC.
+        val header = receiptPhoto.inputStream().use { input -> input.readNBytesCompat(PHOTO_HEADER_BYTES) }
+        val type = photoTypeOf(header) ?: PhotoType.JPEG
+        try {
+            stageLocalFile(receiptPhoto, receiptPhotoFileName(takenAt, type.extension), type.mimeType, isReceiptPhoto = true)
+        } finally {
+            receiptPhoto.delete() // already moved when it worked; half a photo is no use when it didn't
+        }
+        true
+    }
+
+    /**
+     * Puts a file that is already in the app's private storage into the queue, staged for the sheet's answer,
+     * the way a shared file is once it has been copied in. The file is moved, not copied.
+     *
+     * @param name what it is called in Drive, extension included
+     * @param mimeType "image/jpeg", "application/pdf"…
+     * @throws IOException when it couldn't be moved
+     */
+    fun stageLocalFile(file: File, name: String, mimeType: String, isReceiptPhoto: Boolean = false): QueuedScreenshot {
+        val screenshot = QueuedScreenshot(localId = UUID.randomUUID().toString(), name = name, mimeType = mimeType, isReceiptPhoto = isReceiptPhoto)
+        val copy = fileFor(screenshot)
+        // Both folders are in the app's own storage, so a rename is enough; copying is only the fallback.
+        if (!file.renameTo(copy)) {
+            try {
+                file.copyTo(copy, overwrite = true)
+            } catch (problem: IOException) {
+                copy.delete()
+                throw problem
+            }
+            file.delete()
+        }
+        add(listOf(screenshot))
+        return screenshot
+    }
+
+    /* ---------------------------------------------------------------------- */
     /* The sheet's answer                                                     */
     /* ---------------------------------------------------------------------- */
 
@@ -185,17 +276,17 @@ class ScreenshotQueue(context: Context) {
 
     /**
      * Uploads every queued file to the FinTrack folder, one by one. Each is deleted from the phone as soon as
-     * it is in Drive, so a failure halfway through never sends a file twice. Answers how many went.
+     * it is in Drive, so a failure halfway through never sends a file twice. Answers the files that went.
      *
      * @param drive a Drive client whose token may save (see GoogleAuth.accessToken(canSave = true))
      * @param databaseFolderId the FinTrack/Database folder; the files go in the folder that holds it
      * @param onUploaded called after each file with how many have gone so far, so a failure can still say how many did
      * @throws IOException when Drive can't be reached or won't let FinTrack save; what hasn't gone stays queued
      */
-    suspend fun sendAll(drive: DriveClient, databaseFolderId: String, onUploaded: (Int) -> Unit = {}): Int = withContext(Dispatchers.IO) {
+    suspend fun sendAll(drive: DriveClient, databaseFolderId: String, onUploaded: (Int) -> Unit = {}): List<QueuedScreenshot> = withContext(Dispatchers.IO) {
         sendLock.withLock {
             val waiting = mutableAll.value.filter { screenshot -> screenshot.confirmed }
-            if (waiting.isEmpty()) return@withLock 0
+            if (waiting.isEmpty()) return@withLock emptyList()
 
             mutableProgress.value = UploadProgress(done = 0, total = waiting.size)
             try {
@@ -209,15 +300,15 @@ class ScreenshotQueue(context: Context) {
                 }
                 val driveNames = uniqueFileNames(waiting.map { screenshot -> screenshot.name }, namesInFolder)
 
-                var uploaded = 0
+                val uploaded = mutableListOf<QueuedScreenshot>()
                 for ((index, screenshot) in waiting.withIndex()) {
                     drive.createBinaryFile(driveNames[index], inboxFolderId, fileFor(screenshot), screenshot.mimeType)
                     forget(screenshot)
-                    uploaded++
-                    mutableProgress.value = UploadProgress(done = uploaded, total = waiting.size)
-                    onUploaded(uploaded)
+                    uploaded.add(screenshot)
+                    mutableProgress.value = UploadProgress(done = uploaded.size, total = waiting.size)
+                    onUploaded(uploaded.size)
                 }
-                uploaded
+                uploaded.toList()
             } finally {
                 mutableProgress.value = null
             }
@@ -236,6 +327,7 @@ class ScreenshotQueue(context: Context) {
     fun forgetAll() {
         mutableAll.value.forEach { screenshot -> fileFor(screenshot).delete() }
         save(emptyList())
+        receiptPhoto.delete()
     }
 
     /* ---------------------------------------------------------------------- */
@@ -270,4 +362,16 @@ class ScreenshotQueue(context: Context) {
             .forEach { file -> file.delete() }
         return withCopies
     }
+}
+
+/** Reads up to [count] bytes from the start of a stream (InputStream.readNBytes is only on Android 13 and newer). */
+private fun java.io.InputStream.readNBytesCompat(count: Int): ByteArray {
+    val buffer = ByteArray(count)
+    var filled = 0
+    while (filled < count) {
+        val read = read(buffer, filled, count - filled)
+        if (read < 0) break
+        filled += read
+    }
+    return buffer.copyOf(filled)
 }

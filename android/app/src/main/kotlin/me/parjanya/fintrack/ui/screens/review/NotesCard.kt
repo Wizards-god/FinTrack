@@ -1,7 +1,9 @@
 // "Notes for tonight's sync" on Review: write a note in plain English, and the next nightly Claude run
 // applies it (see data/Notes.kt for how it travels). Each waiting note shows where it is, with Undo.
-// Under Write a note, a quiet "Add to home screen" puts the Note for tonight shortcut there (shortcuts/NoteShortcut.kt);
-// it goes away once the shortcut is on the home screen.
+// Snap a receipt sits under Write a note: a photo of a receipt goes into the same FinTrack folder for the
+// same nightly run, the way a screenshot shared to FinTrack does (data/ScreenshotQueue.kt). Under it, a quiet
+// "Add to home screen" puts the Note for tonight shortcut there (shortcuts/NoteShortcut.kt); it goes away once
+// the shortcut is on the home screen.
 
 package me.parjanya.fintrack.ui.screens.review
 
@@ -96,6 +98,15 @@ fun NotesCard(page: PageContext, onWriteNote: () -> Unit) {
             onClick = onWriteNote,
             modifier = Modifier.fillMaxWidth(),
         )
+        FinTrackButton(
+            text = "Snap a receipt",
+            icon = FinTrackIcons.Camera,
+            style = ButtonStyle.TONAL,
+            onClick = page.actions.snapReceipt,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp),
+        )
         // Quiet, and only until the shortcut is there: one tap on the home screen then opens this sheet.
         if (!isOnHomeScreen) {
             FinTrackButton(
@@ -107,7 +118,7 @@ fun NotesCard(page: PageContext, onWriteNote: () -> Unit) {
         }
         if (isDemo) {
             Text(
-                text = "In the demo, notes stay on this phone.",
+                text = "In the demo, notes stay on this phone and receipts aren't uploaded.",
                 style = type.caption,
                 color = colors.faint,
                 modifier = Modifier.padding(top = 8.dp),

@@ -111,8 +111,13 @@
         </activity>
 
         <!--
-            Hands a PDF report to the app you choose in the share sheet (export/ReportFiles.kt). It
-            can only give out the "reports" folder of the app's cache, and only the file in each share.
+            Hands a PDF report to the app you choose in the share sheet (export/ReportFiles.kt), and hands
+            the phone's camera app the file to write a Snap a receipt photo into (data/ScreenshotQueue.kt).
+            It can only give out the "reports" folder of the app's cache and the "camera" folder of its files
+            (res/xml/report_file_paths.xml), and only the one file in each share or photo.
+
+            There is no CAMERA permission on purpose: the camera app takes the photo, not FinTrack. Declaring
+            it would make Android refuse to open the camera app until FinTrack was granted it.
         -->
         <provider
             android:name="androidx.core.content.FileProvider"
