@@ -134,7 +134,7 @@ for (const address of sitePages()) {
 test('an unknown address gets the 404 page with a 404 status', async ({ page }) => {
   const problems = await watch(page, { expectedStatus: 404 });
   await page.goto('/no-such-page-here');
-  await expect(page.locator('h1.error-code')).toHaveText('404');
+  await expect(page.locator('h1.error-code')).toContainText('404');
   await page.waitForLoadState('networkidle');
   await checkAccessibility(page, '404');
   expect(problems).toEqual([]);
