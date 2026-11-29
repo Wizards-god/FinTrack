@@ -32,6 +32,12 @@ const val PC_BUILD_VERSION_CODE = 1L
 /** The app looks for a new build when it opens or comes back, at most this often. */
 val UPDATE_CHECK_EVERY: Duration = Duration.ofHours(6)
 
+/**
+ * After GitHub didn't answer (offline, rate-limited, an error), the app leaves it alone for this long before
+ * asking by itself again, so coming back to the app over and over doesn't ask every time.
+ */
+val UPDATE_RETRY_AFTER_FAILURE: Duration = Duration.ofMinutes(15)
+
 /** No FinTrack APK comes near this (they are about 6 MB); a bigger "release" is not downloaded at all. */
 const val MOST_APK_BYTES = 100L * 1000 * 1000
 
@@ -169,11 +175,19 @@ fun isSameSha256(first: String, second: String): Boolean {
 fun isPcBuild(versionCode: Long): Boolean = versionCode <= PC_BUILD_VERSION_CODE
 
 /**
- * True when the app should ask GitHub again: never by itself on a PC build, otherwise when it never has, or
- * last did more than six hours ago (or "in the future", after the phone's clock was moved back).
+ * True when the app should ask GitHub again by itself: never on a PC build, and not within 15 minutes of the
+ * last try (an answer or not, so a failed check isn't repeated on every return to the app). Otherwise when it
+ * never has been answered, or last was more than six hours ago (or "in the future", after the phone's clock
+ * was moved back). The manual "Check for updates" doesn't use this: it always asks.
+ *
+ * @param lastCheckedAt when GitHub last answered, null for never
+ * @param lastAttemptedAt when the app last asked, whatever came back, null for never
  */
-fun isUpdateCheckDue(lastCheckedAt: Instant?, now: Instant, installedVersionCode: Long): Boolean {
+fun isUpdateCheckDue(lastCheckedAt: Instant?, lastAttemptedAt: Instant?, now: Instant, installedVersionCode: Long): Boolean {
     if (isPcBuild(installedVersionCode)) return false
+    if (lastAttemptedAt != null && !lastAttemptedAt.isAfter(now) && Duration.between(lastAttemptedAt, now) < UPDATE_RETRY_AFTER_FAILURE) {
+        return false
+    }
     if (lastCheckedAt == null || lastCheckedAt.isAfter(now)) return true
     return Duration.between(lastCheckedAt, now) >= UPDATE_CHECK_EVERY
 }

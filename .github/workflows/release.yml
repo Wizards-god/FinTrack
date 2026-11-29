@@ -41,11 +41,6 @@ jobs:
       - name: Check out the code
         uses: actions/checkout@v5
 
-      # This branch holds only the app. The tests check it against the website's own code, which is on
-      # main, so main is fetched too (core/build.gradle.kts unpacks it from origin/main).
-      - name: Fetch the website from main
-        run: git fetch --depth=1 origin +refs/heads/main:refs/remotes/origin/main
-
       - name: Put the signing key in place
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE }}
@@ -76,17 +71,6 @@ jobs:
           fi
           echo "Signing key SHA-1: $actual"
 
-      # The tests run the website's code with Node, and its morning-summary script with Python.
-      - name: Set up Node.js
-        uses: actions/setup-node@v5
-        with:
-          node-version: 22
-
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-
       # The runner comes with the Android SDK already; this accepts its licences and adds what the
       # app is built against (compileSdk 37). (android-actions/setup-android asks for a package
       # Google no longer ships, so it isn't used.)
@@ -100,7 +84,9 @@ jobs:
         uses: gradle/actions/setup-gradle@v5
 
       # assembleRelease runs the tests by itself too (app/build.gradle.kts); here the tests job above
-      # already ran them on this same commit, so they're skipped rather than run twice.
+      # already ran them on this same commit, so they're skipped rather than run twice. With them skipped,
+      # the build never touches the website (main) or needs Node and Python: those are only for the tests
+      # (core/build.gradle.kts), which is why this job fetches and installs neither.
       - name: Build the APK
         working-directory: android
         run: bash ./gradlew :app:assembleRelease -Pfintrack.skipReleaseTests=true -Pfintrack.buildNumber=${{ github.run_number }} -Pfintrack.keystore="$RUNNER_TEMP/owner-debug.keystore"

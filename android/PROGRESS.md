@@ -170,9 +170,9 @@ it at the end of each step, not only at the end of a session. What the app is an
       push once more so there is a newer release, and check: the notice appears on opening (and not again
       within 6 hours after Not now); the first Install opens "Install unknown apps" for FinTrack; the second
       shows the download's progress, then Android's "Update this app?" screen; Cancel there says "Install
-      cancelled" and offers it again; Install goes through, FinTrack closes and opens again by itself (if One UI
-      doesn't let it reopen, say so: a notification would do instead); a later update may skip the confirm
-      screen. Also: Cancel mid-download leaves nothing in the cache; Accounts > About > App version shows the
+      cancelled" and offers it again; Install goes through, FinTrack closes; it may open again by itself, and
+      if not, the "FinTrack updated to build N" notification appears and opens it on a tap; a later update
+      may skip the confirm screen. Also: Cancel mid-download leaves nothing in the cache; Accounts > About > App version shows the
       build and its Check answers; flight mode gives "Couldn't reach GitHub"; a PC build never checks by itself.
 - [ ] CSV export (Nov 29, merged: the website's side is in `main`, the app's in `android`). The Export
       sheet's PDF / CSV chips, Share and Download for both, and `core/export/TransactionsCsv.kt` checked

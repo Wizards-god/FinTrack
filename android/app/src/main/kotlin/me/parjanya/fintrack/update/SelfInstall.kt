@@ -7,8 +7,10 @@
 //      receiver opens Android's own "Do you want to update this app?" screen. Once FinTrack itself has
 //      installed an update, Android may let the next ones go without asking (setRequireUserAction).
 //   3. Android stops FinTrack, swaps in the new build, and tells the new build it replaced the old one
-//      (MY_PACKAGE_REPLACED): AppUpdatedReceiver opens it again, but only after an update FinTrack started,
-//      so a build put on with adb or the Files app doesn't pop the app open.
+//      (MY_PACKAGE_REPLACED): AppUpdatedReceiver, but only after an update FinTrack started, so a build put on
+//      with adb or the Files app says nothing. It tries to open the app again, which Android 10 and later often
+//      refuse (an app with no window may not start one), so it also posts a discreet "FinTrack updated to
+//      build N" notification: tapping it opens the app.
 //   A cancel on Android's screen, or a refusal, comes back to the receiver, which says so in a toast and
 //   leaves a report (InstallReports) for the notice to show.
 //
@@ -35,6 +37,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import me.parjanya.fintrack.core.update.INSTALL_CANCELLED_MESSAGE
 import me.parjanya.fintrack.core.update.UpdateProblem
+import me.parjanya.fintrack.notify.Notifier
 import java.io.File
 import java.io.IOException
 
@@ -91,6 +94,12 @@ fun installApk(context: Context, apk: File, buildNumber: Int): UpdateProblem? {
         abandon(installer, sessionId)
         InstallReports.forgetUpdating(context)
         return UpdateProblem.INSTALL_BLOCKED
+    } catch (_: RuntimeException) {
+        // The installer can also refuse with IllegalStateException (too many open sessions) or
+        // IllegalArgumentException. This comes after the SecurityException above, which is one of these too.
+        abandon(installer, sessionId)
+        InstallReports.forgetUpdating(context)
+        return UpdateProblem.INSTALL_FAILED
     } finally {
         apk.delete()
     }
@@ -191,8 +200,9 @@ fun openConfirmScreen(context: Context): Boolean {
 }
 
 /**
- * Hears that the new build has replaced the old one (Android tells only the app itself), and opens FinTrack
- * again if FinTrack started that update in the last half hour.
+ * Hears that the new build has replaced the old one (Android tells only the app itself), when FinTrack started
+ * that update in the last half hour. It tries to open FinTrack again, and posts a notification that does the same
+ * on a tap, because Android 10 and later may silently refuse to start an activity from here.
  */
 class AppUpdatedReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -206,15 +216,24 @@ class AppUpdatedReceiver : BroadcastReceiver() {
         }
         if (installedVersion < build) return
 
-        val launch = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return
-        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        try {
-            context.startActivity(launch)
-        } catch (_: ActivityNotFoundException) {
-            // Nothing to open: the update is in, and FinTrack's icon opens it.
-        } catch (_: SecurityException) {
-            // Android didn't let it open by itself; same.
+        val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
+        if (launch != null) {
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            try {
+                // A best effort: Android 10 and later usually drop this without an error.
+                context.startActivity(launch)
+            } catch (_: ActivityNotFoundException) {
+                // Nothing to open: the update is in, and FinTrack's icon opens it.
+            } catch (_: SecurityException) {
+                // Android didn't let it open by itself; the notification below is the way back in.
+            }
         }
+
+        // The sure way: a tap on a notification is always allowed to open the app. Skipped quietly when
+        // notifications aren't allowed (Notifier checks).
+        val notifier = Notifier(context)
+        notifier.createChannels()
+        notifier.postAppUpdated(build)
     }
 }
 

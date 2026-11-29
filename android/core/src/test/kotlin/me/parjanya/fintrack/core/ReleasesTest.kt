@@ -192,16 +192,35 @@ class ReleasesTest {
     @Test
     fun `the app looks at most every six hours, and never by itself on a PC build`() {
         val now = Instant.parse("2026-11-29T12:00:00Z")
-        assertTrue(isUpdateCheckDue(null, now, installedVersionCode = 8))
-        assertFalse(isUpdateCheckDue(now.minus(Duration.ofHours(5)), now, installedVersionCode = 8))
-        assertFalse(isUpdateCheckDue(now.minus(Duration.ofMinutes(359)), now, installedVersionCode = 8))
-        assertTrue(isUpdateCheckDue(now.minus(Duration.ofHours(6)), now, installedVersionCode = 8))
-        assertTrue(isUpdateCheckDue(now.minus(Duration.ofDays(3)), now, installedVersionCode = 8))
-        assertTrue(isUpdateCheckDue(now.plus(Duration.ofHours(1)), now, installedVersionCode = 8)) // the clock went back
+        assertTrue(isUpdateCheckDue(null, null, now, installedVersionCode = 8))
+        assertFalse(isUpdateCheckDue(now.minus(Duration.ofHours(5)), null, now, installedVersionCode = 8))
+        assertFalse(isUpdateCheckDue(now.minus(Duration.ofMinutes(359)), null, now, installedVersionCode = 8))
+        assertTrue(isUpdateCheckDue(now.minus(Duration.ofHours(6)), null, now, installedVersionCode = 8))
+        assertTrue(isUpdateCheckDue(now.minus(Duration.ofDays(3)), null, now, installedVersionCode = 8))
+        assertTrue(isUpdateCheckDue(now.plus(Duration.ofHours(1)), null, now, installedVersionCode = 8)) // the clock went back
 
         assertTrue(isPcBuild(1))
         assertFalse(isPcBuild(2))
-        assertFalse(isUpdateCheckDue(null, now, installedVersionCode = 1))
-        assertFalse(isUpdateCheckDue(now.minus(Duration.ofDays(30)), now, installedVersionCode = 1))
+        assertFalse(isUpdateCheckDue(null, null, now, installedVersionCode = 1))
+        assertFalse(isUpdateCheckDue(now.minus(Duration.ofDays(30)), null, now, installedVersionCode = 1))
+    }
+
+    @Test
+    fun `a failed check is not repeated for 15 minutes, but a manual check is not held back by it`() {
+        val now = Instant.parse("2026-11-29T12:00:00Z")
+        val longAgo = now.minus(Duration.ofDays(2))
+        // Never answered, and tried a moment ago (offline): wait.
+        assertFalse(isUpdateCheckDue(null, now.minus(Duration.ofMinutes(1)), now, installedVersionCode = 8))
+        // Answered long ago, but tried 14 minutes ago and failed: still wait.
+        assertFalse(isUpdateCheckDue(longAgo, now.minus(Duration.ofMinutes(14)), now, installedVersionCode = 8))
+        // 15 minutes on, with a stale answer: ask again.
+        assertTrue(isUpdateCheckDue(longAgo, now.minus(Duration.ofMinutes(15)), now, installedVersionCode = 8))
+        // A fresh answer within six hours stays not due, however old the last try is.
+        assertFalse(isUpdateCheckDue(now.minus(Duration.ofHours(1)), now.minus(Duration.ofHours(1)), now, installedVersionCode = 8))
+        // The phone's clock went back, so the last try is "in the future": it doesn't hold the check off.
+        assertTrue(isUpdateCheckDue(longAgo, now.plus(Duration.ofHours(1)), now, installedVersionCode = 8))
+        // A PC build is never due, whatever the times.
+        assertFalse(isUpdateCheckDue(null, null, now, installedVersionCode = 1))
+        assertFalse(isUpdateCheckDue(longAgo, now.minus(Duration.ofHours(3)), now, installedVersionCode = 1))
     }
 }

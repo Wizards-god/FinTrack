@@ -32,17 +32,9 @@ jobs:
         uses: actions/checkout@v5
 
       # The parity tests check the app against the website's code, which is on main
-      # (core/build.gradle.kts unpacks it from origin/main). feat-app's website side is on feat-web
-      # until that reaches main, so feat-app is checked against feat-web while it exists.
-      - name: Fetch the website
-        run: |
-          git fetch --depth=1 origin +refs/heads/main:refs/remotes/origin/main
-          if [ "$GITHUB_REF_NAME" = "feat-app" ] && git fetch --depth=1 origin +refs/heads/feat-web:refs/remotes/origin/feat-web; then
-            echo "WEBSITE_REF=origin/feat-web" >> "$GITHUB_ENV"
-          else
-            echo "WEBSITE_REF=origin/main" >> "$GITHUB_ENV"
-          fi
-          echo "Checking against the website on $(grep WEBSITE_REF "$GITHUB_ENV" | cut -d= -f2)"
+      # (core/build.gradle.kts unpacks it from origin/main).
+      - name: Fetch the website from main
+        run: git fetch --depth=1 origin +refs/heads/main:refs/remotes/origin/main
 
       - name: Set up Java
         uses: actions/setup-java@v5
@@ -75,7 +67,7 @@ jobs:
       # --continue runs them all and reports every failure, not just the first.
       - name: Run every test
         working-directory: android
-        run: bash ./gradlew test --continue -Pfintrack.websiteRef="$WEBSITE_REF"
+        run: bash ./gradlew test --continue -Pfintrack.websiteRef=origin/main
 
       # Checks, without building anything, that a release build on the PC still runs the tests first
       # (app/build.gradle.kts): its plan has to include both test tasks.

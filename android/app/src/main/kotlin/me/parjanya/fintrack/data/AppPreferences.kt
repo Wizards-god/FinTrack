@@ -105,6 +105,8 @@ data class PreferenceValues(
     val lastRecapMonth: String = "",
     /** When GitHub last answered about a new build ("2026-11-29T08:00:00Z"), "" for never (update/AppUpdates.kt). */
     val updateLastCheckedAt: String = "",
+    /** When the app last asked GitHub, answered or not, so a failed check waits 15 minutes; "" for never. */
+    val updateLastAttemptedAt: String = "",
     /** The newest build GitHub offered then, kept so the notice stays up between checks; null for none. */
     val updateRelease: AppRelease? = null,
     /** The build "Not now" was pressed for, 0 for never: the notice stays away until a newer one. */
@@ -134,6 +136,7 @@ class AppPreferences(private val context: Context) {
         val monthlyRecapEnabled = booleanPreferencesKey("monthly_recap_enabled")
         val lastRecapMonth = stringPreferencesKey("last_recap_month")
         val updateLastCheckedAt = stringPreferencesKey("update_last_checked_at")
+        val updateLastAttemptedAt = stringPreferencesKey("update_last_attempted_at")
         val updateRelease = stringPreferencesKey("update_release") // core's AppRelease as JSON
         val updateDismissedBuild = intPreferencesKey("update_dismissed_build")
 
@@ -172,6 +175,7 @@ class AppPreferences(private val context: Context) {
             monthlyRecapEnabled = stored[Keys.monthlyRecapEnabled] ?: true,
             lastRecapMonth = stored[Keys.lastRecapMonth].orEmpty(),
             updateLastCheckedAt = stored[Keys.updateLastCheckedAt].orEmpty(),
+            updateLastAttemptedAt = stored[Keys.updateLastAttemptedAt].orEmpty(),
             updateRelease = readRelease(stored[Keys.updateRelease]),
             updateDismissedBuild = stored[Keys.updateDismissedBuild] ?: 0,
         )
@@ -234,6 +238,11 @@ class AppPreferences(private val context: Context) {
     /** Remembers that Android's notification question was asked, so it is never asked again. */
     suspend fun setNotificationPermissionAsked(asked: Boolean) {
         context.preferencesStore.edit { stored -> stored[Keys.notificationPermissionAsked] = asked }
+    }
+
+    /** Remembers that the app asked GitHub at [attemptedAt], whether or not it got an answer. */
+    suspend fun setUpdateAttempt(attemptedAt: Instant) {
+        context.preferencesStore.edit { stored -> stored[Keys.updateLastAttemptedAt] = attemptedAt.toString() }
     }
 
     /** Remembers that GitHub answered at [checkedAt], and the build it offered (null forgets the last one). */
