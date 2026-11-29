@@ -5,6 +5,8 @@ name: Android code style
 
 on:
   push:
+    # Dependabot's branches get the check from their pull request into android.
+    branches-ignore: ["dependabot/**"]
   pull_request:
     branches: [android]
 
