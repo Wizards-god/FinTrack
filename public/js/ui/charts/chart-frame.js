@@ -44,6 +44,13 @@ export function mountChart(container, height, drawContents) {
   const tooltip = document.createElement('div');
   tooltip.className = 'chart-tooltip';
   tooltip.setAttribute('role', 'tooltip');
+  // The tooltip follows a pointer and is empty until then, so screen readers skip it while it's hidden.
+  tooltip.setAttribute('aria-hidden', 'true');
+
+  // Screen readers can't see the picture, so the <svg> is named after the card it sits in
+  // ("Chart: Month by month"). Nothing on screen changes.
+  const heading = container.closest('.card')?.querySelector('.card-title')?.textContent.trim();
+  const chartName = heading ? `Chart: ${heading}` : 'Chart';
 
   let drawnAtWidth = 0;
   const draw = () => {
@@ -52,6 +59,7 @@ export function mountChart(container, height, drawContents) {
     if (!width || Math.abs(width - drawnAtWidth) < 2) return;
     drawnAtWidth = width;
     container.innerHTML = `<svg viewBox="0 0 ${width} ${height}" height="${height}" role="img">${drawContents(width)}</svg>`;
+    container.querySelector('svg').setAttribute('aria-label', chartName);
     container.appendChild(tooltip);
   };
   new ResizeObserver(draw).observe(container);
@@ -64,6 +72,7 @@ export function mountChart(container, height, drawContents) {
     showTooltip(html, x, y) {
       tooltip.innerHTML = html;
       tooltip.classList.add('visible');
+      tooltip.removeAttribute('aria-hidden');
 
       const containerWidth = container.clientWidth;
       const tooltipWidth = tooltip.offsetWidth;
@@ -82,6 +91,7 @@ export function mountChart(container, height, drawContents) {
 
     hideTooltip() {
       tooltip.classList.remove('visible');
+      tooltip.setAttribute('aria-hidden', 'true');
     },
   };
 }

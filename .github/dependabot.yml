@@ -1,0 +1,57 @@
+# Dependabot: a weekly look for newer versions of the tools FinTrack uses, each offered as a pull request
+# to review (nothing is merged by itself). Minor and patch updates come grouped in one pull request per
+# kind, so it stays a few pull requests a week at most; a major version comes on its own.
+#
+# GitHub only reads this file from main, so the app's updates (on the android branch) are set up here
+# too, with target-branch: android.
+version: 2
+
+updates:
+  # The website's development tools: ESLint (tools/lint) and the smoke test (tests/smoke).
+  # The site itself has no npm packages.
+  - package-ecosystem: npm
+    directories: ["/tools/lint", "/tests/smoke"]
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: America/Chicago
+    open-pull-requests-limit: 5
+    groups:
+      dev-tools:
+        update-types: [minor, patch]
+
+  # The website's GitHub Actions workflows.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: America/Chicago
+    groups:
+      actions:
+        update-types: [minor, patch]
+
+  # The Android app's libraries and plugins (android/gradle/libs.versions.toml), on the android branch.
+  - package-ecosystem: gradle
+    directory: /android
+    target-branch: android
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: America/Chicago
+    open-pull-requests-limit: 5
+    groups:
+      android-libraries:
+        update-types: [minor, patch]
+
+  # The app's GitHub Actions workflows (release.yml), on the android branch.
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: android
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: America/Chicago
+    groups:
+      android-actions:
+        update-types: [minor, patch]

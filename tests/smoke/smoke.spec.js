@@ -1,0 +1,159 @@
+// The website smoke test. For every page of the demo (/<page>?demo), and the site's own pages
+// (About, Privacy, Terms, 404, 429), it opens the page in a headless browser and fails when:
+//   - the page throws an error, or logs one to the console (a blocked script or style counts too);
+//   - a file the page asks this site for is missing or fails to load;
+//   - the app shows "Something went wrong drawing this page", or never draws the page at all;
+//   - axe finds an accessibility problem (WCAG 2.1 A and AA) that isn't listed in a11y-known.json.
+//
+// The list of app pages comes straight from vercel.json, so a new page is tested without touching this file.
+// Requests to other sites (Google sign-in, Google Fonts) are blocked, so the test never depends on the
+// network and never signs in to anything.
+import { readFileSync } from 'node:fs';
+import { test, expect } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+
+const repoRoot = new URL('../../', import.meta.url);
+const vercel = JSON.parse(readFileSync(new URL('vercel.json', repoRoot), 'utf8'));
+const knownA11y = JSON.parse(readFileSync(new URL('./a11y-known.json', import.meta.url), 'utf8'));
+
+/** The app's pages, from vercel.json's "/:page(overview|spendable|...)" rewrite. */
+function appPages() {
+  const rule = vercel.rewrites.find((rewrite) => rewrite.destination === '/index.html' && rewrite.source.startsWith('/:page('));
+  if (!rule) throw new Error('vercel.json has no "/:page(...)" rewrite to index.html');
+  return rule.source.slice('/:page('.length, -1).split('|');
+}
+
+/** The site's own pages (About, Privacy, ...): every other rewrite in vercel.json. */
+function sitePages() {
+  return vercel.rewrites.filter((rewrite) => !rewrite.source.startsWith('/:page(')).map((rewrite) => rewrite.source);
+}
+
+// Pages that need something in their address to show anything: tested with a real example from the demo
+// (the first link to them on another page), see "pages reached from links" below.
+const NEEDS_A_LINK = new Set(['merchant']);
+
+const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
+
+/**
+ * Watches a page for trouble from before it loads. Returns the list of problems found so far,
+ * which keeps growing while the page is open.
+ */
+async function watch(page, { expectedStatus = 200 } = {}) {
+  const problems = [];
+  const ownOrigin = new URL(test.info().project.use.baseURL).origin;
+
+  // Requests to other sites are blocked here, so nothing leaves this computer and a slow Google never
+  // fails the test. (Answering them with an empty reply instead makes Chromium report a CSP problem that
+  // a real visit doesn't have.) The browser logs each blocked one as an error; those are left out below.
+  await page.route('**/*', (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin === ownOrigin || url.protocol === 'data:' || url.protocol === 'blob:') return route.continue();
+    return route.abort('blockedbyclient');
+  });
+  const blockedHere = (message) => message.text().includes('ERR_BLOCKED_BY_CLIENT') && !(message.location().url ?? '').startsWith(ownOrigin);
+
+  page.on('pageerror', (error) => problems.push(`Uncaught error: ${error.message}`));
+  page.on('console', (message) => {
+    if (message.type() !== 'error' || blockedHere(message)) return;
+    // The browser logs a page that answers 404 as an error too; for the 404 page that's the point.
+    const location = message.location().url ?? '';
+    if (expectedStatus !== 200 && location === page.url() && message.text().includes(`status of ${expectedStatus}`)) return;
+    problems.push(`Console error: ${message.text()} (from ${location || 'the page'}${message.location().lineNumber ? `:${message.location().lineNumber}` : ''})`);
+  });
+  page.on('requestfailed', (request) => {
+    if (request.url().startsWith(ownOrigin)) problems.push(`Failed to load ${request.url()}: ${request.failure()?.errorText}`);
+  });
+  page.on('response', (response) => {
+    if (!response.url().startsWith(ownOrigin)) return;
+    const isThePage = response.request().isNavigationRequest() && response.request().frame() === page.mainFrame();
+    const wanted = isThePage ? expectedStatus : 200;
+    // 304s are fine for files; anything else that isn't what we expect is a broken page or a missing file.
+    if (response.status() !== wanted && response.status() !== 304) {
+      problems.push(`${response.status()} for ${response.url()}${isThePage ? ` (expected ${wanted})` : ''}`);
+    }
+  });
+  return problems;
+}
+
+/** Runs axe on the page and fails on any problem not listed in a11y-known.json for this page. */
+async function checkAccessibility(page, pageName) {
+  // preload: false stops axe fetching the Google Fonts stylesheet itself, which the site's CSP rightly
+  // refuses (connect-src), and which would show up as a console error that isn't the site's.
+  // (options() comes first: called after withTags() it would replace the tag list.)
+  const results = await new AxeBuilder({ page }).options({ preload: false }).withTags(AXE_TAGS).analyze();
+  const known = new Set(knownA11y[pageName] ?? []);
+  const fresh = results.violations.filter((violation) => !known.has(violation.id));
+  const summary = fresh.map((violation) => {
+    const where = violation.nodes.slice(0, 3).map((node) => node.target.join(' ')).join(' | ');
+    return `${violation.id} (${violation.impact}): ${violation.help}. ${violation.nodes.length} element(s), e.g. ${where}`;
+  });
+  expect(summary, `New accessibility problems on ${pageName}. Fix them, or (only if it can't be fixed yet) list the rule under "${pageName}" in tests/smoke/a11y-known.json`).toEqual([]);
+}
+
+/** Opens one app page of the demo and checks it was drawn properly. */
+async function openAppPage(page, address) {
+  const problems = await watch(page);
+  await page.goto(address);
+  // The demo data arrives after the page itself: wait for the page's own title, not just the frame.
+  await expect(page.locator('#page h1.page-title')).toBeVisible({ timeout: 20_000 });
+  await page.waitForLoadState('networkidle');
+  await expect(page.locator('#page')).not.toContainText('Something went wrong drawing this page');
+  await expect(page.locator('#page h1.page-title')).not.toBeEmpty();
+  return problems;
+}
+
+for (const name of appPages().filter((pageName) => !NEEDS_A_LINK.has(pageName))) {
+  test(`app page /${name} (demo)`, async ({ page }) => {
+    const problems = await openAppPage(page, `/${name}?demo`);
+    // The page in the address bar is the one drawn: an unknown page would quietly fall back to Overview.
+    expect(new URL(page.url()).pathname).toBe(`/${name}`);
+    await checkAccessibility(page, name);
+    expect(problems).toEqual([]);
+  });
+}
+
+test('pages reached from links (merchant)', async ({ page }) => {
+  // Insights links to merchants; use the first one, so the address is one the app really makes.
+  await openAppPage(page, '/insights?demo');
+  for (const name of NEEDS_A_LINK) {
+    const href = await page.locator(`a[href^="/${name}?"]`).first().getAttribute('href');
+    expect(href, `no link to /${name} found on Insights`).toBeTruthy();
+    const linked = await page.context().newPage();
+    const problems = await openAppPage(linked, `${href}${href.includes('demo') ? '' : '&demo'}`);
+    expect(new URL(linked.url()).pathname).toBe(`/${name}`); // an unknown page would quietly show Overview
+    await checkAccessibility(linked, name);
+    expect(problems).toEqual([]);
+    await linked.close();
+  }
+});
+
+for (const address of sitePages()) {
+  const name = address.replace(/^\//, '');
+  // /429 is a page in its own right, served with 200 at its own address (Vercel shows it for rate limits).
+  test(`site page ${address}`, async ({ page }) => {
+    const problems = await watch(page);
+    await page.goto(address);
+    await expect(page.locator('h1').first()).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    await checkAccessibility(page, name);
+    expect(problems).toEqual([]);
+  });
+}
+
+test('an unknown address gets the 404 page with a 404 status', async ({ page }) => {
+  const problems = await watch(page, { expectedStatus: 404 });
+  await page.goto('/no-such-page-here');
+  await expect(page.locator('h1.error-code')).toContainText('404');
+  await page.waitForLoadState('networkidle');
+  await checkAccessibility(page, '404');
+  expect(problems).toEqual([]);
+});
+
+test('the service worker installs without errors', async ({ page }) => {
+  const problems = await watch(page);
+  await page.goto('/overview?demo');
+  await expect(page.locator('#page h1.page-title')).toBeVisible({ timeout: 20_000 });
+  const scope = await page.evaluate(async () => (await navigator.serviceWorker.ready).scope);
+  expect(scope).toMatch(/\/$/);
+  expect(problems).toEqual([]);
+});

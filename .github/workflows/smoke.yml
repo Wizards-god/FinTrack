@@ -1,0 +1,49 @@
+# Opens every page of the website's demo in a headless browser on every push and pull request, and
+# fails on errors, broken pages or accessibility problems (tests/smoke/smoke.spec.js says exactly what).
+# Needs no accounts or secrets: the demo is made-up data and nothing outside this site is contacted.
+name: Smoke test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: tests/smoke
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: tests/smoke/package-lock.json
+
+      - name: Install the test tools
+        run: npm ci
+
+      - name: Install the headless browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Open every demo page
+        run: npx playwright test
+
+      # What failed, with a screenshot and a trace of each failing page, to download from the run's page.
+      - name: Keep the report
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: smoke-test-report
+          path: |
+            tests/smoke/playwright-report/
+            tests/smoke/test-results/
+          retention-days: 14

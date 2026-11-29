@@ -1,0 +1,58 @@
+{
+  "_about": "Accessibility problems axe found when the smoke test was added (Nov 29, 2026) that are left as they are, because fixing them would change how the site looks. They're tolerated so the test passes; any OTHER problem, or any problem on another page, fails it. Take a rule off a page once it's fixed there. link-in-text-block = the parjanya.me link in the footer is told apart from the text by colour only (fix: underline it); color-contrast = some numbers in Insights' heatmap are too faint (fix: darker numbers). The chart names, chart tooltips and transaction-row names were fixed.",
+  "404": [
+    "link-in-text-block"
+  ],
+  "429": [
+    "link-in-text-block"
+  ],
+  "about": [
+    "link-in-text-block"
+  ],
+  "accounts": [
+    "link-in-text-block"
+  ],
+  "activity": [
+    "link-in-text-block"
+  ],
+  "ask": [
+    "link-in-text-block"
+  ],
+  "compare": [
+    "link-in-text-block"
+  ],
+  "flow": [
+    "link-in-text-block"
+  ],
+  "insights": [
+    "color-contrast",
+    "link-in-text-block"
+  ],
+  "merchant": [
+    "link-in-text-block"
+  ],
+  "overview": [
+    "link-in-text-block"
+  ],
+  "privacy": [
+    "link-in-text-block"
+  ],
+  "review": [
+    "link-in-text-block"
+  ],
+  "spendable": [
+    "link-in-text-block"
+  ],
+  "streaks": [
+    "link-in-text-block"
+  ],
+  "subscriptions": [
+    "link-in-text-block"
+  ],
+  "terms": [
+    "link-in-text-block"
+  ],
+  "year": [
+    "link-in-text-block"
+  ]
+}
