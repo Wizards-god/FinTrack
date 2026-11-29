@@ -64,6 +64,10 @@ it at the end of each step, not only at the end of a session. What the app is an
   `ShortcutManager.requestPinShortcut`; "Added to your home screen" only when the launcher confirms
   (shortcuts/NoteShortcut.kt, a non-exported receiver); the by-hand steps where pinning isn't supported. Built,
   NoteShortcut.kt type-checked against Android 17's API; not yet compiled or tried on the phone.
+- Quick Settings tile (Nov 29, branch `feat/qs-tile`): *Spendable* in the pull-down shade, its line the widget's
+  figure, *Unlock to see* while locked, ••••• under Hide amounts, *Not connected* with nothing connected; a tap opens
+  Note for tonight (unlocking first). Accounts → Add to Quick Settings on Android 13 and later. The wording and the
+  choice of line are in `:core` (SpendableTileTest). Built and core-tested, not yet compiled or tried on the phone.
 - Lock FinTrack (fingerprint / face / PIN, 60 s grace, blank Recents), Export a PDF (Share or Download),
   the verse at the foot of every page (exported from public/js/data/verses.js at build time).
 - One UI styling, fonts, four glass widgets, shortcuts, `fintrack://open/<page>` links, 5 am sync,
@@ -107,6 +111,12 @@ it at the end of each step, not only at the end of a session. What the app is an
       with a one-time purchase in the last 30 days, the Spendable widget stretched taller and the one-row
       one (nothing new should squeeze in), the Budgets widget's one-time line, and a PDF made on the phone:
       tapping fintrack.parjanya.me in its footer should open the website.
+
+- [ ] Quick Settings tile (Nov 29), on the phone: Accounts → Add to Quick Settings shows Android's prompt and the
+      message after it; the tile's second line shows Spendable unlocked, *Unlock to see* on the lock screen, •••••
+      with Hide amounts; a tap opens Review with Write a note (and asks to unlock first when locked); after a sync
+      the line is the new figure the next time the shade opens; signed out and out of the demo it says Not connected.
+      Also whether One UI shows the second line on the small tile or only on the big one.
 
 ## Code review (Nov 24)
 

@@ -62,6 +62,14 @@ the phone.
   (Settings → Wallpaper and style → Colour palette) and uses its accent for bars; *FinTrack* uses
   charcoal and paper with FinTrack's gold. Both follow dark mode. Green for money in and red for over
   budget stay in both, because they mean something.
+- **Quick Settings tile**: *Spendable* in the pull-down shade, with what you can spend right now as its second
+  line, written as the Spendable widget writes it (from the same data: what's on screen, else the saved copy,
+  else the demo). The shade opens over the lock screen too, so while the phone is locked it says *Unlock to see*,
+  and while Hide amounts is on it shows the same ••••• as the widgets. Tapping it opens Note for tonight (Review
+  with *Write a note* open), asking you to unlock first when the phone is locked; with nothing connected it says
+  *Not connected* and opens the app. **Accounts → Add to Quick Settings** shows Android's own "Add tile?" prompt
+  (Android 13 and later; older, drag it in from the shade's Edit). It works its line out again every time the
+  shade opens, and the app nudges it after every sync (`tile/SpendableTileService.kt`).
 - **Recents**: while Hide amounts is on, the Recents screen shows a blank card instead of your balances.
 - **Links into the app**: `fintrack://open/<page>` (overview, spendable, activity, insights, flow,
   accounts, review, subscriptions, year), and `fintrack://open/ask?q=how much on coffee this month` to

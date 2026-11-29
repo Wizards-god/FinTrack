@@ -65,6 +65,7 @@ import me.parjanya.fintrack.core.format.dataFreshness
 import me.parjanya.fintrack.data.LoadedData
 import me.parjanya.fintrack.data.RememberedSource
 import me.parjanya.fintrack.data.WidgetColours
+import me.parjanya.fintrack.tile.refreshSpendableTile
 import java.time.Instant
 import java.time.LocalDate
 
@@ -266,12 +267,16 @@ suspend fun portraitHeightDp(context: Context, id: GlanceId): Int? {
     }
 }
 
-/** Redraws every FinTrack widget: after a sync, or when Hide amounts or the widget colours change. */
+/**
+ * Redraws every FinTrack widget: after a sync, or when Hide amounts or the widget colours change. The Spendable
+ * tile in the pull-down shade is asked to work itself out again too.
+ */
 suspend fun refreshAllWidgets(context: Context) {
     SpendableWidget().updateAllSafely(context)
     SpentWidget().updateAllSafely(context)
     BudgetsWidget().updateAllSafely(context)
     ComingUpWidget().updateAllSafely(context)
+    refreshSpendableTile(context)
 }
 
 /** Updates every copy of one kind of widget. A widget that can't redraw right now just waits for the next sync. */

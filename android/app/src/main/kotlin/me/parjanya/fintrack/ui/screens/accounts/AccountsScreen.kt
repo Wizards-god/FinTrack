@@ -21,6 +21,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import me.parjanya.fintrack.FinTrackApplication
+import me.parjanya.fintrack.R
+import me.parjanya.fintrack.core.format.addTileMessage
+import me.parjanya.fintrack.tile.askToAddSpendableTile
+import me.parjanya.fintrack.tile.canAskToAddTile
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -475,6 +479,8 @@ private fun AppearanceCard(page: PageContext) {
 
         // Beside the widgets, the other thing for the home screen: the Note for tonight shortcut (shortcuts/NoteShortcut.kt).
         NoteShortcutRow(page)
+        // The Spendable tile in the pull-down shade. Only Android 13 and later can add it from here.
+        if (canAskToAddTile()) QuickSettingsTileRow(page)
 
         SwitchRow(
             title = "Hide amounts",
@@ -507,6 +513,27 @@ private fun NoteShortcutRow(page: PageContext) {
         icon = FinTrackIcons.Edit,
         value = if (isOnHomeScreen) "Added" else "Add",
         onClick = { addNoteToHomeScreen(context, page.actions.showMessage) },
+        showChevron = false,
+    )
+}
+
+/**
+ * "Add to Quick Settings": Android's own prompt to put the Spendable tile in the pull-down shade
+ * (tile/SpendableTileService.kt), then a short message with the answer. Android can't say whether the tile is
+ * already there, so the row always shows; asking again just says it is.
+ */
+@Composable
+private fun QuickSettingsTileRow(page: PageContext) {
+    val context = LocalContext.current
+    ActionRow(
+        title = "Add to Quick Settings",
+        detail = "Spendable in the pull-down shade, hidden while the phone is locked. Tap it for Note for tonight",
+        icon = FinTrackIcons.Spendable,
+        onClick = {
+            askToAddSpendableTile(context, R.drawable.ic_tile_spendable) { outcome ->
+                page.actions.showMessage(addTileMessage(outcome))
+            }
+        },
         showChevron = false,
     )
 }
