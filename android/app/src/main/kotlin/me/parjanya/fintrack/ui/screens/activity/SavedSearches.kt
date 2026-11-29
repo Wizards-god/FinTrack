@@ -18,6 +18,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import me.parjanya.fintrack.ui.components.cutToLength
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -222,9 +225,10 @@ private fun SaveChip(onClick: () -> Unit) {
 fun SaveSearchSheet(suggestedName: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
     val colors = FinTrackTheme.colors
     val type = FinTrackTheme.type
-    var name by remember { mutableStateOf(TextFieldValue(suggestedName, selection = TextRange(0, suggestedName.length))) }
+    // Opens with the whole suggested name selected, so typing replaces it. Not saved across rotation, as before.
+    val name = remember { TextFieldState(suggestedName, initialSelection = TextRange(0, suggestedName.length)) }
     val focus = remember { FocusRequester() }
-    val save = { onSave(name.text.trim().ifEmpty { suggestedName }) }
+    val save = { onSave(name.text.toString().trim().ifEmpty { suggestedName }) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -256,17 +260,14 @@ fun SaveSearchSheet(suggestedName: String, onSave: (String) -> Unit, onDismiss: 
                     .padding(horizontal = 14.dp, vertical = 12.dp),
             ) {
                 BasicTextField(
-                    value = name,
+                    state = name,
                     // Cut to the longest name allowed, as the website's box does (a long paste isn't lost).
-                    onValueChange = { typed ->
-                        val text = typed.text.take(LONGEST_NAME)
-                        name = typed.copy(text = text, selection = TextRange(typed.selection.start.coerceAtMost(text.length), typed.selection.end.coerceAtMost(text.length)))
-                    },
-                    singleLine = true,
+                    inputTransformation = cutToLength(LONGEST_NAME),
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     textStyle = type.body.copy(color = colors.text),
                     cursorBrush = SolidColor(colors.accent),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { save() }),
+                    onKeyboardAction = { save() },
                     modifier = Modifier.fillMaxWidth().focusRequester(focus),
                 )
             }

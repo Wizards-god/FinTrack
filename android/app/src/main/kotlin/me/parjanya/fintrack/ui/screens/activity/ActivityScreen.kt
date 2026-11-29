@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import me.parjanya.fintrack.ui.components.rememberSyncedTextFieldState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
@@ -372,6 +374,8 @@ private fun SearchField(text: String, onTextChange: (String) -> Unit) {
     val colors = FinTrackTheme.colors
     val type = FinTrackTheme.type
     val focusManager = LocalFocusManager.current
+    // Follows the text when it changes from outside (the clear button, a saved search being chosen).
+    val fieldState = rememberSyncedTextFieldState(text, onTextChange)
 
     Row(
         modifier = Modifier
@@ -389,13 +393,12 @@ private fun SearchField(text: String, onTextChange: (String) -> Unit) {
                 Text(text = "Search, or try cat:food  >50  on:2026-10-12", style = type.body, color = colors.faint, maxLines = 1)
             }
             BasicTextField(
-                value = text,
-                onValueChange = onTextChange,
-                singleLine = true,
+                state = fieldState,
+                lineLimits = TextFieldLineLimits.SingleLine,
                 textStyle = type.body.copy(color = colors.text),
                 cursorBrush = SolidColor(colors.accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                onKeyboardAction = { focusManager.clearFocus() },
                 modifier = Modifier.fillMaxWidth(),
             )
         }

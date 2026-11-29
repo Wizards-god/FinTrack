@@ -13,6 +13,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import me.parjanya.fintrack.ui.components.rememberSyncedTextFieldState
+import me.parjanya.fintrack.ui.components.cutToLength
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
@@ -87,6 +90,8 @@ internal fun AskField(
     val colors = FinTrackTheme.colors
     val type = FinTrackTheme.type
     val focusManager = LocalFocusManager.current
+    // Follows the text when it is emptied from outside (after sending), and the question is cut to the longest allowed.
+    val fieldState = rememberSyncedTextFieldState(text, onTextChange)
 
     /** Sends the question, unless there is nothing to send. */
     fun submit() {
@@ -111,13 +116,13 @@ internal fun AskField(
                 Text(text = PLACEHOLDER, style = type.body, color = colors.faint, maxLines = 1)
             }
             BasicTextField(
-                value = text,
-                onValueChange = { newText -> onTextChange(newText.take(MAX_QUESTION_LENGTH)) },
-                singleLine = true,
+                state = fieldState,
+                inputTransformation = cutToLength(MAX_QUESTION_LENGTH),
+                lineLimits = TextFieldLineLimits.SingleLine,
                 textStyle = type.body.copy(color = colors.text),
                 cursorBrush = SolidColor(colors.accent),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = { submit() }),
+                onKeyboardAction = { submit() },
                 modifier = Modifier
                     .fillMaxWidth()
                     .semantics { contentDescription = "Ask a question about your money" },

@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import me.parjanya.fintrack.ui.components.rememberSyncedTextFieldState
+import me.parjanya.fintrack.ui.components.cutToLength
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -147,13 +150,14 @@ private fun ComparisonRowBoxes(row: EditedRow, onRemove: () -> Unit) {
         EditBox(
             text = row.name,
             onChange = { typed ->
-                row.name = typed.take(LONGEST_NAME)
+                row.name = typed
                 row.nameIsWrong = false
             },
             placeholder = "flights home",
             label = "Name, in the plural",
             isWrong = row.nameIsWrong,
             textStyle = type.body,
+            maxLength = LONGEST_NAME,
             modifier = Modifier.weight(1f),
         )
         EditBox(
@@ -186,8 +190,11 @@ private fun EditBox(
     modifier: Modifier = Modifier,
     keyboardType: KeyboardType = KeyboardType.Text,
     prefix: String? = null,
+    maxLength: Int = Int.MAX_VALUE,
 ) {
     val colors = FinTrackTheme.colors
+    // Follows the row's text, which changes from outside when a row above is removed and the boxes shift up.
+    val fieldState = rememberSyncedTextFieldState(text, onChange)
     Row(
         modifier = modifier
             .clip(Shapes.inner)
@@ -202,9 +209,9 @@ private fun EditBox(
                 Text(text = placeholder, style = textStyle, color = colors.faint, modifier = Modifier.fillMaxWidth())
             }
             BasicTextField(
-                value = text,
-                onValueChange = onChange,
-                singleLine = true,
+                state = fieldState,
+                inputTransformation = cutToLength(maxLength),
+                lineLimits = TextFieldLineLimits.SingleLine,
                 textStyle = textStyle.copy(color = colors.text),
                 cursorBrush = SolidColor(colors.accent),
                 keyboardOptions = KeyboardOptions(keyboardType = keyboardType),

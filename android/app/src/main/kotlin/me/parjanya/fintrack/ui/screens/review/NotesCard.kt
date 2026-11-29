@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
+import me.parjanya.fintrack.ui.components.rememberSyncedTextFieldState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
@@ -157,6 +158,7 @@ internal fun NoteSheet(startingText: String, onSave: (String) -> Unit, onDismiss
     val type = FinTrackTheme.type
     var text by rememberSaveable { mutableStateOf(startingText) }
     val focus = remember { FocusRequester() }
+    val fieldState = rememberSyncedTextFieldState(text) { typed -> text = typed }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -206,8 +208,7 @@ internal fun NoteSheet(startingText: String, onSave: (String) -> Unit, onDismiss
                     Text(text = "The \$40 Zelle from Jordan on Oct 3 was paying me back for dinner", style = type.body, color = colors.faint)
                 }
                 BasicTextField(
-                    value = text,
-                    onValueChange = { text = it },
+                    state = fieldState,
                     textStyle = type.body.copy(color = colors.text),
                     cursorBrush = SolidColor(colors.accent),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),

@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import me.parjanya.fintrack.ui.components.rememberSyncedTextFieldState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -211,6 +213,8 @@ private fun GroupHeading(text: String) {
 private fun BudgetBox(line: BudgetLine, text: String, isInvalid: Boolean, onChange: (String) -> Unit) {
     val colors = FinTrackTheme.colors
     val type = FinTrackTheme.type
+    // Follows the text when "Use suggestions" fills the boxes in from outside.
+    val fieldState = rememberSyncedTextFieldState(text, onChange)
 
     Row(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(modifier = Modifier.weight(1f)) {
@@ -237,9 +241,8 @@ private fun BudgetBox(line: BudgetLine, text: String, isInvalid: Boolean, onChan
             Box(modifier = Modifier.weight(1f).padding(start = 4.dp)) {
                 if (text.isEmpty()) Text(text = "None", style = type.body, color = colors.faint, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth())
                 BasicTextField(
-                    value = text,
-                    onValueChange = onChange,
-                    singleLine = true,
+                    state = fieldState,
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     textStyle = type.body.copy(color = colors.text, textAlign = TextAlign.End, fontFeatureSettings = "tnum"),
                     cursorBrush = SolidColor(colors.accent),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),

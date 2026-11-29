@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicTextField
+import me.parjanya.fintrack.ui.components.rememberSyncedTextFieldState
+import me.parjanya.fintrack.ui.components.cutToLength
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -114,6 +116,7 @@ fun EditForm(
 
     var chosenCategory by rememberSaveable(transaction.id) { mutableStateOf(transaction.category) }
     var typedNote by rememberSaveable(transaction.id) { mutableStateOf(transaction.note) }
+    val noteState = rememberSyncedTextFieldState(typedNote) { typed -> typedNote = typed }
     var alwaysForMerchant by rememberSaveable(transaction.id) { mutableStateOf(false) }
     var problem by rememberSaveable(transaction.id) { mutableStateOf("") }
 
@@ -182,8 +185,8 @@ fun EditForm(
         ) {
             if (typedNote.isEmpty()) Text(text = "Add a note", style = type.body, color = colors.faint)
             BasicTextField(
-                value = typedNote,
-                onValueChange = { text -> typedNote = text.take(LONGEST_NOTE) },
+                state = noteState,
+                inputTransformation = cutToLength(LONGEST_NOTE),
                 textStyle = type.body.copy(color = colors.text),
                 cursorBrush = SolidColor(colors.accent),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
