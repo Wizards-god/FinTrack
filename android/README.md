@@ -39,7 +39,9 @@ the phone.
   back gesture previews where it goes, and taps, tab switches and switches give the light tick One UI's own controls do.
 - **Splash screen**: Android's own, held until the first real screen is ready (no blank flash).
 - **App shortcuts**: press and hold the icon for Note for tonight, Spendable, Review and Insights (a launcher shows
-  at most four, so Activity, one tap away on the tab bar, has none). Each can be dragged onto the home screen.
+  at most four, so Activity, one tap away on the tab bar, has none). Each can be dragged onto the home screen, and
+  Note for tonight can also be added in one tap: **Add to home screen** on Review's notes card, or *Note for tonight
+  on the home screen* in Accounts (see *Quick capture*).
 - **Widgets** (all stretchable, all hide their amounts with Hide amounts, all redraw after every sync):
   - *Spendable* (3×1): what you can spend, and this month's spending, with a quiet "+ $389.00 one-time" under
     it when there is any and the widget is stretched tall enough.
@@ -265,6 +267,12 @@ the same as a `.txt` dropped in the FinTrack folder: "The cash deposit on Aug 17
 - **Quick capture.** Press and hold the app icon and choose **Note for tonight** to land on Review with
   *Write a note* already open. Or share text to FinTrack from any app (the share sheet's FinTrack entry)
   and the note box opens with that text in it.
+- **Note for tonight on the home screen.** **Add to home screen** under *Write a note* (or the row in Accounts,
+  under Widget colours) asks One UI to put the shortcut on the home screen, where one tap opens the note box.
+  One UI shows its own sheet; tap **Add**, and FinTrack says "Added to your home screen" once the icon is really
+  there (the launcher often puts it on the first page with room, not the one you're on). The button leaves
+  Review once it's there, and Accounts reads *Added*. On a launcher that can't add shortcuts itself, FinTrack
+  says how to do it by hand: press and hold the FinTrack icon, then drag Note for tonight onto the home screen.
 
 The nightly runbook needs no change: a `.txt` whose name doesn't start with "FinTrack app" is already
 treated as an override note.

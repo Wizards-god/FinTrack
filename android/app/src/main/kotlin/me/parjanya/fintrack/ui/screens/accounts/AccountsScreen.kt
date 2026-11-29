@@ -1,5 +1,5 @@
 // Accounts: balances, the credit card (owed, limit used, how much is itemized), and the app's own
-// settings: appearance, Hide amounts, data and sync.
+// settings: appearance (with the home screen's Note for tonight shortcut), Hide amounts, data and sync.
 // The same page as the website's (public/js/views/accounts.js), plus the settings a phone app needs.
 
 package me.parjanya.fintrack.ui.screens.accounts
@@ -42,6 +42,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.sp
 import me.parjanya.fintrack.SyncStatus
 import me.parjanya.fintrack.data.WidgetColours
+import me.parjanya.fintrack.shortcuts.addNoteToHomeScreen
+import me.parjanya.fintrack.shortcuts.rememberNoteOnHomeScreen
 import me.parjanya.fintrack.ui.components.pressable
 import me.parjanya.fintrack.ui.theme.FONT_CHOICES
 import me.parjanya.fintrack.ui.theme.FontChoice
@@ -471,6 +473,9 @@ private fun AppearanceCard(page: PageContext) {
             )
         }
 
+        // Beside the widgets, the other thing for the home screen: the Note for tonight shortcut (shortcuts/NoteShortcut.kt).
+        NoteShortcutRow(page)
+
         SwitchRow(
             title = "Hide amounts",
             detail = "Blur every amount, for the bus or a shared screen",
@@ -486,6 +491,24 @@ private fun AppearanceCard(page: PageContext) {
             onChange = page.actions.setAppLockEnabled,
         )
     }
+}
+
+/**
+ * "Note for tonight" on the home screen: Add asks One UI's launcher, which shows its own sheet. Once the shortcut
+ * is there the row reads Added, and a tap says so rather than adding a second one.
+ */
+@Composable
+private fun NoteShortcutRow(page: PageContext) {
+    val context = LocalContext.current
+    val isOnHomeScreen = rememberNoteOnHomeScreen()
+    ActionRow(
+        title = "Note for tonight on the home screen",
+        detail = "One tap there opens Write a note",
+        icon = FinTrackIcons.Edit,
+        value = if (isOnHomeScreen) "Added" else "Add",
+        onClick = { addNoteToHomeScreen(context, page.actions.showMessage) },
+        showChevron = false,
+    )
 }
 
 /**

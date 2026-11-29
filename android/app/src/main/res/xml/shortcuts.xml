@@ -4,7 +4,8 @@
      dragged onto the home screen, and a Samsung Routine can open them too. A launcher shows at most four
      of these, so there are four: Activity is left out because it is one tap away on the tab bar. -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- "Note for tonight" opens Review with Write a note already open (fintrack://open/note). -->
+    <!-- "Note for tonight" opens Review with Write a note already open (fintrack://open/note). Add to home screen
+         (Review's notes card, Accounts) pins this same shortcut by its id (shortcuts/NoteShortcut.kt). -->
     <shortcut
         android:enabled="true"
         android:icon="@drawable/ic_shortcut_note"

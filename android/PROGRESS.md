@@ -59,6 +59,11 @@ it at the end of each step, not only at the end of a session. What the app is an
   and One-time row; Ask's one-time sentence on show, average and compare answers; the onetime search tip;
   the one-time lines on the Spendable and Budgets widgets; and a real link in the PDF footer, added as a
   PDF incremental update (core/pdf/PdfLinks.kt). 148 tests in 32 suites. Not yet tried on the phone.
+- Note for tonight on the home screen (Nov 29, branch `feat/pin-note`): **Add to home screen** on Review's notes
+  card (hidden once it's there) and a row in Accounts' appearance card pin the existing `note` shortcut with
+  `ShortcutManager.requestPinShortcut`; "Added to your home screen" only when the launcher confirms
+  (shortcuts/NoteShortcut.kt, a non-exported receiver); the by-hand steps where pinning isn't supported. Built,
+  NoteShortcut.kt type-checked against Android 17's API; not yet compiled or tried on the phone.
 - Lock FinTrack (fingerprint / face / PIN, 60 s grace, blank Recents), Export a PDF (Share or Download),
   the verse at the foot of every page (exported from public/js/data/verses.js at build time).
 - One UI styling, fonts, four glass widgets, shortcuts, `fintrack://open/<page>` links, 5 am sync,
@@ -91,6 +96,12 @@ it at the end of each step, not only at the end of a session. What the app is an
         fintrack:// links for pages with parameters.
       - Website: notes for tonight's sync on Review (same Drive format as the app's), the merchant
         page's "Comes back on a schedule" card and "Most in <month>" line, and a "Same as device" theme.
+
+- [ ] Note for tonight on the home screen (Nov 29), not tried on the phone. Worth a look there: Review >
+      Add to home screen shows One UI's sheet; Add puts the icon on the home screen and then the toast says "Added
+      to your home screen" (Cancel says nothing); the button then leaves Review and Accounts reads Added; tapping
+      the icon opens Write a note; removing the icon brings the button back; the icon and label match the
+      press-and-hold one.
 
 - [ ] Round 2 (Nov 28) is tested on the computer, not on the phone. Worth a look there: How long it lasts
       with a one-time purchase in the last 30 days, the Spendable widget stretched taller and the one-row
