@@ -136,13 +136,13 @@ button { cursor: pointer; }
 .sync-status { font-size: 12px; color: var(--faint); line-height: 1.45; padding: 0 8px; }
 .sync-status b { color: var(--muted); font-weight: 500; }
 .sidebar-actions { display: flex; gap: 6px; }
-/* Sync, then three icon buttons (Export PDF, Hide amounts, theme). The sidebar has 192px inside its
+/* Sync, then three icon buttons (Export, Hide amounts, theme). The sidebar has 192px inside its
    padding; at 36px each the icons would push the row 6px past it, so they're 32px here. */
 .sidebar-actions .btn.icon { width: 32px; }
 
 /* On a phone: four icon buttons beside the logo (Sync, Hide amounts, the Review flag, theme). They're
    borderless, so their own padding spaces them out; the small gap keeps all four next to the logo
-   on a 320px screen. Export PDF lives on the Accounts page there. */
+   on a 320px screen. Export lives on the Accounts page there. */
 .topbar {
   display: none; position: sticky; top: 0; z-index: 20;
   padding: calc(var(--safe-area-top) + 10px) 16px 10px; align-items: center; gap: 2px;
@@ -579,8 +579,9 @@ a.split-row { text-decoration: none; color: inherit; }
 
 /* ---------- export sheet ---------- */
 
-/* The PDF spending report's options, shown in the slide-in sheet (ui/export-sheet.js): a period dropdown,
-   two date pickers for custom dates, the "Include full transaction history" checkbox and the Download button. */
+/* The Export sheet's options, shown in the slide-in sheet (ui/export-sheet.js): a period dropdown,
+   two date pickers for custom dates, the PDF's "Include full transaction history" checkbox and the
+   Download PDF and Download CSV buttons. */
 .export-title { margin: 6px 0 4px; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
 .export-intro { margin: 0 0 20px; font-size: 13px; color: var(--muted); }
 .export-form { display: flex; flex-direction: column; gap: 16px; }
@@ -1010,7 +1011,7 @@ a.budget-name:hover { text-decoration: underline; }
 }
 
 /* ---------- year in review ---------- */
-/* The row above the cards: the year switcher on the left, the PDF button on the right. */
+/* The row above the cards: the year switcher on the left, the Export button on the right. */
 .year-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; margin: 0 0 16px; }
 /* The switcher's chips are links; the year on screen is marked like a pressed chip. */
 .chips a.chip { text-decoration: none; }

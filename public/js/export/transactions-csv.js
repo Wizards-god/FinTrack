@@ -23,7 +23,7 @@ const NOT_TEXT_COLUMNS = new Set(['Date', 'Time', 'Amount']);
 
 // A byte-order mark at the very start. Without it Excel guesses the file is in the computer's old
 // local code page and shows "₹" or "é" as junk; with it, it reads the file as UTF-8.
-const BYTE_ORDER_MARK = '﻿';
+const BYTE_ORDER_MARK = '\uFEFF';
 
 // Rows end with CR LF, as RFC 4180 (the CSV standard) asks, including the last one.
 const ROW_END = '\r\n';

@@ -124,7 +124,7 @@ function exportSheetHtml(database, period) {
           <input type="checkbox" id="export-history" aria-describedby="export-history-hint">
           <span>
             <span class="export-option-title">Include full transaction history in the PDF</span>
-            <span class="export-hint" id="export-history-hint">Every purchase and money in for the period. Transfers, card payments and investing, which only move money between your own accounts, are left out. The CSV always has every transaction, those included.</span>
+            <span class="export-hint" id="export-history-hint">Every purchase and money in for the period. Transfers, card payments and investing, which only move money between your own accounts, are left out. The CSV always has every transaction in the period, oldest first, including transfers, card payments and investing.</span>
           </span>
         </label>
         <div class="export-buttons">
@@ -155,15 +155,38 @@ function attachListeners(database) {
     return period;
   };
 
-  find('#export-download').addEventListener('click', (event) => {
+  // While either file is being made, both buttons wait, as in the app: a second press can't start
+  // a second file halfway through the first.
+  const pdfButton = find('#export-download');
+  const csvButton = find('#export-download-csv');
+  const buttons = [
+    { button: pdfButton, label: PDF_BUTTON_LABEL },
+    { button: csvButton, label: CSV_BUTTON_LABEL },
+  ];
+
+  pdfButton.addEventListener('click', () => {
     const period = periodToExport();
-    if (period) downloadReport(database, period, find('#export-history').checked, event.currentTarget);
+    if (period) downloadReport(database, period, find('#export-history').checked, buttons, pdfButton);
   });
 
-  find('#export-download-csv').addEventListener('click', (event) => {
+  csvButton.addEventListener('click', () => {
     const period = periodToExport();
-    if (period) downloadCsv(database, period, event.currentTarget);
+    if (period) downloadCsv(database, period, buttons, csvButton);
   });
+}
+
+/** Disables every download button, and says "Preparing…" on the one that was pressed. */
+function startWorking(buttons, pressedButton) {
+  for (const { button } of buttons) button.disabled = true;
+  pressedButton.textContent = BUTTON_LABEL_WHILE_WORKING;
+}
+
+/** Turns every download button back on, each with its own label. */
+function stopWorking(buttons) {
+  for (const { button, label } of buttons) {
+    button.disabled = false;
+    button.textContent = label;
+  }
 }
 
 /**
@@ -186,9 +209,8 @@ function waitForPaint() {
   return new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 }
 
-async function downloadReport(database, period, includeTransactions, button) {
-  button.disabled = true;
-  button.textContent = BUTTON_LABEL_WHILE_WORKING;
+async function downloadReport(database, period, includeTransactions, buttons, pressedButton) {
+  startWorking(buttons, pressedButton);
 
   try {
     await waitForPaint();
@@ -201,15 +223,13 @@ async function downloadReport(database, period, includeTransactions, button) {
     console.error(error);
     showToast(error.message || 'Couldn’t make the PDF');
   } finally {
-    button.disabled = false;
-    button.textContent = PDF_BUTTON_LABEL;
+    stopWorking(buttons);
   }
 }
 
 /** Makes the CSV of every transaction in the period and downloads it. Quick, but it still says "Preparing…" for a big history. */
-async function downloadCsv(database, period, button) {
-  button.disabled = true;
-  button.textContent = BUTTON_LABEL_WHILE_WORKING;
+async function downloadCsv(database, period, buttons, pressedButton) {
+  startWorking(buttons, pressedButton);
 
   try {
     await waitForPaint();
@@ -220,8 +240,7 @@ async function downloadCsv(database, period, button) {
     console.error(error);
     showToast(error.message || 'Couldn’t make the CSV');
   } finally {
-    button.disabled = false;
-    button.textContent = CSV_BUTTON_LABEL;
+    stopWorking(buttons);
   }
 }
 
