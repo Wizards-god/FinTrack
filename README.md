@@ -111,7 +111,7 @@ On Spendable, a forecast starts from today's spendable money, takes off my usual
 
 ## Asking questions
 
-The **Ask** box takes plain English: "how much did I spend on Uber in March vs April?", "biggest purchase this year", "how many times did I go to Campus Burrito?", "how much is left on dining out?". It works by recognising patterns in the question and running the app's own sums, so it uses no AI service and the question never leaves the device.
+The **Ask** box takes plain English: "how much did I spend on Uber in March vs April?", "biggest purchase this year", "how many times did I go to Campus Burrito?", "how much is left on dining out?", "coffee this semester", "fall 2026 vs summer 2026". It works by recognising patterns in the question and running the app's own sums, so it uses no AI service and the question never leaves the device.
 
 Every answer lists exactly what it understood (the subject, the dates), so a wrong reading is easy to spot. If a word can't be placed, it says so rather than answering a different question, and if the dates come before my history starts, it says that rather than reporting $0.
 
@@ -241,7 +241,8 @@ public/                    everything the browser loads (this folder is what Ver
       budgets.js           how far through each budget I am, suggestions, alerts
       forecast.js          the "Next 30 days" spendable forecast
       year.js              the year in review
-      compare.js           two periods side by side (months or any ranges of days)
+      compare.js           two periods side by side (months, semesters or any ranges of days)
+      semesters.js         spending by semester: Spring, Summer and Fall as whole months
       streaks.js           no-spend days and streaks, and which days the data can vouch for
       subscriptions.js     Subscription watch: alerts, what to review, what's cancelling
       comparisons.js       "What could that have been?": the list, and what's worth comparing
