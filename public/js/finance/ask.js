@@ -640,14 +640,18 @@ function extractPeriods(state, today) {
   consume(wholeWords(`(this|current|last|previous|past|prior) (${UNIT_PATTERN})`), (match) => calendarUnit(match[1], match[2], today));
   consume(wholeWords('year to date|ytd'), () => calendarUnit('this', 'year', today));
 
-  // "this semester", "last semester", and a semester by name: "fall 2026", "spring 2027", "summer 2026"
-  // ("autumn" is another word for fall). Before the dates, which would otherwise take "2026" for the year.
+  // "this semester", "last semester", and a semester by name: "fall 2026", "fall semester 2026", "summer of
+  // 2026" ("autumn" is another word for fall). Before the dates, which would otherwise take "2026" for the year.
   consume(wholeWords('(this|current|last|previous|past|prior) semester'), (match) => semesterPeriod(match[1], today));
-  consume(wholeWords(`(${SEASON_PATTERN}) (\\d{4})`), (match) => namedSemesterPeriod(match[1], match[2]));
-  // "this fall", "last spring", "in the summer": a season with no year. A bare "fall" or "spring" is left
-  // alone, since "did my spending fall" and "Spring Street Deli" aren't periods.
-  consume(wholeWords(`(this|current|last|previous|past|prior) (${SEASON_PATTERN})`), (match) => seasonPeriod(match[1], match[2], today));
-  consume(wholeWords(`(?:in|over|during) the (${SEASON_PATTERN})`), (match) => seasonPeriod('the', match[1], today));
+  consume(wholeWords(`(${SEASON_PATTERN})(?: semester| of)? (\\d{4})`), (match) => namedSemesterPeriod(match[1], match[2]));
+  // "this fall", "last spring semester", "in the summer", "in fall", "the fall semester": a season with no
+  // year. A bare "fall" or "spring" is left alone, since "did my spending fall" and "Spring Street Deli"
+  // aren't periods: it takes "this", "last", "in" (or "over", "during") or "semester" beside it.
+  consume(wholeWords(`(this|current|last|previous|past|prior) (${SEASON_PATTERN})(?: semester)?`), (match) => seasonPeriod(match[1], match[2], today));
+  consume(
+    wholeWords(`(?:(?:in|over|during) )?(?:the )?(${SEASON_PATTERN}) semester|(?:in|over|during) (?:the )?(${SEASON_PATTERN})`),
+    (match) => seasonPeriod('the', match[1] ?? match[2], today),
+  );
 
   consume(wholeWords('today'), () => {
     const label = formatDateWithYear(today);
@@ -821,6 +825,7 @@ function namedSemesterPeriod(seasonWord, yearText) {
  *   "last fall", "past fall"...         the most recent one before the semester today is in: in Fall 2026,
  *                                       "last fall" is Fall 2025 and "last summer" Summer 2026
  *   "in the fall", "during the summer"  the most recent one that has begun, the one under way included
+ *   "in fall", "the fall semester"      (and "fall semester") the same
  */
 function seasonPeriod(word, seasonWord, today) {
   const season = SEASON_KEYS[seasonWord];
@@ -2273,7 +2278,9 @@ function answerCompare(context) {
     const href = compareHref(compareTexts[0], compareTexts[1]);
     rows[0].href = href;
     rows[1].href = href;
-    const kinds = periods.every((period) => period.month) ? 'months' : periods.every((period) => period.semester) ? 'semesters' : 'periods';
+    // A summer isn't a semester (finance/semesters.js), so two periods with a summer among them are "periods".
+    const allSemesters = periods.every((period) => period.semester && !period.semester.startsWith('summer-'));
+    const kinds = periods.every((period) => period.month) ? 'months' : allSemesters ? 'semesters' : 'periods';
     if (parsed.subjects.length) notes.push(`The Compare page shows all spending for those ${kinds}, not only the part you asked about.`);
   }
   if (comparingPeriods) {
