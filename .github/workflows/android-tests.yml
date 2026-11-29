@@ -61,7 +61,7 @@ jobs:
           "$SDKMANAGER" "platforms;android-37.2" "build-tools;36.0.0" > /dev/null
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v5
+        uses: gradle/actions/setup-gradle@v6
 
       # "test" is every module's tests: :core:test (core and parity) and the app's unit tests (:app:test).
       # --continue runs them all and reports every failure, not just the first.
