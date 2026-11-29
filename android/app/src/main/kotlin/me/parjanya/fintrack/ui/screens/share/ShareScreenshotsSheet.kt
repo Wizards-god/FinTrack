@@ -2,7 +2,7 @@
 // with a small thumbnail of each, and Upload or Cancel. The files are already copied onto the phone by then
 // (data/ScreenshotQueue.kt), so nothing is lost whatever the answer. A photo from Review's Snap a receipt
 // gets the same sheet, asking "Upload this receipt to FinTrack?" (the words are in :core, ReceiptPhotos.kt).
-// Also here: the "Uploading screenshots" notice that shows while they go up.
+// Also here: the upload progress notice that shows while they go up.
 
 package me.parjanya.fintrack.ui.screens.share
 

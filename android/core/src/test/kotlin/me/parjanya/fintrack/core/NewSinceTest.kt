@@ -136,6 +136,8 @@ class NewSinceTest {
 
     @Test
     fun `leaving saves the seen list only when the New marks were shown`() {
+        // Note: this only pins the rule. The flag itself (set in AppViewModel.onNewMarksShown, cleared in
+        // onAppLeft) lives in the ViewModel and is not unit tested.
         // Locked and cancelled, or opened only to add a note: nothing was drawn, so nothing is saved.
         assertFalse(shouldSaveSeenOnLeave(marksWereShown = false))
         assertTrue(shouldSaveSeenOnLeave(marksWereShown = true))

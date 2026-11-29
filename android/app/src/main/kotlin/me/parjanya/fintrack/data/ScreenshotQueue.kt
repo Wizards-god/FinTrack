@@ -102,7 +102,7 @@ class ScreenshotQueue(context: Context) {
 
     private val mutableProgress = MutableStateFlow<UploadProgress?>(null)
 
-    /** Set while files are going up, for the "Uploading screenshots" notice; null otherwise. */
+    /** Set while files are going up, for the upload progress notice at the top of the pages; null otherwise. */
     val progress: StateFlow<UploadProgress?> = mutableProgress.asStateFlow()
 
     /** The copy of a shared file on this phone. */
