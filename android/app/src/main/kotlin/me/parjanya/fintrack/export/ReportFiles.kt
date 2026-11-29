@@ -1,6 +1,7 @@
-// Where a finished report goes: into the Downloads folder, or to another app through the share
+// Where a finished export goes: into the Downloads folder, or to another app through the share
 // sheet (Drive, Gmail, Samsung Notes…). The website just downloads the file (saveFile in
-// public/js/ui/export-sheet.js); a phone has these two ways instead.
+// public/js/ui/export-sheet.js); a phone has these two ways instead. The same two ways serve the PDF
+// spending report and the CSV of transactions; only the file's MIME type differs.
 
 package me.parjanya.fintrack.export
 
@@ -18,11 +19,12 @@ import java.io.OutputStream
 /** The only folder of the app's cache that other apps may be handed files from (res/xml/report_file_paths.xml). */
 private const val REPORTS_FOLDER = "reports"
 
-private const val PDF_MIME_TYPE = "application/pdf"
+/** The PDF spending report's MIME type. The CSV's is CSV_MIME_TYPE in core/export/TransactionsCsv.kt. */
+const val PDF_MIME_TYPE = "application/pdf"
 
 /**
  * A shared report is kept this long, so the app it went to (a Gmail draft, Drive's upload) can still
- * read it, and then deleted: a PDF of your finances shouldn't sit in the cache for good.
+ * read it, and then deleted: a PDF or CSV of your finances shouldn't sit in the cache for good.
  */
 private const val KEEP_SHARED_REPORTS_MS = 60 * 60 * 1000L
 
@@ -33,16 +35,17 @@ private const val KEEP_SHARED_REPORTS_MS = 60 * 60 * 1000L
  *
  * Call it off the main thread.
  *
- * @param writeReport writes the PDF's bytes to the stream it is given
+ * @param mimeType [PDF_MIME_TYPE] or CSV_MIME_TYPE, so Files opens the file with the right app
+ * @param writeReport writes the file's bytes to the stream it is given
  * @throws IOException when Downloads can't be written to
  */
-fun saveReportToDownloads(context: Context, fileName: String, writeReport: (OutputStream) -> Unit) {
+fun saveReportToDownloads(context: Context, fileName: String, mimeType: String, writeReport: (OutputStream) -> Unit) {
     val resolver = context.contentResolver
 
-    // IS_PENDING hides the file from other apps until it is complete, so nobody opens half a PDF.
+    // IS_PENDING hides the file from other apps until it is complete, so nobody opens half a file.
     val details = android.content.ContentValues().apply {
         put(MediaStore.Downloads.DISPLAY_NAME, fileName)
-        put(MediaStore.Downloads.MIME_TYPE, PDF_MIME_TYPE)
+        put(MediaStore.Downloads.MIME_TYPE, mimeType)
         put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
         put(MediaStore.Downloads.IS_PENDING, 1)
     }
@@ -97,19 +100,21 @@ fun writeReportToCache(context: Context, fileName: String, writeReport: (OutputS
 /**
  * Opens Android's share sheet for a report written by [writeReportToCache]. The other app is
  * given read access to just this one file, through the FileProvider declared in the manifest.
+ *
+ * @param mimeType [PDF_MIME_TYPE] or CSV_MIME_TYPE: the share sheet offers the apps that take that kind of file
  */
-fun shareReport(context: Context, file: File) {
+fun shareReport(context: Context, file: File, mimeType: String) {
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
 
     val send = Intent(Intent.ACTION_SEND).apply {
-        type = PDF_MIME_TYPE
+        type = mimeType
         putExtra(Intent.EXTRA_STREAM, uri)
         putExtra(Intent.EXTRA_SUBJECT, file.nameWithoutExtension)
         clipData = ClipData.newRawUri(file.name, uri) // what carries the read permission to the chosen app
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
 
-    val chooser = Intent.createChooser(send, "Share spending report")
+    val chooser = Intent.createChooser(send, if (mimeType == PDF_MIME_TYPE) "Share spending report" else "Share transactions")
     if (context !is Activity) chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     context.startActivity(chooser)
 }

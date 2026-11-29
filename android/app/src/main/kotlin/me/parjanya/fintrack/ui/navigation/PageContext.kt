@@ -123,7 +123,7 @@ class PageActions(
     /** Takes back a change that the nightly sync hasn't applied yet. */
     val undoChange: (changeId: String, isUnsent: Boolean) -> Unit,
     val exitDemo: () -> Unit,
-    /** Opens the "Export a PDF" sheet, set to the period on screen. */
+    /** Opens the Export sheet (PDF or CSV), set to the period on screen. */
     val openExport: () -> Unit,
     /** Asks Google for permission to save changes to Drive (Accounts' Saving changes). */
     val allowSaving: () -> Unit,
@@ -131,14 +131,14 @@ class PageActions(
     val checkForUpdates: (onAnswer: (String) -> Unit) -> Unit,
 )
 
-/** The top bar's Export PDF button, for pages that don't use [StandardBarActions] (they have no Hide or Review buttons). */
+/** The top bar's Export button, for pages that don't use [StandardBarActions] (they have no Hide or Review buttons). */
 @Composable
 fun RowScope.ExportBarAction(page: PageContext) {
-    BarIconButton(icon = FinTrackIcons.Download, label = "Export PDF", onClick = page.actions.openExport)
+    BarIconButton(icon = FinTrackIcons.Download, label = "Export", onClick = page.actions.openExport)
 }
 
 /**
- * The buttons every tab has at the right of its top bar: Export PDF (the website's sidebar offers it
+ * The buttons every tab has at the right of its top bar: Export (the website's sidebar offers it
  * on every page), Hide amounts, and the Review flag with its count of things waiting.
  *
  * @param showExport false on a page that has its own export button (Year in review, which exports its year)

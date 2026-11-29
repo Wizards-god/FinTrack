@@ -6,7 +6,7 @@
 // The data may start partway through a year, and the current year is still under way, so the page
 // always says which days it covers ("so far", "since Jul 3"), and averages are per day covered.
 //
-// The website's "Download PDF" button is the Download button in the top bar: it opens the export
+// The website's "Export" button is the Download button in the top bar: it opens the export
 // sheet (export/ExportSheet.kt) set to the year on screen.
 
 package me.parjanya.fintrack.ui.screens.year
@@ -145,7 +145,7 @@ fun YearScreen(page: PageContext, year: Int?) {
         subtitle = formatDateRange(review.coveredFrom, review.coveredTo),
         onBack = page.actions.goBack,
         actions = {
-            BarIconButton(icon = FinTrackIcons.Download, label = "Export ${shownYear.value} as a PDF", onClick = { isExporting = true })
+            BarIconButton(icon = FinTrackIcons.Download, label = "Export ${shownYear.value}", onClick = { isExporting = true })
             // Hide amounts and Review stay in reach: this page is full of big figures.
             StandardBarActions(page, showExport = false)
         },

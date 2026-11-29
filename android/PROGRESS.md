@@ -175,6 +175,14 @@ it at the end of each step, not only at the end of a session. What the app is an
       doesn't let it reopen, say so: a notification would do instead); a later update may skip the confirm
       screen. Also: Cancel mid-download leaves nothing in the cache; Accounts > About > App version shows the
       build and its Check answers; flight mode gives "Couldn't reach GitHub"; a PC build never checks by itself.
+- [ ] CSV export (Nov 29, branch `feat/csv-export-android`, with the website's `feat/csv-export-web`: run Gradle
+      with `-Pfintrack.websiteRef=feat/csv-export-web` until it is merged). The Export sheet's PDF / CSV chips,
+      Share and Download for both, and `core/export/TransactionsCsv.kt` checked whole-file against the website
+      (151 tests in 33 suites). The app module wasn't compiled (Google's Maven is blocked where it was written):
+      build it, then try a CSV through Share (Drive, Gmail) and Download, and open one in Sheets or Excel.
+      Merge order: `feat/csv-export-web` must reach `main` before this branch reaches `android`, because
+      release.yml runs the core tests against `origin/main`, and ExportCsvAnswersTest fails without the
+      website's transactions-csv.js there.
 
 ## Code review (Nov 24)
 

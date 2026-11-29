@@ -39,7 +39,10 @@ import me.parjanya.fintrack.core.finance.summarizeTransactions
 import me.parjanya.fintrack.core.pdf.PdfLink
 import me.parjanya.fintrack.core.pdf.addLinksToPdf
 import me.parjanya.fintrack.core.finance.MerchantSpending
-import me.parjanya.fintrack.core.format.formatDateRange
+import me.parjanya.fintrack.core.export.ReportPeriod
+import me.parjanya.fintrack.core.export.oldestFirst
+import me.parjanya.fintrack.core.export.periodLabel
+import me.parjanya.fintrack.core.export.transactionsInPeriod
 import me.parjanya.fintrack.core.format.formatDateWithYear
 import me.parjanya.fintrack.core.format.formatMoney
 import me.parjanya.fintrack.core.format.formatMonthAndYear
@@ -56,41 +59,11 @@ import java.time.temporal.ChronoUnit
 /* Periods                                                                    */
 /* -------------------------------------------------------------------------- */
 
-/**
- * What the report covers: one month, a whole year, everything, or a custom range of days. The
- * website's period objects ({ mode: 'month' | 'year' | 'all' | 'range' }) as Kotlin types.
- */
-sealed interface ReportPeriod {
-    data class Month(val month: YearMonth) : ReportPeriod
-
-    data class WholeYear(val year: Int) : ReportPeriod
-
-    data object AllTime : ReportPeriod
-
-    /** Both its first and its last day are included. */
-    data class Range(val from: LocalDate, val to: LocalDate) : ReportPeriod
-}
-
-/** "October 2026", "2026", "All time", or for a custom range "Sep 1 – Oct 15, 2026". */
-fun periodLabel(period: ReportPeriod): String = when (period) {
-    is ReportPeriod.Month -> formatMonthAndYear(period.month)
-    is ReportPeriod.WholeYear -> period.year.toString()
-    is ReportPeriod.Range -> formatDateRange(period.from, period.to)
-    ReportPeriod.AllTime -> "All time"
-}
+// What a period is (ReportPeriod), which transactions it holds and its label are in
+// core/export/ExportPeriods.kt: the CSV export uses the same ones.
 
 /** The name the saved file gets: "FinTrack spending report, October 2026.pdf". */
 fun reportFileName(period: ReportPeriod): String = "FinTrack spending report, ${periodLabel(period)}.pdf"
-
-/** The transactions in the period. A custom range includes both its first and its last day. */
-private fun transactionsInPeriod(database: Database, period: ReportPeriod): List<Transaction> {
-    return when (period) {
-        is ReportPeriod.Month -> database.transactions.filter { transaction -> transaction.month == period.month }
-        is ReportPeriod.WholeYear -> database.transactions.filter { transaction -> transaction.date.year == period.year }
-        is ReportPeriod.Range -> database.transactions.filter { transaction -> !transaction.date.isBefore(period.from) && !transaction.date.isAfter(period.to) }
-        ReportPeriod.AllTime -> database.transactions
-    }
-}
 
 /**
  * How many days the period covers, for the "a day" averages. Days that haven't happened yet
@@ -1000,7 +973,7 @@ private fun historyCells(layout: Layout, database: Database, transaction: Transa
  */
 private fun drawTransactionHistory(layout: Layout, database: Database, transactions: List<Transaction>) {
     // Oldest first, the way you'd read a statement. A transaction without a time sorts to the end of its day.
-    val listed = transactions.filter { transaction -> !isMoveBetweenOwnAccounts(transaction) }.sortedBy { transaction -> transaction.sortKey }
+    val listed = oldestFirst(transactions.filter { transaction -> !isMoveBetweenOwnAccounts(transaction) })
 
     layout.startNewPage()
     drawSectionHeading(layout, "Transaction history", "Oldest first. Transfers, card payments and investing moves between your own accounts are left out.")

@@ -125,7 +125,7 @@ fun InsightsScreen(page: PageContext) {
     val subtitle = "As of ${formatShortDate(today)} · " +
         if (waitingCount > 0) "${countOf(waitingCount, "thing")} to look at" else "nothing unusual"
 
-    // The "Export a PDF" sheet, open or not.
+    // The Export sheet (PDF or CSV), open or not.
     var isExporting by rememberSaveable { mutableStateOf(false) }
 
     FinTrackScreen(

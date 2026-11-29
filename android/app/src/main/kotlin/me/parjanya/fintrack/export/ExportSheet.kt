@@ -1,7 +1,9 @@
-// The "Export a PDF" sheet: pick a period, choose whether to add every transaction, then share the
-// spending report (the system share sheet: Drive, Gmail, Samsung Notes…) or save it to Downloads.
-// The same sheet as the website's (public/js/ui/export-sheet.js); the report itself is drawn by
-// SpendingReport.kt.
+// The Export sheet: pick a period and a format, then share the file (the system share sheet: Drive,
+// Gmail, Samsung Notes…) or save it to Downloads. The format is the PDF spending report (drawn by
+// SpendingReport.kt), with every transaction added if you like, or every transaction as a CSV file
+// for a spreadsheet (core/export/TransactionsCsv.kt). The same choices as the website's sheet
+// (public/js/ui/export-sheet.js), which has a Download PDF and a Download CSV button instead of the
+// format chips, since a browser has only the one way to hand over a file.
 
 @file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 
@@ -51,6 +53,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.parjanya.fintrack.core.data.Database
+import me.parjanya.fintrack.core.export.CSV_MIME_TYPE
+import me.parjanya.fintrack.core.export.ReportPeriod
+import me.parjanya.fintrack.core.export.csvFileName
+import me.parjanya.fintrack.core.export.transactionsCsv
 import me.parjanya.fintrack.core.finance.firstTransactionDate
 import me.parjanya.fintrack.core.finance.yearsWithData
 import me.parjanya.fintrack.core.format.formatDateRange
@@ -90,6 +96,12 @@ private sealed interface Choice {
 /** What the sheet is busy doing, so its button can say "Preparing…" while the other one waits. */
 private enum class ExportAction { SHARE, SAVE }
 
+/** Which file Share and Download make: the PDF spending report (the first choice), or the CSV of every transaction. */
+private enum class ExportFormat(val label: String, val mimeType: String) {
+    PDF("PDF", PDF_MIME_TYPE),
+    CSV("CSV", CSV_MIME_TYPE),
+}
+
 /**
  * What the choice starts on: the given year if it has data, otherwise the month on screen (or
  * all time, if that's what is on screen), otherwise the newest month.
@@ -128,7 +140,7 @@ private fun datesCoveredBy(choice: Choice, dataDays: ClosedRange<LocalDate>): Pa
  * The export options in a bottom sheet. The period you're looking at is chosen to begin with, or
  * the year the Year in review page is on when [startYear] is given.
  *
- * Making the PDF takes a moment, so it's done off the main thread while the button reads
+ * Making the file takes a moment, so it's done off the main thread while the button reads
  * "Preparing…". The sheet closes once the file is saved (a toast says where) or handed to the share sheet.
  */
 @Composable
@@ -149,6 +161,7 @@ fun ExportSheet(
     val years = remember(database) { yearsWithData(database) }
 
     var choice by remember { mutableStateOf(startingChoice(page, startYear)) }
+    var format by remember { mutableStateOf(ExportFormat.PDF) }
     var includeTransactions by remember { mutableStateOf(false) }
     var busyWith by remember { mutableStateOf<ExportAction?>(null) }
 
@@ -174,16 +187,24 @@ fun ExportSheet(
         choice = newChoice
     }
 
-    /** Makes the report in the background, then shares it or saves it. */
+    /** Makes the chosen file in the background, then shares it or saves it. */
     fun start(action: ExportAction) {
         if (busyWith != null) return
         busyWith = action
 
         val period = chosenPeriod()
+        val chosenFormat = format
         val withTransactions = includeTransactions
-        val fileName = reportFileName(period)
+        val fileName = when (chosenFormat) {
+            ExportFormat.PDF -> reportFileName(period)
+            ExportFormat.CSV -> csvFileName(period)
+        }
         val writeReport: (OutputStream) -> Unit = { output ->
-            createSpendingReport(database, period, withTransactions, isDark, page.today, page.realToday, output)
+            when (chosenFormat) {
+                ExportFormat.PDF -> createSpendingReport(database, period, withTransactions, isDark, page.today, page.realToday, output)
+                // The text already starts with its byte-order mark, so these are the file's bytes exactly.
+                ExportFormat.CSV -> output.write(transactionsCsv(database, period).toByteArray(Charsets.UTF_8))
+            }
         }
 
         scope.launch {
@@ -191,18 +212,18 @@ fun ExportSheet(
                 when (action) {
                     ExportAction.SHARE -> {
                         val file = withContext(Dispatchers.IO) { writeReportToCache(context, fileName, writeReport) }
-                        shareReport(context, file)
+                        shareReport(context, file, chosenFormat.mimeType)
                     }
                     ExportAction.SAVE -> {
-                        withContext(Dispatchers.IO) { saveReportToDownloads(context, fileName, writeReport) }
-                        Toast.makeText(context, "PDF saved to Downloads", Toast.LENGTH_SHORT).show()
+                        withContext(Dispatchers.IO) { saveReportToDownloads(context, fileName, chosenFormat.mimeType, writeReport) }
+                        Toast.makeText(context, "${chosenFormat.label} saved to Downloads", Toast.LENGTH_SHORT).show()
                     }
                 }
                 onDismiss()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (problem: Exception) {
-                Toast.makeText(context, "Couldn’t make the PDF", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, "Couldn’t make the ${chosenFormat.label}", Toast.LENGTH_LONG).show()
             } finally {
                 busyWith = null
             }
@@ -232,9 +253,9 @@ fun ExportSheet(
                 .padding(bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(text = "Export a PDF", style = type.cardTitle, color = colors.text, modifier = Modifier.semantics { heading() })
+            Text(text = "Export", style = type.cardTitle, color = colors.text, modifier = Modifier.semantics { heading() })
             Text(
-                text = "A tidy spending report: your totals, and charts of what went on each category and at each merchant.",
+                text = "A tidy PDF spending report, or every transaction as a CSV for a spreadsheet.",
                 style = type.secondary,
                 color = colors.muted,
             )
@@ -286,13 +307,31 @@ fun ExportSheet(
                 }
             }
 
-            SwitchRow(
-                title = "Include full transaction history",
-                detail = "Every purchase and money in for the period. Transfers, card payments and investing, which only move money between your own accounts, are left out.",
-                isOn = includeTransactions,
-                onChange = { isOn -> includeTransactions = isOn },
-                modifier = Modifier.padding(top = 14.dp),
-            )
+            // PDF first, and chosen to begin with. Share and Download below make whichever is chosen.
+            FieldLabel("Format")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (option in ExportFormat.entries) {
+                    Chip(text = option.label, isSelected = format == option, onClick = { format = option })
+                }
+            }
+
+            // Only the PDF has a choice to make here: the CSV always has every transaction.
+            if (format == ExportFormat.PDF) {
+                SwitchRow(
+                    title = "Include full transaction history",
+                    detail = "Every purchase and money in for the period. Transfers, card payments and investing, which only move money between your own accounts, are left out.",
+                    isOn = includeTransactions,
+                    onChange = { isOn -> includeTransactions = isOn },
+                    modifier = Modifier.padding(top = 14.dp),
+                )
+            } else {
+                Text(
+                    text = "Every transaction in the period, oldest first, including transfers, card payments and investing. The Type column says what each one is.",
+                    style = type.secondary,
+                    color = colors.muted,
+                    modifier = Modifier.padding(top = 14.dp),
+                )
+            }
 
             Row(modifier = Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 FinTrackButton(

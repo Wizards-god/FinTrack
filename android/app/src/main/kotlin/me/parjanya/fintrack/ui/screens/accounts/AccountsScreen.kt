@@ -695,8 +695,8 @@ private fun DataAndSyncCard(page: PageContext) {
         SavingChangesRow(page, isDemo)
 
         ActionRow(
-            title = "Export PDF",
-            detail = "A spending report to share or save",
+            title = "Export",
+            detail = "A PDF spending report, or a CSV of every transaction",
             icon = FinTrackIcons.Download,
             onClick = page.actions.openExport,
             showChevron = false,

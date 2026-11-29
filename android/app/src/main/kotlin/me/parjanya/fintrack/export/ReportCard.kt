@@ -1,5 +1,5 @@
-// The "Spending report" card on Insights: a sentence about the PDF and the button that opens the
-// export sheet. The same card as the website's reportCard() in public/js/views/insights.js.
+// The "Spending report" card on Insights: a sentence about the PDF (and the CSV beside it) and the
+// button that opens the export sheet. The same card as the website's reportCard() in public/js/views/insights.js.
 
 package me.parjanya.fintrack.export
 
@@ -28,7 +28,7 @@ fun ReportCard(page: PageContext, onExport: () -> Unit) {
 
     Card(title = "Spending report", subtitle = "A PDF to keep or share") {
         Text(
-            text = "A summary of any month or range of dates: totals, categories and places, with the full list of transactions if you want it.",
+            text = "A summary of any month or range of dates: totals, categories and places, with the full list of transactions if you want it. The same sheet makes a CSV of every transaction, for a spreadsheet.",
             style = type.secondary,
             color = colors.muted,
         )
