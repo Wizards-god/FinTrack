@@ -44,7 +44,7 @@ jobs:
       # What failed, with a screenshot and a trace of each failing page, to download from the run's page.
       - name: Keep the report
         if: failure()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: smoke-test-report
           path: |
