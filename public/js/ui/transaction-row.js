@@ -29,7 +29,9 @@ export function transactionRow(database, transaction, { showDate = false, showFl
   const receiptIcon = transaction.receipt ? `<span title="Receipt attached">${iconWith(ICONS.receipt, 'class="receipt-icon"')}</span>` : '';
   const flagPill = transaction.flag ? `<span class="flag-dot">${flagShortLabel(transaction.flag.type)}</span>` : '';
 
-  return `<button type="button" class="transaction ${transaction.isExcluded ? 'excluded' : ''}" data-transaction-id="${escapeHtml(transaction.id)}" aria-label="${escapeHtml(transaction.merchant)} ${amountText}">
+  // No aria-label: the row's name is the text it shows, so voice control ("click Starbucks") and screen readers
+  // get the same words as everyone else.
+  return `<button type="button" class="transaction ${transaction.isExcluded ? 'excluded' : ''}" data-transaction-id="${escapeHtml(transaction.id)}">
     <span class="transaction-icon" style="--dot-color:${transactionColor(transaction)}" aria-hidden="true">${escapeHtml(merchantInitials(transaction.merchant))}</span>
     <span class="transaction-main">
       <span class="transaction-title"><span>${escapeHtmlMarkingAmounts(transaction.merchant)}</span>${receiptIcon}${flagPill}</span>
