@@ -1,9 +1,12 @@
-// Periods: the "last month", "in March", "since Sep 5" and "between March and May" of a question. A period is a
+// Periods: the "last month", "in March", "since Sep 5", "between March and May" and "this semester" of a question. A period is a
 // range of calendar days with the words to describe it, and this file finds them in the text of a question.
 // The same as the "Periods" part of public/js/finance/ask.js.
 
 package me.parjanya.fintrack.core.finance.ask
 
+import me.parjanya.fintrack.core.finance.previousSemester
+import me.parjanya.fintrack.core.finance.semesterFromKey
+import me.parjanya.fintrack.core.finance.semesterOf
 import me.parjanya.fintrack.core.format.formatDateRange
 import me.parjanya.fintrack.core.format.formatDateWithYear
 import me.parjanya.fintrack.core.format.formatMonthAndYear
@@ -402,6 +405,11 @@ internal fun extractPeriods(state: QuestionState, today: LocalDate) {
     }
     consume(wholeWords("year to date|ytd")) { _, _ -> calendarUnit("this", AskUnit.YEAR, today) }
 
+    // "this semester", "last semester", and a semester by name: "fall 2026", "spring 2027", "summer 2026".
+    // Before the dates, which would otherwise take "2026" for the year.
+    consume(wholeWords("(this|current|last|previous|past|prior) semester")) { match, _ -> semesterPeriod(match.groupValues[1], today) }
+    consume(wholeWords("(fall|spring|summer) ([0-9]{4})")) { match, _ -> namedSemesterPeriod(match.groupValues[1], match.groupValues[2]) }
+
     consume(wholeWords("today")) { _, _ ->
         val label = formatDateWithYear(today)
         makePeriod(AskPeriodKind.DAY, today, today, chip = "today ($label)", inPhrase = "today", noun = "today")
@@ -544,4 +552,32 @@ internal fun calendarUnit(word: String, unit: AskUnit, today: LocalDate): AskPer
     }
     // "this day" / "last day" aren't a thing people say.
     return null
+}
+
+/**
+ * "this semester" is the semester today is in, "last semester" the one before it in the school year
+ * (Semesters.kt: Spring is January to May, Summer June and July, Fall August to December, and the
+ * semester before a Fall or a Summer is that year's Spring). "past semester" means last semester:
+ * there's no rolling semester's worth of days.
+ */
+private fun semesterPeriod(word: String, today: LocalDate): AskPeriod {
+    val isThis = word == "this" || word == "current"
+    val current = semesterOf(today)
+    val semester = if (isThis) current else previousSemester(current)
+    val words = "${if (isThis) "this" else "last"} semester"
+    return makePeriod(
+        kind = AskPeriodKind.NAMED, from = semester.from, to = semester.to, calendar = true,
+        chip = "$words (${semester.label})", inPhrase = words, noun = words,
+    )
+}
+
+/** "fall 2026": that semester, by name. Null for a year outside the ones a question can name. */
+private fun namedSemesterPeriod(season: String, yearText: String): AskPeriod? {
+    val year = yearText.toInt()
+    if (year < FIRST_YEAR_ALLOWED || year > LAST_YEAR_ALLOWED) return null
+    val semester = semesterFromKey("$season-$yearText") ?: return null
+    return makePeriod(
+        kind = AskPeriodKind.NAMED, from = semester.from, to = semester.to, calendar = true,
+        chip = "in ${semester.label}", inPhrase = "in ${semester.label}", noun = semester.label,
+    )
 }

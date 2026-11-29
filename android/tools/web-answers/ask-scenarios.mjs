@@ -274,6 +274,9 @@ const PERIOD_PHRASES = [
   'since march 0050', 'between march 0050 and may 0060', 'on 0050-03-05', 'in 1999-12',
   'a day ago', 'last 5000 days', '0 days ago', 'last 2 years', 'the last 3 weeks', 'previous week', 'prior month', 'current month',
   'current year', 'this day', 'last day',
+  // Semesters (Spring Jan–May, Summer Jun–Jul, Fall Aug–Dec), and words that only look like one.
+  'this semester', 'last semester', 'past semester', 'current semester', 'previous semester', 'in fall 2026', 'fall 2026',
+  'in spring 2026', 'in summer 2026', 'in fall 2025', 'in spring 2027', 'in fall 1850', 'in spring 2200', 'in the fall', 'this fall',
 ];
 
 /** Templates that take a period: {P} is replaced by each of the phrases. */
@@ -293,7 +296,7 @@ const PERIOD_TEMPLATES = [
 ];
 
 /** A shorter list of the periods, for the templates that only need a few. */
-const SOME_PERIODS = ['this month', 'last month', 'this year', 'in september', 'last 30 days', 'since sep 5', 'between july and august', 'all time', 'in 2025', 'yesterday'];
+const SOME_PERIODS = ['this month', 'last month', 'this year', 'in september', 'last 30 days', 'since sep 5', 'between july and august', 'all time', 'in 2025', 'yesterday', 'this semester', 'in fall 2026'];
 
 /**
  * Templates that take a subject: {S} is replaced by a merchant, a category, a group or a word in a note.
@@ -418,6 +421,9 @@ const PLAIN_QUESTIONS = [
   'how much on xyzzy', 'when did I last go to xyzzy', 'how many xyzzy', 'average xyzzy per week', 'family support xyzzy', 'money in from xyzzy',
   'savings xyzzy', 'invested xyzzy', 'spendable xyzzy', 'subscriptions xyzzy', 'budget for xyzzy', 'biggest xyzzy', 'top xyzzy', 'show xyzzy',
   'average xyzzy per purchase', 'zq0zq', 'zq99999999999999999999zq', 'how much on zq1zq', 'zq0zq zq1zq',
+  // Semesters, last so the small databases' share of this list stays the same.
+  'fall 2026 vs summer 2026', 'summer 2026 vs fall 2026', 'spring 2026 vs fall 2026', 'coffee in fall 2026 vs summer 2026',
+  'did I spend more in fall 2026 or summer 2026', 'this semester vs last semester', 'one-time purchases this semester', 'income this semester',
 ];
 
 /** Merchant, category and note words of one database, for the templates. */
@@ -488,6 +494,7 @@ export function questionsFor(dataset) {
     'average per month this year', 'coffee last month vs this month', 'this month vs last month', 'last weekend vs this weekend',
     'when did I last buy coffee', 'how much did I save this month', 'how much came in this year', 'subscriptions', 'how much can I spend',
     'how much did I invest this year', 'top merchants this month', 'show me food last week', 'what did I buy yesterday', 'on feb 29', 'last 12 months',
+    'how much did I spend this semester', 'last semester', 'this semester vs last semester', 'coffee this semester', 'average per day this semester',
   ];
   for (const today of dataset.todays) {
     for (const question of relative) add(question, today);

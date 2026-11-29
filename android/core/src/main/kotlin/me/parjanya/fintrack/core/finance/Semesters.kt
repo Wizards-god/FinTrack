@@ -100,7 +100,7 @@ fun semesterFromKey(key: String?): Semester? {
  * Fall 2026, and a summer is set against the Spring just before it. (Summer is never "the semester
  * before" anything: setting a semester against a summer at home says little.)
  */
-private fun previousSemester(current: Semester): Semester {
+fun previousSemester(current: Semester): Semester {
     if (current.season == Season.SPRING) return semester(Season.FALL, current.year - 1)
     return semester(Season.SPRING, current.year) // fall and summer both look back to that year's Spring
 }
