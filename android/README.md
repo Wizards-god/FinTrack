@@ -396,6 +396,17 @@ but the one above (it compares the key's SHA-1 with `16:1A:6B:…:92:91` before 
 handed to Gradle by its path (`-Pfintrack.keystore`), because Gradle on GitHub's servers would
 otherwise make up a debug key of its own, and Google then refuses the sign-in ("code 8").
 
+## Code style
+
+```
+gradlew.bat ktlintCheck
+```
+
+checks the Kotlin with [ktlint](https://pinterest.github.io/ktlint/) (Android Studio's style; the rules
+are in `.editorconfig`), and `gradlew.bat ktlintFormat` fixes what it can by itself. GitHub runs the
+check on every push (`.github/workflows/android-lint.yml`). A few rules the code didn't follow when it
+was added are switched off in `.editorconfig`, with how to take each one on.
+
 ## Tests
 
 ```
