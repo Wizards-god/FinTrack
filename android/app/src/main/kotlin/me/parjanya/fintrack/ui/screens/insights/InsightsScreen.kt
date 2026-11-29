@@ -1,7 +1,7 @@
 // Insights: the week in a few lines, where the month is heading, anything unusual, recurring charges
 // and subscriptions, top merchants, which days of the week you spend on, "What could that have been?",
-// no-spend streaks, "What could that have been?", the PDF report, and links to Compare and the Year in
-// review. The same cards, in the same order, as the website's (public/js/views/insights.js).
+// no-spend streaks, "What could that have been?", spending by semester, the PDF report, and links to
+// Compare and the Year in review. The same cards, in the same order, as the website's (public/js/views/insights.js).
 //
 // The time-of-day grid and calendar are the "More patterns" page (ui/screens/patterns); the streaks
 // card comes from ui/screens/streaks and the report card from export/.
@@ -38,11 +38,14 @@ import me.parjanya.fintrack.core.data.Transaction
 import me.parjanya.fintrack.core.finance.MonthProjection
 import me.parjanya.fintrack.core.finance.UNUSUAL_WINDOW_DAYS
 import me.parjanya.fintrack.core.finance.RecurringCharge
+import me.parjanya.fintrack.core.finance.SemesterSummary
 import me.parjanya.fintrack.core.finance.findRecurring
 import me.parjanya.fintrack.core.finance.firstTransactionDate
 import me.parjanya.fintrack.core.finance.groupPaletteSlot
 import me.parjanya.fintrack.core.finance.yearsWithData
 import me.parjanya.fintrack.core.finance.projectMonthEnd
+import me.parjanya.fintrack.core.finance.semesterFromKey
+import me.parjanya.fintrack.core.finance.semesterSummaries
 import me.parjanya.fintrack.core.finance.spendingByMerchant
 import me.parjanya.fintrack.core.finance.spendingByWeekday
 import me.parjanya.fintrack.core.finance.summarizeTransactions
@@ -120,6 +123,7 @@ fun InsightsScreen(page: PageContext) {
     // The average for each day of the week over the same recent days as Top merchants.
     val byWeekday = remember(database, recent) { spendingByWeekday(database, recent.transactions, from = recent.from, to = recent.to) }
     val hasYearInReview = remember(database, today) { yearsWithData(database).any { year -> year.value == today.year } }
+    val semesters = remember(database, today) { semesterSummaries(database, today) }
 
     val waitingCount = unusual.needsALook.size
     val subtitle = "As of ${formatShortDate(today)} · " +
@@ -160,6 +164,10 @@ fun InsightsScreen(page: PageContext) {
         }
         item(key = "streaks") { StreaksInsightCard(page) }
         item(key = "comparisons") { ComparisonsCard(page) }
+        // Nothing to show by semester until there are transactions.
+        if (semesters.isNotEmpty()) {
+            item(key = "semesters") { SemesterCard(page, semesters) }
+        }
         item(key = "compare") { CompareCard(page) }
         item(key = "report") { ReportCard(page, onExport = { isExporting = true }) }
         if (hasYearInReview) {
@@ -266,7 +274,98 @@ private fun UnusualActivityCard(page: PageContext, unusual: UnusualActivity) {
     }
 }
 
-/** A link to the Compare page. The page lets you pick any two months, or any two ranges of days. */
+/**
+ * Regular spending semester by semester, newest first (core's Semesters.kt has where each one starts and
+ * ends): what it came to, per day (so far, for the one under way), and any one-time purchases on their
+ * own. A semester with one before it that has data opens Compare, that one against this one.
+ */
+@Composable
+private fun SemesterCard(page: PageContext, semesters: List<SemesterSummary>) {
+    val colors = FinTrackTheme.colors
+    val type = FinTrackTheme.type
+    val canCompare = semesters.any { row -> row.previousKey != null }
+    val tapNote = if (canCompare) " Tap one to compare it with the semester before." else ""
+
+    Card(title = "By semester", subtitle = "Regular spending each semester and summer · one-time purchases apart") {
+        semesters.forEachIndexed { index, row ->
+            if (index > 0) RowDivider(Modifier.padding(vertical = 8.dp))
+            SemesterRow(page, row)
+        }
+        Text(
+            text = "Spring is January to May, Summer June and July, Fall August to December.$tapNote",
+            style = type.secondary,
+            color = colors.faint,
+            modifier = Modifier.padding(top = 10.dp),
+        )
+    }
+}
+
+/**
+ * One semester: "Fall 2026 [So far]" over "$24.10 a day over 116 days · + $389.00 one-time · compare with
+ * Spring 2026", with its regular spending on the right. Only the amounts hide under Hide amounts.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SemesterRow(page: PageContext, row: SemesterSummary) {
+    val colors = FinTrackTheme.colors
+    val type = FinTrackTheme.type
+    val previous = semesterFromKey(row.previousKey)
+
+    val details = mutableListOf<SentencePart>()
+    if (row.dayCount > 0) {
+        details.add(SentencePart(formatMoney(row.spentPerDay), isAmount = true))
+        details.add(SentencePart(" a day over ${countOf(row.dayCount, "day")}"))
+    }
+    if (row.totals.oneTime > DUST) {
+        if (details.isNotEmpty()) details.add(SentencePart(" · "))
+        details.add(SentencePart("+ "))
+        details.add(SentencePart(formatMoney(row.totals.oneTime), isAmount = true))
+        details.add(SentencePart(" one-time"))
+    }
+    if (previous != null) {
+        if (details.isNotEmpty()) details.add(SentencePart(" · "))
+        details.add(SentencePart("compare with ${previous.label}"))
+    }
+
+    // Only a semester with one before it to compare with can be tapped; the rest are plain rows.
+    val tappable = if (previous != null) {
+        Modifier.pressable(
+            onClickLabel = "Compare with ${previous.label}",
+            onClick = { page.actions.open(Route.Compare(first = previous.key, second = row.key)) },
+        )
+    } else {
+        Modifier
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(Shapes.inner)
+            .then(tappable)
+            .padding(vertical = 4.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = row.label,
+                    style = type.rowTitle,
+                    color = colors.text,
+                    modifier = Modifier.align(Alignment.CenterVertically),
+                )
+                if (row.isCurrent) Pill("So far", colors.muted)
+            }
+            if (details.isNotEmpty()) {
+                SentenceWithAmounts(parts = details, style = type.secondary, color = colors.muted)
+            }
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            AmountText(text = formatMoney(row.totals.spent))
+            Text(text = if (row.isCurrent) "spent so far" else "spent", style = type.caption, color = colors.faint)
+        }
+    }
+}
+
+/** A link to the Compare page. The page lets you pick any two months, two semesters, or any two ranges of days. */
 @Composable
 private fun CompareCard(page: PageContext) {
     val colors = FinTrackTheme.colors
@@ -285,7 +384,7 @@ private fun CompareCard(page: PageContext) {
         buttonText = "Compare $beforeName and $newestName"
     }
 
-    Card(title = "Compare", subtitle = "Any two months, or any two ranges of days, side by side") {
+    Card(title = "Compare", subtitle = "Any two months, semesters or ranges of days, side by side") {
         Text(text = sentence, style = FinTrackTheme.type.body, color = colors.muted)
         FinTrackButton(
             text = buttonText,
