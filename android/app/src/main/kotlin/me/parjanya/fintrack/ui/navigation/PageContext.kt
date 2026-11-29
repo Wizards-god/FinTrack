@@ -43,6 +43,8 @@ class PageContext(
     val widgetColours: WidgetColours,
     /** The morning summary is switched on. */
     val notificationsEnabled: Boolean,
+    /** The monthly recap is switched on (it is to begin with). */
+    val monthlyRecapEnabled: Boolean,
     /** "Lock FinTrack" is on. */
     val appLockEnabled: Boolean,
     /** What the connection to Google Drive is doing right now. */
@@ -88,6 +90,10 @@ class PageActions(
     val setAppLockEnabled: (Boolean) -> Unit,
     /** Posts the morning summary right now, to see what it looks like. */
     val sendSampleNotification: () -> Unit,
+    /** Switches the monthly recap on (asking Android for permission first) or off. */
+    val setMonthlyRecapEnabled: (Boolean) -> Unit,
+    /** Posts last month's recap right now, to see what it looks like. */
+    val sendSampleRecap: () -> Unit,
     /** Downloads the newest database from Google Drive (signing in first if needed). */
     val syncNow: () -> Unit,
     val signOut: () -> Unit,

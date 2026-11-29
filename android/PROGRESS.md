@@ -59,6 +59,12 @@ it at the end of each step, not only at the end of a session. What the app is an
   and One-time row; Ask's one-time sentence on show, average and compare answers; the onetime search tip;
   the one-time lines on the Spendable and Budgets widgets; and a real link in the PDF footer, added as a
   PDF incremental update (core/pdf/PdfLinks.kt). 148 tests in 32 suites. Not yet tried on the phone.
+- Monthly recap (Nov 29, branch `feat/monthly-recap`): on the 1st, last month in one line ("Spent $X, 8% less
+  than September, plus $Y one-time. Net +$Z."), a lock-screen version with only the percentage, the morning
+  summary's lock-screen rule, its own switch (on to begin with) and channel in Accounts, a sample, and tapping
+  opens Compare. Sent by the 5 am sync or the first sync in the app, once per month, up to the 7th, never in the
+  demo. Words and the "is it due" rule in core/notify/MonthlyRecap.kt: 167 tests in 33 suites. Built and
+  core-tested, not yet compiled or tried on the phone.
 - Lock FinTrack (fingerprint / face / PIN, 60 s grace, blank Recents), Export a PDF (Share or Download),
   the verse at the foot of every page (exported from public/js/data/verses.js at build time).
 - One UI styling, fonts, four glass widgets, shortcuts, `fintrack://open/<page>` links, 5 am sync,
@@ -96,6 +102,11 @@ it at the end of each step, not only at the end of a session. What the app is an
       with a one-time purchase in the last 30 days, the Spendable widget stretched taller and the one-row
       one (nothing new should squeeze in), the Budgets widget's one-time line, and a PDF made on the phone:
       tapping fintrack.parjanya.me in its footer should open the website.
+
+- [ ] Monthly recap (Nov 29): compile, then on the phone: *Send a sample recap* in Accounts locked and unlocked
+      (with the phone's Hide content on and off, and Hide amounts), tapping it opens Compare on September vs
+      October with September first, the "Monthly recap" channel in the phone's settings, the switch asking for
+      notifications when turned back on, and the real one arriving on Dec 1 (once, not again at the next sync).
 
 ## Code review (Nov 24)
 

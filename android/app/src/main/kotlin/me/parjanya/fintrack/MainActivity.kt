@@ -98,6 +98,11 @@ class MainActivity : FragmentActivity() {
             val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
                 viewModel.setNotificationsEnabled(granted)
             }
+            // The same question when the monthly recap is switched on (it is on to begin with, so this only comes
+            // after it was switched off). As with the morning summary, it stays on only if the answer is yes.
+            val recapPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+                viewModel.setMonthlyRecapEnabled(granted)
+            }
             // Short messages from the view model ("Uploaded 5 screenshots. Tonight's sync reads them.") as toasts.
             LaunchedEffect(Unit) {
                 viewModel.messages.collect { message -> Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show() }
@@ -125,6 +130,15 @@ class MainActivity : FragmentActivity() {
                     notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                 } else {
                     viewModel.setNotificationsEnabled(enabled)
+                }
+            }
+
+            val setMonthlyRecapEnabled: (Boolean) -> Unit = { enabled ->
+                val mustAskFirst = enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                if (mustAskFirst) {
+                    recapPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    viewModel.setMonthlyRecapEnabled(enabled)
                 }
             }
 
@@ -214,6 +228,7 @@ class MainActivity : FragmentActivity() {
                         noteRequest = noteRequest,
                         onNoteRequestHandled = { noteRequest = null },
                         onSetNotificationsEnabled = setNotificationsEnabled,
+                        onSetMonthlyRecapEnabled = setMonthlyRecapEnabled,
                         onSetAppLockEnabled = setAppLockEnabled,
                     )
                 }

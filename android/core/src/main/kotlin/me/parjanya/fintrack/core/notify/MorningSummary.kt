@@ -29,8 +29,8 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
 
-/** Within 5% of last month reads as "about the same as". */
-private const val ABOUT_THE_SAME_PERCENT = 5
+/** Within 5% of last month reads as "about the same as". The monthly recap (MonthlyRecap.kt) uses the same band. */
+internal const val ABOUT_THE_SAME_PERCENT = 5
 
 /** Before this many days, one big purchase would make every budget look like it is on pace to go over. */
 private const val MIN_DAYS_TO_PREDICT = 7
@@ -211,7 +211,7 @@ private fun budgetsNeedingALook(
 private fun money(amount: Double): String = "$" + String.format(Locale.US, "%,.2f", amount)
 
 /** A percentage as a whole number. Exact halves go to the even neighbour, as the Python script rounds. */
-private fun wholePercent(fraction: Double): Int = Math.rint(fraction * 100).toInt()
+internal fun wholePercent(fraction: Double): Int = Math.rint(fraction * 100).toInt()
 
 /** The same day number in the month before, or that month's last day when it's shorter (Mar 31 → Feb 28). */
 private fun sameDayLastMonth(day: LocalDate): LocalDate {

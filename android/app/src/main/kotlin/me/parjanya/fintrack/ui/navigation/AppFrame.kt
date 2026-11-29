@@ -130,6 +130,7 @@ fun AppFrame(
     noteRequest: String?,
     onNoteRequestHandled: () -> Unit,
     onSetNotificationsEnabled: (Boolean) -> Unit,
+    onSetMonthlyRecapEnabled: (Boolean) -> Unit,
     onSetAppLockEnabled: (Boolean) -> Unit,
 ) {
     val navController = rememberNavController()
@@ -142,7 +143,7 @@ fun AppFrame(
     var isExporting by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
-    val actions = remember(navController, viewModel, onSetNotificationsEnabled, onSetAppLockEnabled) {
+    val actions = remember(navController, viewModel, onSetNotificationsEnabled, onSetMonthlyRecapEnabled, onSetAppLockEnabled) {
         PageActions(
             selectPeriod = viewModel::selectPeriod,
             openTransaction = { transaction -> openTransactionId = transaction.id },
@@ -156,6 +157,8 @@ fun AppFrame(
             setNotificationsEnabled = onSetNotificationsEnabled,
             setAppLockEnabled = onSetAppLockEnabled,
             sendSampleNotification = viewModel::sendSampleNotification,
+            setMonthlyRecapEnabled = onSetMonthlyRecapEnabled,
+            sendSampleRecap = viewModel::sendSampleRecap,
             syncNow = viewModel::syncFromDrive,
             signOut = viewModel::signOut,
             sendThenSignOut = viewModel::sendThenSignOut,
@@ -228,6 +231,7 @@ fun AppFrame(
         font = preferences.font,
         widgetColours = preferences.widgetColours,
         notificationsEnabled = preferences.notificationsEnabled,
+        monthlyRecapEnabled = preferences.monthlyRecapEnabled,
         appLockEnabled = preferences.appLockEnabled,
         syncStatus = syncStatus,
         notes = notes,

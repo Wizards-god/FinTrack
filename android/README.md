@@ -242,6 +242,22 @@ the item and the amount once unlocked; otherwise there is one safe notification 
 things to look at", "A budget needs a look"), and the lock screen only ever shows the safe version.
 Each kind has its own channel (Unusual activity, Budgets, Money getting tight) in the phone's settings.
 
+**Monthly recap.** On the 1st, one notification with last month in one line: "October in one line ·
+Spent $1,234.56, 8% less than September, plus $389.00 one-time. Net +$420.00." Spent is regular spending,
+compared with the whole month before in the morning summary's words (within 5% it is "about the same as");
+one-time purchases are mentioned after it, and Net is money in minus spending, one-time included, as the app's
+Net is. Tapping it opens Compare, September against October. It follows the lock-screen rule above: without
+amounts it reads "October came in 8% less than September.", and that is all the lock screen ever shows.
+
+- It comes with the first sync on or after the 1st once the nightly run has written the new month: the 5 am
+  one, or, if that didn't happen, the first sync in the app. Each month's comes once (the month is remembered
+  on the phone). After the 7th it is skipped: by then it isn't news.
+- No recap for a month with no data, none in the demo, and no comparison with a month the history only
+  starts partway through (after its 7th).
+- Its own switch, **Accounts → Monthly recap**, on to begin with, and its own channel (Monthly recap). It only
+  arrives when Android allows FinTrack's notifications; Accounts says so when they're off. *Send a sample
+  recap* shows last month's straight away (in the demo, the month before the demo's last).
+
 ## Notes for tonight's sync
 
 **Review → Notes for tonight's sync → Write a note.** Write instructions in plain English, one per line,
@@ -408,7 +424,7 @@ matches, field by field, to the cent. The answers aren't kept in git: they're ma
 website's code, the demo data or the scripts change, so the tests always check against the website
 as it is now. That step needs Node.js, and Python for the morning summary.
 
-148 tests across 32 suites: the database, totals, spending, spendable (including how long it lasts with
+167 tests across 33 suites: the database, totals, spending, spendable (including how long it lasts with
 one-time purchases left out), the card, formatting, the search language, recurring charges, the 30-day
 forecast, patterns, the month-end projection, budgets, merchants, Compare, Flow, moves between accounts,
 changes and settings made in the app, unusual activity, marked as fine, this week, no-spend streaks,
@@ -416,7 +432,8 @@ subscriptions, the year in review, *What could that have been?*, Ask (about 9,30
 databases), one-time purchases (the kind, moving in and out, totals, anomalies, Ask), the verse shuffle,
 the PDF report's links (on a hand-written PDF read back the way a viewer reads it, and files they must
 leave alone), JavaScript-style rounding, the notices at the top of pages, and the morning
-summary (against the Python script, including a missed night), the "Couldn't apply" card (which refusals
+summary (against the Python script, including a missed night), the monthly recap (its words, and when it is
+sent, waits or is skipped), the "Couldn't apply" card (which refusals
 show, their words and titles), the download checks, the widgets' "as of" line, the words for what is
 waiting on the phone (screenshots included), and the rules for shared screenshots (which files, unique names).
 
@@ -434,11 +451,13 @@ android/
     verses/                  the verse shuffle bag
     format/                  money, dates and words, written exactly as the website writes them
     notify/MorningSummary.kt the morning summary's words (the same as sync/morning_notification.py)
+    notify/MonthlyRecap.kt   the monthly recap's words, and when it is due
   app/                       the Android app
     data/                    loading: the demo, the copy saved on the phone, Google sign-in and Drive
     sync/DailySync.kt        the 5 am sync
     notify/Notifier.kt       notifications, and the lock-screen check
     notify/HeadsUps.kt       which heads-ups are due after a sync (unusual activity, budgets, forecast)
+    notify/MonthlyRecaps.kt  sends last month's recap after a sync, once, in the first week of a month
     data/Notes.kt            notes for the nightly sync: kept on the phone, sent to the FinTrack folder
     data/ScreenshotQueue.kt  images and PDFs shared to FinTrack: copied onto the phone, then uploaded to Drive
     data/EditQueues.kt       edits made in the app that haven't reached Drive yet

@@ -1,5 +1,6 @@
 // The daily sync: every morning at about 5 am, FinTrack downloads the database the nightly job wrote
 // to Drive (it finishes around 1 am) and posts the morning summary, without the app being opened.
+// In the first week of a month it also sends last month's recap (notify/MonthlyRecaps.kt).
 //
 // Android decides the exact minute. To save battery it may run the sync somewhat later than 5:00,
 // for example when the phone is next awake, and it waits for an internet connection.
@@ -23,6 +24,7 @@ import me.parjanya.fintrack.data.drive.DriveClient
 import me.parjanya.fintrack.data.drive.SignInNeeded
 import me.parjanya.fintrack.core.format.syncIsLate
 import me.parjanya.fintrack.notify.HeadsUps
+import me.parjanya.fintrack.notify.MonthlyRecaps
 import java.io.IOException
 import java.time.Duration
 import java.time.Instant
@@ -117,6 +119,9 @@ class DailySyncWorker(context: Context, parameters: WorkerParameters) : Coroutin
             // Then whatever else is new: unusual activity, a budget over, money getting tight.
             // Each is remembered once sent, so a retried sync never repeats them.
             HeadsUps.sendNew(app, data)
+
+            // On the 1st (or the first sync after it, that week), last month in one line.
+            MonthlyRecaps.sendIfDue(app, data)
 
             // And if tonight's run never happened, say so (once for each missed night).
             warnIfTheNightlySyncDidNotRun(app, data.database.lastSyncAt)

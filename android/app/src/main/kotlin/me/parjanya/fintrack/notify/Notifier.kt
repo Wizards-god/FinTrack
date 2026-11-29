@@ -13,6 +13,9 @@
 //
 // While Hide amounts is on, even the unlocked version stays free of figures.
 //
+// The monthly recap on the 1st (last month in one line) follows the same rule, on its own channel; see
+// postMonthlyRecap, and MonthlyRecaps.kt for when it is sent.
+//
 // Besides the morning summary there are the heads-ups the website sends after a sync: new unusual
 // activity, a budget over or heading over, and money getting tight. They are posted the same way
 // (see postHeadsUp); notify/HeadsUps.kt decides which ones are due.
@@ -41,14 +44,20 @@ import androidx.core.content.ContextCompat
 import me.parjanya.fintrack.MainActivity
 import me.parjanya.fintrack.R
 import me.parjanya.fintrack.core.data.DataSource
+import me.parjanya.fintrack.core.notify.MonthlyRecap
 import me.parjanya.fintrack.core.notify.MorningMessage
+import me.parjanya.fintrack.core.notify.monthlyRecap
 import me.parjanya.fintrack.core.notify.morningMessage
 import me.parjanya.fintrack.data.LoadedData
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 
 /** The channel the daily summary arrives on. You can silence or restyle it in the phone's settings. */
 private const val SUMMARY_CHANNEL_ID = "daily-summary"
+
+/** The channel the monthly recap arrives on, on the 1st. */
+private const val RECAP_CHANNEL_ID = "monthly-recap"
 
 /** The channel for "open FinTrack to sign in again". */
 private const val ACCOUNT_CHANNEL_ID = "account"
@@ -56,6 +65,9 @@ private const val ACCOUNT_CHANNEL_ID = "account"
 /** One id per kind of notification, so a new summary replaces yesterday's instead of piling up. */
 private const val SUMMARY_NOTIFICATION_ID = 1
 private const val SIGN_IN_NOTIFICATION_ID = 2
+
+/** One for the recap, so a sample sent from Accounts replaces the last one rather than adding another. */
+private const val RECAP_NOTIFICATION_ID = 4
 
 /** Every heads-up shares this id and is told apart by its tag (an item's id), so each item has its own. */
 private const val HEADS_UP_NOTIFICATION_ID = 3
@@ -95,8 +107,13 @@ class Notifier(private val context: Context) {
             description = "When FinTrack needs you to sign in to Google again"
             lockscreenVisibility = Notification.VISIBILITY_PRIVATE
         }
+        val recap = NotificationChannel(RECAP_CHANNEL_ID, "Monthly recap", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = "Last month in one line, on the 1st"
+            lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+        }
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(summary)
+        manager.createNotificationChannel(recap)
         manager.createNotificationChannel(account)
         for (channel in HeadsUpChannel.entries) {
             val headsUp = NotificationChannel(channel.id, channel.displayName, NotificationManager.IMPORTANCE_DEFAULT).apply {
@@ -160,6 +177,29 @@ class Notifier(private val context: Context) {
     }
 
     /**
+     * Posts the monthly recap for [month], with the morning summary's lock-screen rule: amounts only when the
+     * lock screen will hide them and Hide amounts is off; the lock screen itself only ever gets the percentage.
+     * Tapping it opens Compare for that month against the one before.
+     *
+     * @return true when it was posted; false when the month has no data, or Android won't show notifications
+     */
+    fun postMonthlyRecap(data: LoadedData, month: YearMonth, amountsHidden: Boolean): Boolean {
+        if (!canNotify()) return false
+        val discreet = monthlyRecap(data.database, month, showAmounts = false) ?: return false
+
+        val amountsAreSafe = lockScreenHidesContent() == true && !amountsHidden
+        val detailed = if (amountsAreSafe) monthlyRecap(data.database, month, showAmounts = true) ?: discreet else discreet
+
+        val lockScreenVersion = recapBuilder(discreet).build()
+        val notification = recapBuilder(detailed)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(lockScreenVersion)
+            .build()
+
+        return post(RECAP_NOTIFICATION_ID, notification)
+    }
+
+    /**
      * Posts one heads-up. Like the morning summary it comes as two versions: [full] for the unlocked
      * phone and [lockScreen], which never names an amount, a merchant or a category.
      *
@@ -218,6 +258,18 @@ class Notifier(private val context: Context) {
             .setAutoCancel(true)
     }
 
+    private fun recapBuilder(recap: MonthlyRecap): NotificationCompat.Builder {
+        return NotificationCompat.Builder(context, RECAP_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(ACCENT_COLOR)
+            .setContentTitle(recap.title)
+            .setContentText(recap.body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(recap.body))
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setContentIntent(openLink(recap.link))
+            .setAutoCancel(true)
+    }
+
     private fun headsUpBuilder(channel: HeadsUpChannel, text: NotificationText): NotificationCompat.Builder {
         return NotificationCompat.Builder(context, channel.id)
             .setSmallIcon(R.drawable.ic_notification)
@@ -231,9 +283,12 @@ class Notifier(private val context: Context) {
     }
 
     /** Tapping a notification opens FinTrack on a page: fintrack://open/<page>. */
-    private fun openApp(page: String): PendingIntent {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("fintrack://open/$page"), context, MainActivity::class.java)
-        return PendingIntent.getActivity(context, page.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    private fun openApp(page: String): PendingIntent = openLink("fintrack://open/$page")
+
+    /** Tapping a notification opens one of FinTrack's links (see routeForLink): "fintrack://compare?a=2026-09&b=2026-10". */
+    private fun openLink(link: String): PendingIntent {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(link), context, MainActivity::class.java)
+        return PendingIntent.getActivity(context, link.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
     /** @return false when the permission was taken away between the check and the post */
