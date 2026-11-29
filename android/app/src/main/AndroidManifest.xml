@@ -124,6 +124,23 @@
                 android:resource="@xml/report_file_paths" />
         </provider>
 
+        <!--
+            The Spendable tile in the pull-down shade (tile/SpendableTileService.kt): what you can spend as its
+            second line, none while the phone is locked or Hide amounts is on, and a tap opens Note for tonight.
+            Only the shade itself may bind it (BIND_QUICK_SETTINGS_TILE). Accounts > Add to Quick Settings asks
+            Android to add it on Android 13 and later; older, you drag it in from the shade's Edit.
+        -->
+        <service
+            android:name=".tile.SpendableTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_spendable"
+            android:label="Spendable"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <!-- The home-screen widgets (widget/*.kt). -->
         <receiver
             android:name=".widget.SpendableWidgetReceiver"
