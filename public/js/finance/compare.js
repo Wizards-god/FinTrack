@@ -1,24 +1,27 @@
-// Two periods side by side: two months, or any two ranges of days (the first half of September against
-// the first half of October, say). The totals for each, which categories and places changed the most,
+// Two periods side by side: two months, two semesters (finance/semesters.js), or any two ranges of days
+// (the first half of September against the first half of October, say). The totals for each, which categories and places changed the most,
 // and where you spent money in one period but not the other. The Compare page (/compare) is drawn from this.
 
 import {
-  addDays, daysBetween, formatDateRange, formatMonthAndYear, formatShortMonthName, lastDayOfMonth,
+  addDays, formatDateRange, formatMonthAndYear, formatShortMonthName, lastDayOfMonth,
 } from '../core/format.js';
 import { roundToCents } from '../core/math.js';
-import { firstTransactionDate, referenceDate, spendingByMerchant } from './spending.js';
+import { daysWithData, spendingByMerchant } from './spending.js';
+import { semesterFromKey } from './semesters.js';
 import { summarizeTransactions } from './totals.js';
 
 const MERCHANT_CHANGES_KEPT = 10; // "biggest changes by merchant" lists the top ten
 const LESS_THAN_HALF_A_CENT = 0.005; // floating-point dust, not a real amount
 
-// How a period is written in the address bar: a month, or two days joined by "..".
+// How a period is written in the address bar: a month, two days joined by "..", or a semester's key
+// ("fall-2026", read by semesterFromKey).
 const MONTH_TEXT = /^\d{4}-\d{2}$/; // "2026-09"
 const RANGE_TEXT = /^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/; // "2026-09-01..2026-09-15"
 
 /**
- * The link to the Compare page for two periods, each written as a month or a range of days:
+ * The link to the Compare page for two periods, each written as a month, a range of days or a semester:
  * compareHref("2026-09", "2026-10") → "/compare?a=2026-09&b=2026-10"
+ * compareHref("spring-2026", "fall-2026") → "/compare?a=spring-2026&b=fall-2026"
  * compareHref("2026-09-01..2026-09-15", "2026-10-01..2026-10-15") → "/compare?a=2026-09-01..2026-09-15&b=…"
  */
 export function compareHref(periodTextA, periodTextB) {
@@ -34,9 +37,11 @@ export function rangeText(from, to) {
  * A period from how it's written in the address bar, or null when the text isn't one:
  *   "2026-09"                 → all of September 2026
  *   "2026-09-01..2026-09-15"  → those days, both included (written the other way round, they're swapped)
- * Each period is { text, from, to, month, label, shortLabel }. `month` is "2026-09" for a whole month and
- * null for a range. label is "September 2026" or "Sep 1 – Sep 15, 2026"; shortLabel is "Sep 2026" for a
- * month (a range has no shorter name, so it's the label again).
+ *   "fall-2026"               → Fall 2026, August 1 – December 31 (see finance/semesters.js)
+ * Each period is { text, from, to, month, semester, label, shortLabel }. `month` is "2026-09" for a whole
+ * month and null otherwise; `semester` is the semester's key ("fall-2026") for a semester and null
+ * otherwise. label is "September 2026", "Sep 1 – Sep 15, 2026" or "Fall 2026"; shortLabel is "Sep 2026"
+ * for a month (a range or a semester has no shorter name, so it's the label again).
  */
 export function periodFromText(text) {
   // A real month only: "2026-13" would quietly become January 2027.
@@ -46,8 +51,23 @@ export function periodFromText(text) {
       from: `${text}-01`,
       to: lastDayOfMonth(text),
       month: text,
+      semester: null,
       label: formatMonthAndYear(text),
       shortLabel: `${formatShortMonthName(text)} ${text.slice(0, 4)}`,
+    };
+  }
+
+  // A semester, written exactly as its key: "fall-2026", never "Fall-2026" or "fall-26".
+  const semester = semesterFromKey(text);
+  if (semester) {
+    return {
+      text: semester.key,
+      from: semester.from,
+      to: semester.to,
+      month: null,
+      semester: semester.key,
+      label: semester.label,
+      shortLabel: semester.label,
     };
   }
 
@@ -55,7 +75,7 @@ export function periodFromText(text) {
   if (!range || !isRealDay(range[1]) || !isRealDay(range[2])) return null;
   const [from, to] = range[1] <= range[2] ? [range[1], range[2]] : [range[2], range[1]];
   const label = formatDateRange(from, to);
-  return { text: rangeText(from, to), from, to, month: null, label, shortLabel: label };
+  return { text: rangeText(from, to), from, to, month: null, semester: null, label, shortLabel: label };
 }
 
 /**
@@ -110,12 +130,8 @@ function transactionsIn(database, period) {
  */
 function withTotals(database, period, totals) {
   // Only the days there's data for count: days still to come don't, and neither do days before the
-  // very first transaction (the history may start partway through a month).
-  const today = referenceDate(database);
-  const historyStart = firstTransactionDate(database) || period.from;
-  const firstDayKnown = period.from > historyStart ? period.from : historyStart;
-  const lastDayGone = period.to < today ? period.to : today;
-  const dayCount = lastDayGone < firstDayKnown ? 0 : daysBetween(firstDayKnown, lastDayGone) + 1;
+  // very first transaction (the history may start partway through a month). See daysWithData.
+  const dayCount = daysWithData(database, period.from, period.to);
   return { ...period, totals, dayCount, spentPerDay: dayCount ? roundToCents(totals.spent / dayCount) : 0 };
 }
 

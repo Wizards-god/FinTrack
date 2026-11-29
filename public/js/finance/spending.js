@@ -2,7 +2,7 @@
 // which transactions count as purchases, how purchases group by merchant, and which days count as
 // "today" and as the start of the history.
 
-import { todayIsoDate } from '../core/format.js';
+import { daysBetween, todayIsoDate } from '../core/format.js';
 import { roundToCents } from '../core/math.js';
 import { isOneTimeKind, isSpendingKind } from './kinds.js';
 
@@ -134,4 +134,18 @@ export function referenceDate(database) {
 export function firstTransactionDate(database) {
   const transactions = database.transactions;
   return transactions.length ? transactions[transactions.length - 1].date : null;
+}
+
+/**
+ * How many days from `from` to `to` (both included) there is data for: days still to come don't count
+ * (October counts 16 days on the 16th), and neither do days before the very first transaction (the
+ * history may start partway through a month). 0 when none of them do. Spending "per day" divides by this,
+ * so a period still under way is per day so far: Compare's periods and the semesters on Insights both use it.
+ */
+export function daysWithData(database, from, to) {
+  const today = referenceDate(database);
+  const historyStart = firstTransactionDate(database) || from;
+  const firstDayKnown = from > historyStart ? from : historyStart;
+  const lastDayGone = to < today ? to : today;
+  return lastDayGone < firstDayKnown ? 0 : daysBetween(firstDayKnown, lastDayGone) + 1;
 }
