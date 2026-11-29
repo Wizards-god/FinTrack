@@ -62,12 +62,22 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v5
 
-      # "test" is every module's tests: :core:test (core and parity) and the app's unit tests for both
-      # builds (:app:testDebugUnitTest and :app:testReleaseUnitTest). --continue runs them all and
-      # reports every failure, not just the first.
+      # "test" is every module's tests: :core:test (core and parity) and the app's unit tests (:app:test).
+      # --continue runs them all and reports every failure, not just the first.
       - name: Run every test
         working-directory: android
         run: bash ./gradlew test --continue
+
+      # Checks, without building anything, that a release build on the PC still runs the tests first
+      # (app/build.gradle.kts): its plan has to include both test tasks.
+      - name: A release build still runs the tests
+        working-directory: android
+        run: |
+          plan=$(bash ./gradlew :app:assembleRelease --dry-run)
+          for task in :core:test :app:test; do
+            echo "$plan" | grep -q "^$task SKIPPED" || { echo "::error::assembleRelease no longer runs $task first"; exit 1; }
+          done
+          echo "assembleRelease runs :core:test and :app:test first"
 
       - name: Keep the test reports
         if: failure()

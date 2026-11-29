@@ -403,7 +403,7 @@ gradlew.bat test
 ```
 
 That's every module's tests: `:core:test` (below) and the app module's unit tests
-(`:app:testDebugUnitTest`, `:app:testReleaseUnitTest`; it has none yet, so they pass at once).
+(`:app:test`; it has none yet, so that part passes at once).
 GitHub runs the same on every push to a branch with the app on it, and on pull requests into
 `android` (`.github/workflows/android-tests.yml`), and the release runs them before it builds.
 

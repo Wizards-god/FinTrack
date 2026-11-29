@@ -122,6 +122,6 @@ dependencies {
 val skipReleaseTests = (project.findProperty("fintrack.skipReleaseTests") as String?).toBoolean()
 if (!skipReleaseTests) {
     tasks.matching { task -> task.name == "assembleRelease" || task.name == "bundleRelease" }.configureEach {
-        dependsOn(":core:test", "testReleaseUnitTest")
+        dependsOn(":core:test", "test")
     }
 }
