@@ -111,7 +111,7 @@ On Spendable, a forecast starts from today's spendable money, takes off my usual
 
 ## Asking questions
 
-The **Ask** box takes plain English: "how much did I spend on Uber in March vs April?", "biggest purchase this year", "how many times did I go to Campus Burrito?", "how much is left on dining out?", "coffee this semester", "fall 2026 vs summer 2026". It works by recognising patterns in the question and running the app's own sums, so it uses no AI service and the question never leaves the device.
+The **Ask** box takes plain English: "how much did I spend on Uber in March vs April?", "biggest purchase this year", "how many times did I go to Campus Burrito?", "how much is left on dining out?", "coffee this semester", "fall 2026 vs summer 2026", "this fall vs last fall". It works by recognising patterns in the question and running the app's own sums, so it uses no AI service and the question never leaves the device.
 
 Every answer lists exactly what it understood (the subject, the dates), so a wrong reading is easy to spot. If a word can't be placed, it says so rather than answering a different question, and if the dates come before my history starts, it says that rather than reporting $0.
 
