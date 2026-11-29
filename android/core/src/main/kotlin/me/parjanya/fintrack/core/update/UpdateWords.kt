@@ -93,7 +93,7 @@ fun updateBannerParts(release: AppRelease, step: UpdateStep): List<BannerPart> {
         )
         UpdateStep.Installing -> listOf(
             BannerPart("Installing build $build.", isBold = true),
-            BannerPart(" FinTrack closes while Android puts it in place, then opens again."),
+            BannerPart(" FinTrack closes while Android puts it in place. Open it again when it's done."),
         )
         is UpdateStep.Failed -> listOf(
             BannerPart("Build $build wasn't installed.", isBold = true),
@@ -129,6 +129,12 @@ fun updateCheckSentence(result: UpdateCheckResult, installedVersionCode: Long): 
         else -> "This build is newer than GitHub's newest (build ${release.buildNumber})."
     }
 }
+
+/** The notification after an update went in: Android may not let FinTrack reopen by itself, so this is the way back in. */
+fun appUpdatedTitle(buildNumber: Int): String = "FinTrack updated to build $buildNumber"
+
+/** Its second line. Nothing private in either line. */
+const val APP_UPDATED_BODY = "Tap to open it."
 
 /** Accounts' row title: "App version · build 9", or "App version · built on the PC" for a PC build. */
 fun appVersionTitle(installedVersionCode: Long): String {

@@ -20,6 +20,9 @@
 // activity, a budget over or heading over, and money getting tight. They are posted the same way
 // (see postHeadsUp); notify/HeadsUps.kt decides which ones are due.
 //
+// One more is about the app itself: "FinTrack updated to build N", posted after an in-app update because Android
+// may not let the app reopen by itself. Nothing private in it (postAppUpdated).
+//
 // Two are about the sync itself and never carry anything private: "Open FinTrack to sign in again" and
 // "FinTrack's nightly sync didn't run". Both are posted whatever the morning summary switch says
 // (DailySync decides when), because a missed night or an expired sign-in is worth knowing either way.
@@ -48,6 +51,8 @@ import me.parjanya.fintrack.core.notify.MonthlyRecap
 import me.parjanya.fintrack.core.notify.MorningMessage
 import me.parjanya.fintrack.core.notify.monthlyRecap
 import me.parjanya.fintrack.core.notify.morningMessage
+import me.parjanya.fintrack.core.update.APP_UPDATED_BODY
+import me.parjanya.fintrack.core.update.appUpdatedTitle
 import me.parjanya.fintrack.data.LoadedData
 import java.time.Instant
 import java.time.LocalDate
@@ -62,9 +67,13 @@ private const val RECAP_CHANNEL_ID = "monthly-recap"
 /** The channel for "open FinTrack to sign in again". */
 private const val ACCOUNT_CHANNEL_ID = "account"
 
+/** The channel for "FinTrack updated to build N", after an update from GitHub. */
+private const val UPDATED_CHANNEL_ID = "app-updated"
+
 /** One id per kind of notification, so a new summary replaces yesterday's instead of piling up. */
 private const val SUMMARY_NOTIFICATION_ID = 1
 private const val SIGN_IN_NOTIFICATION_ID = 2
+private const val APP_UPDATED_NOTIFICATION_ID = 5
 
 /** One for the recap, so a sample sent from Accounts replaces the last one rather than adding another. */
 private const val RECAP_NOTIFICATION_ID = 4
@@ -107,6 +116,10 @@ class Notifier(private val context: Context) {
             description = "When FinTrack needs you to sign in to Google again"
             lockscreenVisibility = Notification.VISIBILITY_PRIVATE
         }
+        val updated = NotificationChannel(UPDATED_CHANNEL_ID, "App updates", NotificationManager.IMPORTANCE_LOW).apply {
+            description = "When FinTrack has updated itself to a new build"
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC // nothing private in it
+        }
         val recap = NotificationChannel(RECAP_CHANNEL_ID, "Monthly recap", NotificationManager.IMPORTANCE_DEFAULT).apply {
             description = "Last month in one line, on the 1st"
             lockscreenVisibility = Notification.VISIBILITY_PRIVATE
@@ -115,6 +128,7 @@ class Notifier(private val context: Context) {
         manager.createNotificationChannel(summary)
         manager.createNotificationChannel(recap)
         manager.createNotificationChannel(account)
+        manager.createNotificationChannel(updated)
         for (channel in HeadsUpChannel.entries) {
             val headsUp = NotificationChannel(channel.id, channel.displayName, NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = channel.description
@@ -244,6 +258,24 @@ class Notifier(private val context: Context) {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC) // nothing private in it
             .build()
         post(SIGN_IN_NOTIFICATION_ID, notification)
+    }
+
+    /**
+     * "FinTrack updated to build N": a tap opens the app. Posted after an in-app update, since Android 10 and
+     * later often won't let the app reopen by itself. Nothing private in it.
+     */
+    fun postAppUpdated(buildNumber: Int) {
+        if (!canNotify()) return
+        val notification = NotificationCompat.Builder(context, UPDATED_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(ACCENT_COLOR)
+            .setContentTitle(appUpdatedTitle(buildNumber))
+            .setContentText(APP_UPDATED_BODY)
+            .setContentIntent(openApp("overview"))
+            .setAutoCancel(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC) // nothing private in it
+            .build()
+        post(APP_UPDATED_NOTIFICATION_ID, notification)
     }
 
     private fun summaryBuilder(message: MorningMessage): NotificationCompat.Builder {

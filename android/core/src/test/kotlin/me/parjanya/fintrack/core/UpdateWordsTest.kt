@@ -7,6 +7,8 @@ import me.parjanya.fintrack.core.update.AppRelease
 import me.parjanya.fintrack.core.update.UpdateCheckResult
 import me.parjanya.fintrack.core.update.UpdateProblem
 import me.parjanya.fintrack.core.update.UpdateStep
+import me.parjanya.fintrack.core.update.APP_UPDATED_BODY
+import me.parjanya.fintrack.core.update.appUpdatedTitle
 import me.parjanya.fintrack.core.update.appVersionDetail
 import me.parjanya.fintrack.core.update.appVersionTitle
 import me.parjanya.fintrack.core.update.downloadPercent
@@ -38,7 +40,7 @@ class UpdateWordsTest {
         )
         assertEquals("Downloading build 9, 45%", sentence(updateBannerParts(build9, UpdateStep.Downloading(45))))
         assertEquals(
-            "Installing build 9. FinTrack closes while Android puts it in place, then opens again.",
+            "Installing build 9. FinTrack closes while Android puts it in place. Open it again when it's done.",
             sentence(updateBannerParts(build9, UpdateStep.Installing)),
         )
         assertEquals(
@@ -97,5 +99,11 @@ class UpdateWordsTest {
         assertEquals("App version · built on the PC", appVersionTitle(1))
         assertEquals("Check for updates", appVersionDetail(8, "0.1.8"))
         assertEquals("Check for updates. Version 0.1.0 doesn't look by itself.", appVersionDetail(1, "0.1.0"))
+    }
+
+    @Test
+    fun `the notification after an update names the build and nothing private`() {
+        assertEquals("FinTrack updated to build 9", appUpdatedTitle(9))
+        assertEquals("Tap to open it.", APP_UPDATED_BODY)
     }
 }

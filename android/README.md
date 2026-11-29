@@ -456,13 +456,15 @@ installs over the last one. The repository is public (since Nov 27), so the rele
 can read them without a token.
 
 **Updating from inside the app.** When FinTrack opens or comes back to the front, it asks GitHub for the
-newest release (at most every 6 hours). If that build is newer than the one on the phone, every page shows
+newest release (at most every 6 hours, and not again for 15 minutes after a try that got no answer). If that build is newer than the one on the phone, every page shows
 *Build 9 is ready to install* with **Install** and **Not now** (Not now hides it until a newer build).
 Install downloads `FinTrack-N.apk` with its progress in the notice, then checks it before Android sees it:
 the size and sha256 must be the ones GitHub published, and the APK must be FinTrack, that build, and signed
 with exactly the same key as the app on the phone; anything else is deleted with a plain message. Then
 Android's own installer takes over: the first time it asks you to confirm (later updates may go straight
-in), and FinTrack closes while Android puts the new build in place, then opens again by itself.
+in), and FinTrack closes while Android puts the new build in place. FinTrack tries to open itself again,
+but Android 10 and later often don't allow that, so a discreet notification, "FinTrack updated to build N",
+is posted too: tap it to open the app (if notifications are allowed).
 The very first Install opens Settings to allow FinTrack to install unknown apps; allow it and tap Install
 again. A cancelled download or a cancelled install leaves nothing behind: the part that came down is deleted,
 and nothing on the phone changes. **Accounts > About > App version** shows the build and checks GitHub when

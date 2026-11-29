@@ -4,7 +4,8 @@
 // :core (core/update).
 //
 //   - When FinTrack opens or comes back, it asks GitHub for the newest release, at most every 6 hours, and never
-//     by itself on a build made on the PC (versionCode 1), which was put on the phone on purpose.
+//     by itself on a build made on the PC (versionCode 1), which was put on the phone on purpose. After a try
+//     that got no answer it waits 15 minutes, so coming back to the app again and again doesn't keep asking.
 //   - A newer build shows a notice on every page: Install or Not now (Not now hides it until a newer build).
 //   - Install downloads it, checks it, and hands it to Android, with the progress in the notice.
 //
@@ -38,6 +39,7 @@ import me.parjanya.fintrack.FinTrackApplication
 import me.parjanya.fintrack.core.format.parseTimestamp
 import me.parjanya.fintrack.core.update.AppRelease
 import me.parjanya.fintrack.core.update.UpdateCheckResult
+import me.parjanya.fintrack.core.update.UpdateProblem
 import me.parjanya.fintrack.core.update.UpdateStep
 import me.parjanya.fintrack.core.update.isUpdateCheckDue
 import me.parjanya.fintrack.core.update.parseLatestRelease
@@ -95,11 +97,16 @@ class AppUpdates(private val app: FinTrackApplication) {
         }
     }
 
-    /** FinTrack opened or came back: asks GitHub, if it's been 6 hours (never by itself on a PC build). */
+    /**
+     * FinTrack opened or came back: asks GitHub, if it's been 6 hours and the last try wasn't in the last
+     * 15 minutes (never by itself on a PC build).
+     */
     fun checkIfDue() {
         scope.launch {
-            val lastCheckedAt = parseTimestamp(app.preferences.values.first().updateLastCheckedAt)
-            if (isUpdateCheckDue(lastCheckedAt, Instant.now(), installedVersionCode)) askGitHub()
+            val preferences = app.preferences.values.first()
+            val lastCheckedAt = parseTimestamp(preferences.updateLastCheckedAt)
+            val lastAttemptedAt = parseTimestamp(preferences.updateLastAttemptedAt)
+            if (isUpdateCheckDue(lastCheckedAt, lastAttemptedAt, Instant.now(), installedVersionCode)) askGitHub()
         }
     }
 
@@ -123,7 +130,9 @@ class AppUpdates(private val app: FinTrackApplication) {
                 UpdateCheckResult.Unreachable
             }
         }
-        // Only an answer counts as checked: offline, the next time the app opens asks again.
+        // Every try is noted, so a failed one isn't repeated at once (checkIfDue); only an answer counts as
+        // checked, so after a failure the next try still comes in 15 minutes, not 6 hours.
+        app.preferences.setUpdateAttempt(Instant.now())
         if (result is UpdateCheckResult.Answered) {
             val previous = app.preferences.values.first().updateRelease
             app.preferences.setUpdateCheck(Instant.now(), result.release)
@@ -174,6 +183,15 @@ class AppUpdates(private val app: FinTrackApplication) {
             withContext(NonCancellable + Dispatchers.IO) { apk.delete() }
             step.value = UpdateStep.Ready
             throw cancelled
+        } catch (_: RuntimeException) {
+            // Something unexpected. This runs on a scope with no handler, so left alone it would stop the app,
+            // and the notice would stay on Installing. The "updating" mark is forgotten too, so a later
+            // reopen of the app isn't taken for the end of an update.
+            withContext(NonCancellable + Dispatchers.IO) {
+                apk.delete()
+                InstallReports.forgetUpdating(app)
+            }
+            step.value = UpdateStep.Failed(UpdateProblem.INSTALL_FAILED)
         }
     }
 
