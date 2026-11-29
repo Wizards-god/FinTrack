@@ -116,12 +116,14 @@ dependencies {
 }
 
 // A release build runs every test first: the core tests, the parity tests against the website, and this
-// module's unit tests. A failing test stops the build, so a broken release never gets made, on the PC or
-// on GitHub. GitHub's release workflow runs the same tests in a job of their own just before, so its
+// module's unit tests. A failing test stops the build before the APK (or bundle) is written, so a broken
+// release never gets made, on the PC or on GitHub. GitHub's release workflow runs the same tests in a job of their own just before, so its
 // build passes -Pfintrack.skipReleaseTests=true rather than run them twice.
 val skipReleaseTests = (project.findProperty("fintrack.skipReleaseTests") as String?).toBoolean()
 if (!skipReleaseTests) {
-    tasks.matching { task -> task.name == "assembleRelease" || task.name == "bundleRelease" }.configureEach {
+    // On the step that writes the APK or bundle, not just on assembleRelease: with parallel builds on,
+    // the APK could otherwise be written while a test was still failing.
+    tasks.named { name -> name == "packageRelease" || name == "packageReleaseBundle" }.configureEach {
         dependsOn(":core:test", "test")
     }
 }

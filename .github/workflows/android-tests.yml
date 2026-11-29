@@ -12,8 +12,9 @@ name: Android tests
 on:
   workflow_call:
   push:
-    # A push to android runs these through release.yml, so not twice.
-    branches-ignore: [android]
+    # A push to android runs these through release.yml, so not twice; Dependabot's branches get them
+    # from their pull request into android.
+    branches-ignore: [android, "dependabot/**"]
   pull_request:
     branches: [android]
   workflow_dispatch:
