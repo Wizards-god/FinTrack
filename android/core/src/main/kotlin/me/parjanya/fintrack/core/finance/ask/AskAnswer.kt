@@ -780,14 +780,22 @@ private fun answerCompare(context: AnswerContext): AskAnswer {
     val differenceValue = if (difference.change == 0.0) "None" else "${if (difference.change > 0) "+" else "−"}${formatMoney(abs(difference.change))}"
     val differenceRow = AskRow("Difference", differenceValue)
 
-    // For two whole months the Compare page shows everything side by side, so the rows link to it.
-    val bothMonths = comparingPeriods && periods.all { period -> period.month != null }
+    // For two whole months or semesters (or one of each) the Compare page shows everything side by side,
+    // so the rows link to it, with each period written the way Compare's address bar takes it.
+    val compareTexts = if (comparingPeriods) periods.map { period -> period.month?.toString() ?: period.semester } else emptyList()
     val notes = mutableListOf<String>()
-    if (bothMonths) {
-        val href = compareHref(periods[0].month.toString(), periods[1].month.toString())
+    if (compareTexts.size == 2 && compareTexts.all { text -> text != null }) {
+        val href = compareHref(compareTexts[0]!!, compareTexts[1]!!)
         firstRow = firstRow.copy(href = href)
         secondRow = secondRow.copy(href = href)
-        if (parsed.subjects.isNotEmpty()) notes.add("The Compare page shows all spending for those months, not only the part you asked about.")
+        // A summer isn't a semester (Semesters.kt), so two periods with a summer among them are "periods".
+        val allSemesters = periods.all { period -> period.semester?.startsWith("summer-") == false }
+        val kinds = when {
+            periods.all { period -> period.month != null } -> "months"
+            allSemesters -> "semesters"
+            else -> "periods"
+        }
+        if (parsed.subjects.isNotEmpty()) notes.add("The Compare page shows all spending for those $kinds, not only the part you asked about.")
     }
     if (comparingPeriods) {
         for (scope in usableScopes) {

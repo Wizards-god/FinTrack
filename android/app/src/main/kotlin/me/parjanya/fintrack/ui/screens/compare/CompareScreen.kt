@@ -1,9 +1,10 @@
-// Compare two periods: two months, or any two ranges of days. The totals side by side, which
-// categories and places went up or down, and where you spent in one period but not the other.
+// Compare two periods: two months, two semesters, or any two ranges of days. The totals side by side,
+// which categories and places went up or down, and where you spent in one period but not the other.
 // The same page as the website's (public/js/views/compare.js).
 //
 // The website has two dropdowns; here each period is a tappable pill that opens a bottom sheet of
-// choices (the months that have data, then "Custom dates..." with a From and a To day), like One UI's pickers.
+// choices (the months that have data, the semesters that have data, then "Custom dates..." with a From
+// and a To day), like One UI's pickers.
 
 package me.parjanya.fintrack.ui.screens.compare
 
@@ -61,12 +62,15 @@ import me.parjanya.fintrack.core.finance.ONE_TIME_CATEGORY
 import me.parjanya.fintrack.core.finance.ONE_TIME_GROUP
 import me.parjanya.fintrack.core.finance.MerchantSpending
 import me.parjanya.fintrack.core.finance.PeriodComparison
+import me.parjanya.fintrack.core.finance.Semester
 import me.parjanya.fintrack.core.finance.comparePeriods
 import me.parjanya.fintrack.core.finance.groupPaletteSlot
 import me.parjanya.fintrack.core.finance.netNote
 import me.parjanya.fintrack.core.finance.percentChange
 import me.parjanya.fintrack.core.finance.periodFromText
 import me.parjanya.fintrack.core.finance.rangeText
+import me.parjanya.fintrack.core.finance.semesterFromKey
+import me.parjanya.fintrack.core.finance.semesterSummaries
 import me.parjanya.fintrack.core.format.MINUS_SIGN
 import me.parjanya.fintrack.core.format.formatMoney
 import me.parjanya.fintrack.core.format.formatMonthAndYear
@@ -161,6 +165,10 @@ fun CompareScreen(page: PageContext, startFirst: String? = null, startSecond: St
     val periodA = remember(firstText, startingTexts) { periodFromText(firstText) ?: periodFromText(startingTexts.first)!! }
     val periodB = remember(secondText, startingTexts) { periodFromText(secondText) ?: periodFromText(startingTexts.second)!! }
     val comparison = remember(database, periodA, periodB, page.today) { comparePeriods(database, periodA, periodB, page.today) }
+    // The semesters that have any transaction, newest first, for the sheet's Semesters choices.
+    val semesters = remember(database, page.today) {
+        semesterSummaries(database, page.today).mapNotNull { row -> semesterFromKey(row.key) }
+    }
 
     FinTrackScreen(
         title = "Compare",
@@ -201,6 +209,7 @@ fun CompareScreen(page: PageContext, startFirst: String? = null, startSecond: St
         PeriodChoiceSheet(
             title = if (openSide == Side.FIRST) "First period" else "Second period",
             months = database.months,
+            semesters = semesters,
             current = current,
             onChoose = { newText ->
                 if (openSide == Side.FIRST) firstText = newText else secondText = newText
@@ -285,15 +294,18 @@ private fun PeriodPill(label: String, period: ComparePeriod, onClick: () -> Unit
 
 /**
  * The sheet of choices for one period: each month that has data (newest first, a heading for each
- * year), then "Custom dates..." which shows a From and a To day for any range.
+ * year), each semester that has data (newest first), then "Custom dates..." which shows a From and a
+ * To day for any range.
  *
- * @param onChoose gets the period as text: "2026-09" or "2026-09-01..2026-09-15"
+ * @param semesters the semesters that have data, newest first
+ * @param onChoose gets the period as text: "2026-09", "fall-2026" or "2026-09-01..2026-09-15"
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PeriodChoiceSheet(
     title: String,
     months: List<YearMonth>,
+    semesters: List<Semester>,
     current: ComparePeriod,
     onChoose: (String) -> Unit,
     onDismiss: () -> Unit,
@@ -302,7 +314,8 @@ private fun PeriodChoiceSheet(
     val type = FinTrackTheme.type
 
     // A month the list doesn't have (one with no data, or a range of days) counts as custom dates.
-    val currentIsCustom = current.month == null || current.month !in months
+    // A semester never does: it always has its own choice (see semesterChoices).
+    val currentIsCustom = current.semester == null && (current.month == null || current.month !in months)
     var isCustomOpen by remember { mutableStateOf(currentIsCustom) }
     var fromDate by remember { mutableStateOf(current.from) }
     var toDate by remember { mutableStateOf(current.to) }
@@ -310,6 +323,17 @@ private fun PeriodChoiceSheet(
 
     // Newest first, the way the sheet is read, grouped under the year.
     val monthsByYear = remember(months) { months.sortedDescending().groupBy { month -> month.year } }
+
+    // The semesters with data. A semester a link asked for that has no data is listed too, in its place
+    // by date, so the sheet can show it as chosen (as the website's dropdown does).
+    val semesterChoices = remember(semesters, current.semester) {
+        val chosen = semesterFromKey(current.semester)
+        if (chosen == null || semesters.any { semester -> semester.key == chosen.key }) {
+            semesters
+        } else {
+            (semesters + chosen).sortedByDescending { semester -> semester.from }
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -328,7 +352,7 @@ private fun PeriodChoiceSheet(
                 .padding(bottom = 20.dp),
         ) {
             Text(text = title, style = type.cardTitle, color = colors.text, modifier = Modifier.semantics { heading() })
-            Text(text = "Pick a month, or any range of days.", style = type.secondary, color = colors.muted, modifier = Modifier.padding(bottom = 8.dp))
+            Text(text = "Pick a month, a semester, or any range of days.", style = type.secondary, color = colors.muted, modifier = Modifier.padding(bottom = 8.dp))
 
             for ((year, monthsThatYear) in monthsByYear) {
                 Text(
@@ -342,6 +366,22 @@ private fun PeriodChoiceSheet(
                         text = formatMonthAndYear(month),
                         isSelected = current.month == month,
                         onClick = { onChoose(month.toString()) },
+                    )
+                }
+            }
+
+            if (semesterChoices.isNotEmpty()) {
+                Text(
+                    text = "Semesters",
+                    style = type.sectionHeader,
+                    color = colors.accent,
+                    modifier = Modifier.padding(top = 14.dp, bottom = 2.dp).semantics { heading() },
+                )
+                for (semester in semesterChoices) {
+                    ChoiceRow(
+                        text = semester.label,
+                        isSelected = current.semester == semester.key,
+                        onClick = { onChoose(semester.key) },
                     )
                 }
             }
