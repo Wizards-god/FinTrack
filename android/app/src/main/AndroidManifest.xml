@@ -14,6 +14,13 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!--
+        Installing a new build from GitHub over this one, when you tap Install on the "Build 9 is ready" notice
+        (update/SelfInstall.kt). Android also asks once, in Settings, before FinTrack may install anything
+        ("Install unknown apps"), and the file is checked to be FinTrack, newer, and signed with your key first.
+    -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <!--
         allowBackup is off on purpose: the copy of the database kept on the phone is financial data,
         and it should not travel into a cloud backup or onto another phone by itself. Signing in
         again downloads it fresh.
@@ -154,6 +161,27 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
+
+        <!--
+            How an update FinTrack started went (update/SelfInstall.kt): Android's install session answers here,
+            through the PendingIntent FinTrack hands it, with its confirm screen or why it didn't install.
+            Not exported: only that PendingIntent reaches it.
+        -->
+        <receiver
+            android:name=".update.InstallStatusReceiver"
+            android:exported="false" />
+
+        <!--
+            The new build has replaced the old one: opens FinTrack again, but only after an update FinTrack
+            started itself (not after adb or the Files app). Android sends this to the app alone.
+        -->
+        <receiver
+            android:name=".update.AppUpdatedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <!-- The home-screen widgets (widget/*.kt). -->
         <receiver

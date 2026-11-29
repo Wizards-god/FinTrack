@@ -20,11 +20,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import me.parjanya.fintrack.BuildConfig
 import me.parjanya.fintrack.FinTrackApplication
 import me.parjanya.fintrack.R
 import me.parjanya.fintrack.core.format.addTileMessage
 import me.parjanya.fintrack.tile.askToAddSpendableTile
 import me.parjanya.fintrack.tile.canAskToAddTile
+import me.parjanya.fintrack.core.update.CHECKING_FOR_UPDATES
+import me.parjanya.fintrack.core.update.appVersionDetail
+import me.parjanya.fintrack.core.update.appVersionTitle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -188,7 +192,7 @@ fun AccountsScreen(page: PageContext) {
 /** The website's About, Privacy and Terms pages, the same ones its welcome screen and Accounts link to. */
 private const val WEBSITE = "https://fintrack.parjanya.me"
 
-/** What FinTrack is, its privacy policy and its terms, each opened in the browser. */
+/** What FinTrack is, its privacy policy and its terms, each opened in the browser, and which build this is. */
 @Composable
 private fun AboutCard(page: PageContext) {
     val context = LocalContext.current
@@ -222,7 +226,35 @@ private fun AboutCard(page: PageContext) {
             onClick = { openPage("/terms") },
             showChevron = false,
         )
+        AppVersionRow(page)
     }
+}
+
+/**
+ * "App version · build 9", which asks GitHub for a newer build when tapped, on any build (a PC build never
+ * asks by itself). The answer replaces the line under it; a newer build also shows the notice at the top.
+ */
+@Composable
+private fun AppVersionRow(page: PageContext) {
+    val versionCode = BuildConfig.VERSION_CODE.toLong()
+    var isChecking by remember { mutableStateOf(false) }
+    var answer by remember { mutableStateOf<String?>(null) }
+
+    ActionRow(
+        title = appVersionTitle(versionCode),
+        detail = if (isChecking) CHECKING_FOR_UPDATES else answer ?: appVersionDetail(versionCode, BuildConfig.VERSION_NAME),
+        icon = FinTrackIcons.Sync,
+        onClick = {
+            if (!isChecking) {
+                isChecking = true
+                page.actions.checkForUpdates { sentence ->
+                    answer = sentence
+                    isChecking = false
+                }
+            }
+        },
+        showChevron = false,
+    )
 }
 
 @Composable

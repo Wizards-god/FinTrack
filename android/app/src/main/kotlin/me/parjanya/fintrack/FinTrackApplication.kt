@@ -1,5 +1,5 @@
 // The app's process. It owns the few long-lived objects everything else shares: the preferences, the
-// database repository, Google sign-in and the notifier. Each is created the first time something asks
+// database repository, Google sign-in, the notifier and new builds from GitHub. Each is created the first time something asks
 // for it. The daily sync runs in this process too, even when no screen is open.
 
 package me.parjanya.fintrack
@@ -20,6 +20,7 @@ import me.parjanya.fintrack.data.SentItems
 import me.parjanya.fintrack.data.drive.GoogleAuth
 import me.parjanya.fintrack.export.forgetOldReports
 import me.parjanya.fintrack.notify.Notifier
+import me.parjanya.fintrack.update.AppUpdates
 import me.parjanya.fintrack.widget.refreshAllWidgets
 
 class FinTrackApplication : Application() {
@@ -32,6 +33,7 @@ class FinTrackApplication : Application() {
     val notes: Notes by lazy { Notes(this, sentItems) }
     val screenshots: ScreenshotQueue by lazy { ScreenshotQueue(this) }
     val seenTransactions: SeenTransactionsFile by lazy { SeenTransactionsFile(this) }
+    val updates: AppUpdates by lazy { AppUpdates(this) }
 
     /** Work that belongs to the whole process rather than to one screen. */
     private val processScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

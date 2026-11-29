@@ -79,12 +79,22 @@ it at the end of each step, not only at the end of a session. What the app is an
   summary's lock-screen rule, its own switch (on to begin with) and channel in Accounts, a sample, and tapping
   opens Compare. Sent by the 5 am sync or the first sync in the app, once per month, up to the 7th, never in the
   demo. Words and the "is it due" rule in core/notify/MonthlyRecap.kt: 167 tests in 33 suites. Built and
+  core-tested, not yet compiled or tried on the phone.
 - New since you last looked, and the sync tick (Nov 29, branch `feat/new-since`): the transaction ids seen when
   the app last left the screen are kept on the phone; new ones get a New pill on their row and Overview says
   "12 new since you last looked", opening Activity with only those. A sync that lands while the app is open with
   new transactions gives a haptic tick and "6 new since last night" (or "from the latest sync") at the top of
   the page for about 8 seconds. The logic and words are in `core/data/NewSince.kt` (NewSinceTest). Built and
   core-tested, not yet compiled or tried on the phone.
+- New build notice with in-app install (Nov 29, branch `feat/update-banner`): on opening or coming back, at most
+  every 6 hours and never by itself on a PC build, the app asks GitHub's API for the latest release; a newer
+  build shows "Build 9 is ready to install" on every page (Install / Not now, remembered per build), downloads
+  into `cacheDir/updates` with progress and Cancel, checks size, sha256, package, build number and signing
+  certificates, then installs with PackageInstaller (confirm screen from the status receiver, relaunch on
+  MY_PACKAGE_REPLACED after an update FinTrack started). Accounts > About has "App version · build N" to check
+  by hand on any build. `core/update` (parsing, address checks, decisions, words) has 20 tests; the framework
+  files (ReleaseDownloads, ApkChecks, SelfInstall) type-check against Android 17's API. 168 tests in 34 suites.
+  Built and core-tested, not yet compiled or tried on the phone.
 - Lock FinTrack (fingerprint / face / PIN, 60 s grace, blank Recents), Export a PDF (Share or Download),
   the verse at the foot of every page (exported from public/js/data/verses.js at build time).
 - One UI styling, fonts, four glass widgets, shortcuts, `fintrack://open/<page>` links, 5 am sync,
@@ -151,6 +161,14 @@ it at the end of each step, not only at the end of a session. What the app is an
       and its chip clears it; that rotating or a quick trip to Drive and back keeps the marks; that Sync now with
       something new gives one tick and the "6 new since last night" notice, which goes after about 8 seconds or
       on changing page; and that the first sync after signing in gives neither.
+- [ ] The in-app update (Nov 29) is not compiled or tried on the phone. Install its first build by hand, then
+      push once more so there is a newer release, and check: the notice appears on opening (and not again
+      within 6 hours after Not now); the first Install opens "Install unknown apps" for FinTrack; the second
+      shows the download's progress, then Android's "Update this app?" screen; Cancel there says "Install
+      cancelled" and offers it again; Install goes through, FinTrack closes and opens again by itself (if One UI
+      doesn't let it reopen, say so: a notification would do instead); a later update may skip the confirm
+      screen. Also: Cancel mid-download leaves nothing in the cache; Accounts > About > App version shows the
+      build and its Check answers; flight mode gives "Couldn't reach GitHub"; a PC build never checks by itself.
 
 ## Code review (Nov 24)
 

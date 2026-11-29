@@ -8,6 +8,7 @@ package me.parjanya.fintrack
 
 import android.app.Application
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.core.content.FileProvider
@@ -58,6 +59,8 @@ import me.parjanya.fintrack.core.format.formatMonthName
 import me.parjanya.fintrack.core.notify.monthlyRecap
 import me.parjanya.fintrack.core.format.hideLateSyncNoticeFor
 import me.parjanya.fintrack.core.format.parseTimestamp
+import me.parjanya.fintrack.core.update.updateCheckSentence
+import me.parjanya.fintrack.update.UpdateOffer
 import me.parjanya.fintrack.data.AppFont
 import me.parjanya.fintrack.data.IncompleteDownload
 import me.parjanya.fintrack.data.PendingNote
@@ -960,6 +963,31 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun onAppResumed() {
         realToday.value = LocalDate.now()
         if (hasStarted.value) syncIfStale()
+        app.updates.checkIfDue() // at most every 6 hours, and never by itself on a PC build
+    }
+
+    /* ---------------------------------------------------------------------- */
+    /* New builds from GitHub (update/AppUpdates.kt)                          */
+    /* ---------------------------------------------------------------------- */
+
+    /** The newer build the notice on every page offers, or null. */
+    val updateOffer: StateFlow<UpdateOffer?> = app.updates.offer
+
+    /** Install on the notice, pressed on [context]'s screen (Settings opens from it if FinTrack may not install yet). */
+    fun installUpdate(context: Context) = app.updates.install(context)
+
+    fun notNowUpdate() = app.updates.notNow()
+
+    fun cancelUpdateDownload() = app.updates.cancelDownload()
+
+    fun openUpdateInstaller(context: Context) = app.updates.openInstaller(context)
+
+    /** Accounts' Check for updates: asks GitHub now, and answers in a sentence. */
+    fun checkForUpdates(onAnswer: (String) -> Unit) {
+        viewModelScope.launch {
+            val result = app.updates.checkNow()
+            onAnswer(updateCheckSentence(result, app.updates.installedVersionCode))
+        }
     }
 
     /**

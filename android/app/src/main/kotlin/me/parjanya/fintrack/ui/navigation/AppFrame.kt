@@ -95,6 +95,8 @@ import me.parjanya.fintrack.ui.screens.transaction.TransactionSheet
 import me.parjanya.fintrack.ui.theme.FinTrackTheme
 import me.parjanya.fintrack.ui.theme.Metrics
 import me.parjanya.fintrack.ui.theme.Motion
+import me.parjanya.fintrack.core.update.DOWNLOAD_CANCELLED_MESSAGE
+import me.parjanya.fintrack.update.updateBanner
 
 /** How far above the tab bar the page starts fading out. */
 private val BOTTOM_FADE_ABOVE_TAB_BAR = 28.dp
@@ -182,6 +184,7 @@ fun AppFrame(
             exitDemo = viewModel::exitDemo,
             openExport = { isExporting = true },
             allowSaving = viewModel::allowSaving,
+            checkForUpdates = viewModel::checkForUpdates,
         )
     }
 
@@ -194,6 +197,7 @@ fun AppFrame(
     val needsSignIn by viewModel.needsSignIn.collectAsStateWithLifecycle()
     val sharedScreenshots by viewModel.sharedScreenshotsToConfirm.collectAsStateWithLifecycle()
     val uploadProgress by viewModel.uploadProgress.collectAsStateWithLifecycle()
+    val updateOffer by viewModel.updateOffer.collectAsStateWithLifecycle()
 
     // The notices every page shows under its title: offline, the sync's alerts, a late sync, an incomplete
     // download, a saved copy.
@@ -243,7 +247,24 @@ fun AppFrame(
         if (syncNoticePageId != null && currentEntryId != syncNoticePageId) viewModel.dismissSyncNotice(notice)
     }
     val shownNotice = syncNotice
-    val pageNotices = if (shownNotice == null) bannersWithProgress else listOf(Banner(parts = listOf(BannerPart(shownNotice.text, isBold = true)))) + bannersWithProgress
+    val withSyncNotice = if (shownNotice == null) bannersWithProgress else listOf(Banner(parts = listOf(BannerPart(shownNotice.text, isBold = true)))) + bannersWithProgress
+
+    // "Build 9 is ready to install" comes last: the notices about your data matter more.
+    val offer = updateOffer
+    val pageNotices = if (offer == null) {
+        withSyncNotice
+    } else {
+        withSyncNotice + updateBanner(
+            offer = offer,
+            install = { viewModel.installUpdate(context) },
+            notNow = viewModel::notNowUpdate,
+            cancel = {
+                viewModel.cancelUpdateDownload()
+                Toast.makeText(context, DOWNLOAD_CANCELLED_MESSAGE, Toast.LENGTH_SHORT).show()
+            },
+            openInstaller = { viewModel.openUpdateInstaller(context) },
+        )
+    }
 
     // The transactions that arrived since you last looked, marked New on every page (NewMarks.kt).
     val newTransactionIds by viewModel.newTransactionIds.collectAsStateWithLifecycle()
