@@ -19,6 +19,11 @@ the phone.
 - Flow's money-in and money-out are two lists of bars rather than the website's diagram, and the
   calendar and time-of-day grid are on their own page (*When you spend*) instead of inside Insights.
 - Hide amounts blurs only the amounts (names, dates and notes stay readable).
+- Insights has the website's **By semester** card: regular spending each semester and summer (Spring
+  January to May, Summer June and July on its own, Fall August to December, all whole months), per day
+  (so far for the one under way) and any one-time purchases apart. Tapping a semester opens Compare
+  against the semester before it. Compare's period sheet lists the semesters with data under the months,
+  and links such as `fintrack://compare?a=spring-2026&b=fall-2026` open straight on two semesters.
 
 ## One UI and the phone
 
@@ -408,9 +413,9 @@ matches, field by field, to the cent. The answers aren't kept in git: they're ma
 website's code, the demo data or the scripts change, so the tests always check against the website
 as it is now. That step needs Node.js, and Python for the morning summary.
 
-148 tests across 32 suites: the database, totals, spending, spendable (including how long it lasts with
+155 tests across 33 suites: the database, totals, spending, spendable (including how long it lasts with
 one-time purchases left out), the card, formatting, the search language, recurring charges, the 30-day
-forecast, patterns, the month-end projection, budgets, merchants, Compare, Flow, moves between accounts,
+forecast, patterns, the month-end projection, budgets, merchants, Compare (semesters included), spending by semester, Flow, moves between accounts,
 changes and settings made in the app, unusual activity, marked as fine, this week, no-spend streaks,
 subscriptions, the year in review, *What could that have been?*, Ask (about 9,300 questions over nine
 databases), one-time purchases (the kind, moving in and out, totals, anomalies, Ask), the verse shuffle,
