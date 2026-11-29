@@ -278,6 +278,11 @@ class Notifier(private val context: Context) {
         post(APP_UPDATED_NOTIFICATION_ID, notification)
     }
 
+    /** Takes "FinTrack updated to build N" away: FinTrack is open, so it has done its job. */
+    fun clearAppUpdated() {
+        NotificationManagerCompat.from(context).cancel(APP_UPDATED_NOTIFICATION_ID)
+    }
+
     private fun summaryBuilder(message: MorningMessage): NotificationCompat.Builder {
         return NotificationCompat.Builder(context, SUMMARY_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)

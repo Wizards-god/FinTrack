@@ -78,6 +78,7 @@ import me.parjanya.fintrack.data.drive.AccessTokenResult
 import me.parjanya.fintrack.data.drive.SignInNeeded
 import me.parjanya.fintrack.notify.HeadsUps
 import me.parjanya.fintrack.notify.MonthlyRecaps
+import me.parjanya.fintrack.notify.Notifier
 import me.parjanya.fintrack.security.AppLockState
 import me.parjanya.fintrack.sync.DailySync
 import me.parjanya.fintrack.widget.refreshAllWidgets
@@ -990,6 +991,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         realToday.value = LocalDate.now()
         if (hasStarted.value) syncIfStale()
         app.updates.checkIfDue() // at most every 6 hours, and never by itself on a PC build
+        // If FinTrack reopened by itself after an update, "FinTrack updated to build N" is no longer needed.
+        Notifier(app).clearAppUpdated()
     }
 
     /* ---------------------------------------------------------------------- */
