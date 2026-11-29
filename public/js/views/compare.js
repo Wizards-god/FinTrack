@@ -1,4 +1,5 @@
-// Compare two periods (/compare?a=2026-09&b=2026-10): two months, or any two ranges of days
+// Compare two periods (/compare?a=2026-09&b=2026-10): two months, two semesters
+// (/compare?a=spring-2026&b=fall-2026), or any two ranges of days
 // (/compare?a=2026-09-01..2026-09-15&b=2026-10-01..2026-10-15). The totals side by side, which categories
 // and places went up or down, and where you spent in one period but not the other.
 // The periods live in the address bar, so a comparison can be bookmarked and Back steps through them.
@@ -10,6 +11,7 @@ import { addDays, formatMoney, formatSignedMoney, lastDayOfMonth, MINUS_SIGN } f
 import { compareHref, comparePeriods, percentChange, periodFromText, rangeText } from '../finance/compare.js';
 import { groupColor, ONE_TIME_CATEGORY } from '../finance/kinds.js';
 import { merchantHref } from '../finance/merchants.js';
+import { semesterFromKey, semesterSummaries } from '../finance/semesters.js';
 import { netNote } from '../finance/totals.js';
 import { ICONS } from '../icons.js';
 import { monthChoiceGroups } from '../ui/period-picker.js';
@@ -17,7 +19,7 @@ import { attachSelectMenu, selectMenuHtml } from '../ui/select-menu.js';
 
 const ONLY_IN_ONE_PERIOD_SHOWN = 8; // each "Only in …" list shows this many places, then "and N more"
 
-// The period dropdowns' last choice. Every other choice is a month, like "2026-10".
+// The period dropdowns' last choice. Every other choice is a month, like "2026-10", or a semester, like "fall-2026".
 const CUSTOM_DATES = 'range';
 
 export function comparePage({ database, period, params }) {
@@ -70,7 +72,7 @@ function nothingToComparePage() {
 }
 
 /**
- * Which two periods to compare. Periods named in the address bar win (a month or a range of days).
+ * Which two periods to compare. Periods named in the address bar win (a month, a semester or a range of days).
  * Otherwise B is the month you're looking at elsewhere in the app (or the newest month with data), and A
  * is the month with data just before it (or after it, when B is the oldest). With only one month of
  * data there's nothing before it, so its first half is compared with its second half.
@@ -97,7 +99,7 @@ function chosenPeriods(database, period, params) {
   }
   if (!periodA) {
     const positionOfB = months.indexOf(periodB.month);
-    let monthA = months[months.length - 2]; // B is a range of days: compare with the month before the newest
+    let monthA = months[months.length - 2]; // B is a range of days or a semester: compare with the month before the newest
     if (positionOfB > 0) monthA = months[positionOfB - 1];
     else if (positionOfB === 0) monthA = months[1];
     periodA = periodFromText(monthA);
@@ -111,29 +113,54 @@ function chosenPeriods(database, period, params) {
 
 /**
  * The two period pickers: [September 2026] → [October 2026]. Each is a dropdown of the months with data,
- * plus "Custom dates…", which shows a From and a To date underneath for any range of days.
+ * then the semesters with data, plus "Custom dates…", which shows a From and a To date underneath for
+ * any range of days.
  */
 function periodPicker(database, periodA, periodB) {
+  // Worked out once for both sides: the semesters that have any transaction, newest first.
+  const semesters = semesterSummaries(database);
   return `<div class="compare-picker">
-    ${sideHtml(database, 'a', 'First period', periodA)}
+    ${sideHtml(database, semesters, 'a', 'First period', periodA)}
     <span class="compare-arrow" aria-hidden="true">${ICONS.arrowRight}</span>
-    ${sideHtml(database, 'b', 'Second period', periodB)}
+    ${sideHtml(database, semesters, 'b', 'Second period', periodB)}
   </div>`;
 }
 
+/**
+ * The dropdown's Semesters group: the semesters with data, newest first, named "Fall 2026". A semester
+ * typed into the address bar that has no data is listed too, in its place by date, so the dropdown can
+ * show it as chosen (a semester is never shown as custom dates). Null when there are none to list.
+ */
+function semesterChoiceGroup(semesters, period) {
+  const listed = semesters.map((row) => ({ key: row.key, label: row.label, from: row.from }));
+  const chosen = period.semester ? semesterFromKey(period.semester) : null;
+  if (chosen && !listed.some((row) => row.key === chosen.key)) {
+    listed.push({ key: chosen.key, label: chosen.label, from: chosen.from });
+    listed.sort((first, second) => (first.from < second.from ? 1 : -1));
+  }
+  if (!listed.length) return null;
+  return { heading: 'Semesters', options: listed.map((row) => ({ value: row.key, label: row.label })) };
+}
+
 /** One side of the picker: its label, the dropdown, and the From and To dates (shown for custom dates only). */
-function sideHtml(database, side, title, period) {
+function sideHtml(database, semesters, side, title, period) {
   // A month the dropdown doesn't list (one with no data, typed into the address bar) shows as its dates.
-  const isCustom = !period.month || !database.months.includes(period.month);
+  // A semester never does: it always has its own choice (see semesterChoiceGroup).
+  const isCustom = !period.semester && (!period.month || !database.months.includes(period.month));
+  const semesterGroup = semesterChoiceGroup(semesters, period);
   const choices = [
     ...monthChoiceGroups(database),
+    ...(semesterGroup ? [semesterGroup] : []),
     // While a range is chosen, the button shows the range itself rather than "Custom dates…".
     { options: [{ value: CUSTOM_DATES, label: 'Custom dates…', buttonLabel: isCustom ? period.label : 'Custom dates…' }] },
   ];
+  let selectedValue = period.month;
+  if (period.semester) selectedValue = period.semester;
+  else if (isCustom) selectedValue = CUSTOM_DATES;
 
   return `<div class="compare-side">
       <span class="form-label" id="compare-${side}-label">${escapeHtml(title)}</span>
-      ${selectMenuHtml({ id: `compare-${side}`, labelId: `compare-${side}-label`, groups: choices, selectedValue: isCustom ? CUSTOM_DATES : period.month, icon: ICONS.calendar })}
+      ${selectMenuHtml({ id: `compare-${side}`, labelId: `compare-${side}-label`, groups: choices, selectedValue, icon: ICONS.calendar })}
       <div class="compare-dates" id="compare-${side}-dates" ${isCustom ? '' : 'hidden'}>
         <label class="form-field"><span class="form-label">From</span><input class="form-input" type="date" id="compare-${side}-from" value="${escapeHtml(period.from)}"></label>
         <label class="form-field"><span class="form-label">To</span><input class="form-input" type="date" id="compare-${side}-to" value="${escapeHtml(period.to)}"></label>
@@ -142,7 +169,7 @@ function sideHtml(database, side, title, period) {
 }
 
 /**
- * Makes one side of the picker work. Choosing a month shows it straight away. Choosing "Custom dates…"
+ * Makes one side of the picker work. Choosing a month or a semester shows it straight away. Choosing "Custom dates…"
  * shows the From and To dates (starting from the period on screen); changing either date shows that range.
  */
 function attachSide(page, side, period, show) {
