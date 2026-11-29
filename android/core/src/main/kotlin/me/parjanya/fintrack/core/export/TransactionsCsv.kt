@@ -28,7 +28,7 @@ val CSV_COLUMNS: List<String> = listOf(
 
 // A byte-order mark at the very start. Without it Excel guesses the file is in the computer's old
 // local code page and shows "₹" or "é" as junk; with it, it reads the file as UTF-8.
-private const val BYTE_ORDER_MARK = "﻿"
+private const val BYTE_ORDER_MARK = "\uFEFF"
 
 // Rows end with CR LF, as RFC 4180 (the CSV standard) asks, including the last one.
 private const val ROW_END = "\r\n"

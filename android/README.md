@@ -180,7 +180,8 @@ spreadsheet file of every transaction in the period, oldest first, the same file
 **Download CSV**, byte for byte (`core/export/TransactionsCsv.kt`, tested against the website's own
 code). Transfers, card payments, investing, tuition and cancelled items are all in it, with a Type column;
 a split is one row per part. It's UTF-8 with a byte-order mark, so Excel shows ₹ and é correctly, and a text
-cell that starts like a formula (`=`, `+`, `-`, `@`) gets an apostrophe in front so it's never run as one.
+cell that starts like a formula (`=`, `+`, `-`, `@`, a tab or a carriage return) gets an apostrophe in front so it's
+never run as one.
 
 A transaction with a receipt shows the picture in its detail sheet (downloaded from Drive when it is an
 image) and an **Open receipt** button that opens the file in Drive.

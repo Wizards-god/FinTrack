@@ -54,6 +54,6 @@ class ExportCsvAnswersTest {
     @Test
     fun `an empty period is the byte-order mark and the header row`() {
         val empty = transactionsCsv(DemoDatabase.database, ReportPeriod.Range(LocalDate.of(2030, 1, 1), LocalDate.of(2030, 1, 31)))
-        assertEquals("﻿" + CSV_COLUMNS.joinToString(",") + "\r\n", empty)
+        assertEquals("\uFEFF" + CSV_COLUMNS.joinToString(",") + "\r\n", empty)
     }
 }

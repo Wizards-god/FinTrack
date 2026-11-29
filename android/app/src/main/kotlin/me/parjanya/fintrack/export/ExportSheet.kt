@@ -326,7 +326,7 @@ fun ExportSheet(
                 )
             } else {
                 Text(
-                    text = "Every transaction in the period, oldest first, transfers, card payments and investing included. The Type column says what each one is.",
+                    text = "Every transaction in the period, oldest first, including transfers, card payments and investing. The Type column says what each one is.",
                     style = type.secondary,
                     color = colors.muted,
                     modifier = Modifier.padding(top = 14.dp),

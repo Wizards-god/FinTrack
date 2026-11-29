@@ -102,6 +102,9 @@ it at the end of each step, not only at the end of a session. What the app is an
       Share and Download for both, and `core/export/TransactionsCsv.kt` checked whole-file against the website
       (151 tests in 33 suites). The app module wasn't compiled (Google's Maven is blocked where it was written):
       build it, then try a CSV through Share (Drive, Gmail) and Download, and open one in Sheets or Excel.
+      Merge order: `feat/csv-export-web` must reach `main` before this branch reaches `android`, because
+      release.yml runs the core tests against `origin/main`, and ExportCsvAnswersTest fails without the
+      website's transactions-csv.js there.
 
 ## Code review (Nov 24)
 
