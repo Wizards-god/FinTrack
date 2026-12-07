@@ -3,10 +3,10 @@
 
 [versions]
 agp = "9.5.3"
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 
 # Jetpack Compose: the BOM picks matching versions of every Compose library.
-composeBom = "2026.11.01"
+composeBom = "2026.12.00"
 activity = "1.13.0"
 coreKtx = "1.19.1"
 splashscreen = "1.2.0"
