@@ -19,7 +19,7 @@ work = "2.12.0"
 
 # Home-screen widget, fingerprint lock, Google sign-in
 glance = "1.2.0"
-biometric = "1.4.0-rc01"
+biometric = "1.4.0"
 playServicesAuth = "22.0.0"
 
 # Kotlin libraries
