@@ -18,3 +18,31 @@ fun setApartPhrase(oneTime: Double, housing: Double, formatAmount: (Double) -> S
     if (housing > NOTHING) parts.add("${formatAmount(housing)} housing")
     return parts.joinToString(" and ")
 }
+
+/** Width taken by a widget card's own padding (20dp each side), which the note text can't use. */
+private const val WIDGET_SIDE_PADDING_DP = 40
+
+/** What one character of the 13sp note text needs, with a little to spare, so a line is never cut off. */
+private const val DP_PER_NOTE_CHARACTER = 6.5
+
+/**
+ * The quiet lines a widget shows under its number to say what is set apart from it: "+ $389.00 one-time" and
+ * "+ $1,200.00 housing" (each already written, with its amount marked for Hide amounts, or null when there is none).
+ * Housing goes beside the one-time line only when the widget is wide enough for the whole joined text, otherwise on
+ * a line of its own. At most [maxLines] lines are given, so a short widget keeps to what it showed before; when only
+ * one fits and both exist, housing is kept (it is usually the larger amount). [suffix] ends the last line.
+ */
+fun setApartWidgetLines(oneTime: String?, housing: String?, widthDp: Int, maxLines: Int, suffix: String = ""): List<String> {
+    val lines = when {
+        oneTime != null && housing != null -> {
+            val joined = "$oneTime  $housing$suffix"
+            val neededDp = WIDGET_SIDE_PADDING_DP + joined.length * DP_PER_NOTE_CHARACTER
+            if (widthDp >= neededDp) listOf(joined) else listOf(oneTime, "$housing$suffix")
+        }
+        oneTime != null -> listOf("$oneTime$suffix")
+        housing != null -> listOf("$housing$suffix")
+        else -> emptyList()
+    }
+    // Two lines cut to one keep the later (housing) line, not the first.
+    return lines.takeLast(maxOf(maxLines, 0))
+}

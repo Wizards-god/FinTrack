@@ -117,8 +117,10 @@ function flagSection(transaction) {
 
 function splitSection(transaction) {
   if (!transaction.split) return '';
-  const rows = transaction.split.map((part) => {
-    const kindLabel = KIND_DESCRIPTIONS[part.kind]?.label || part.kind;
+  const rows = transaction.split.map((part, index) => {
+    // The built part says "housing" when that part is set apart, as the header does for an unsplit payment.
+    const shownKind = transaction.parts[index]?.kind || part.kind;
+    const kindLabel = KIND_DESCRIPTIONS[shownKind]?.label || shownKind;
     return `<div class="split-row"><span>${escapeHtml(part.category)} <span class="small-print">· ${escapeHtml(kindLabel)}</span></span><span class="num">${formatMoney(part.amount)}</span></div>`;
   });
   return `<div class="detail-section"><h4>Split</h4>${rows.join('')}</div>`;

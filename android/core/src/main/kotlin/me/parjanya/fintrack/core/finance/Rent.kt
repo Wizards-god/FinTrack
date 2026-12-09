@@ -79,13 +79,15 @@ private class LatestHousingPayment(val date: LocalDate, val merchant: String, va
 
 /**
  * The newest Housing payment (a charge, not a refund) within [LATEST_PAYMENT_WITHIN_DAYS] before `today`, or null.
- * Payments that `isCovered` says findRecurring already accounts for are passed over.
+ * Payments that `isCovered` says findRecurring already accounts for are passed over, and so are splits: a part of a
+ * purchase that went partly to something else (a mover's bill) is not a rent.
  */
 private fun latestHousingPayment(database: Database, today: LocalDate, isCovered: (Transaction) -> Boolean): LatestHousingPayment? {
     val oldestDay = today.minusDays(LATEST_PAYMENT_WITHIN_DAYS)
     // database.transactions is newest first, so the first match is the newest.
     for (transaction in database.transactions) {
         if (transaction.date > today || transaction.date < oldestDay || transaction.status == TransactionStatus.REVERSED || isCovered(transaction)) continue
+        if (!transaction.parts.all { part -> part.kind.isHousing }) continue
         val amount = housingIn(transaction)
         if (amount > 0) return LatestHousingPayment(transaction.date, transaction.merchant, amount)
     }

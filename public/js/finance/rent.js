@@ -6,7 +6,7 @@
 
 import { addDays, formatOrdinal } from '../core/format.js';
 import { addCalendarMonths, findRecurring } from './recurring.js';
-import { HOUSING_CATEGORY } from './kinds.js';
+import { HOUSING_CATEGORY, isHousingKind } from './kinds.js';
 import { housingIn, merchantKey } from './spending.js';
 
 // With no recurring Housing charge found, the newest Housing payment in this many days is taken as the rent
@@ -51,13 +51,15 @@ export function housingPayments(database, { today, recurring = findRecurring(dat
 
 /**
  * The newest Housing payment (a charge, not a refund) within LATEST_PAYMENT_WITHIN_DAYS before `today`, or null.
- * Payments that `isCovered` says findRecurring already accounts for are passed over.
+ * Payments that `isCovered` says findRecurring already accounts for are passed over, and so are splits: a part of a
+ * purchase that went partly to something else (a mover's bill) is not a rent.
  */
 function latestHousingPayment(database, today, isCovered) {
   const oldestDay = addDays(today, -LATEST_PAYMENT_WITHIN_DAYS);
   // database.transactions is newest first, so the first match is the newest.
   for (const transaction of database.transactions) {
     if (transaction.date > today || transaction.date < oldestDay || transaction.status === 'reversed' || isCovered(transaction)) continue;
+    if (!transaction.parts.every((part) => isHousingKind(part.kind))) continue;
     const amount = housingIn(transaction);
     if (amount > 0) return { date: transaction.date, merchant: transaction.merchant, amount };
   }

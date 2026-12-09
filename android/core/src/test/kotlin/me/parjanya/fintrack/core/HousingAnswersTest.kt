@@ -8,11 +8,17 @@
 package me.parjanya.fintrack.core
 
 import kotlinx.serialization.json.JsonObject
+import me.parjanya.fintrack.core.data.Change
 import me.parjanya.fintrack.core.data.Database
+import me.parjanya.fintrack.core.data.Edit
 import me.parjanya.fintrack.core.data.Kind
+import me.parjanya.fintrack.core.data.PendingChange
+import me.parjanya.fintrack.core.data.changeToJson
 import me.parjanya.fintrack.core.data.matchesSearch
 import me.parjanya.fintrack.core.data.parseSearch
+import me.parjanya.fintrack.core.finance.HOUSING_CATEGORY
 import me.parjanya.fintrack.core.finance.HousingPayment
+import me.parjanya.fintrack.core.finance.ONE_TIME_CATEGORY
 import me.parjanya.fintrack.core.finance.cardCoverage
 import me.parjanya.fintrack.core.finance.describeHousingPayments
 import me.parjanya.fintrack.core.finance.findAnomalies
@@ -389,6 +395,41 @@ class HousingAnswersTest {
                 assertEquals("$where detailed body", morning.obj("detailed").text("body"), detailed.body)
             }
         }
+    }
+
+    @Test
+    fun `a split with a Housing part is not taken for the rent`() {
+        // Mover Co on Nov 12 is $100 Housing and $150 Shopping; the real rent (Maple Apartments, the 1st) is found
+        // by findRecurring, so nothing is guessed on top of it.
+        val history = histories.first { it.text("history").startsWith("rent on the 1st") && !it.flag("housingIsRegular") }
+        val payments = housingPayments(MadeUpDatabase(history.obj("input")).database, today)
+        assertEquals(listOf("Maple Apartments"), payments.map { it.merchant })
+        assertTrue(payments.none { it.isGuess })
+    }
+
+    @Test
+    fun `moving a purchase into or out of Housing re-derives its kind and never writes the derived kind`() {
+        val history = histories.first { it.text("history").startsWith("rent on the 1st") && !it.flag("housingIsRegular") }
+        fun built(vararg edits: Edit) = MadeUpDatabase(history.obj("input"), listOf(PendingChange(Change("2026-11-20T10:00:00.000Z", edits.toList()), localId = "x", unsent = true))).database
+
+        // A grocery purchase moved into Housing becomes housing in memory, and keeps its saved kind.
+        val intoHousing = built(Edit.category("a-g0", HOUSING_CATEGORY)).transactionsById.getValue("a-g0")
+        assertEquals(Kind.HOUSING, intoHousing.parts.single().kind)
+        assertEquals(Kind.SPEND, intoHousing.parts.single().storedKind)
+        assertEquals(Kind.SPEND, intoHousing.kind)
+
+        // The rent moved out of Housing is regular spending again.
+        val outOfHousing = built(Edit.category("a-rent3", "Groceries")).transactionsById.getValue("a-rent3")
+        assertEquals(Kind.SPEND, outOfHousing.parts.single().kind)
+        assertEquals(Kind.SPEND, outOfHousing.kind)
+
+        // Marking the rent as one-time leaves housing, and becomes a one-time purchase.
+        val oneTime = built(Edit.category("a-rent3", ONE_TIME_CATEGORY)).transactionsById.getValue("a-rent3")
+        assertEquals(Kind.ONE_OFF, oneTime.parts.single().kind)
+
+        // What goes to Drive is the edit itself: no kind at all, so never "housing".
+        val json = changeToJson(Change("2026-11-20T10:00:00.000Z", listOf(Edit.category("a-g0", HOUSING_CATEGORY)))).toString()
+        assertTrue(json, !json.contains("\"housing\""))
     }
 
     private fun assertPayments(label: String, expected: List<JsonObject>, actual: List<HousingPayment>) {

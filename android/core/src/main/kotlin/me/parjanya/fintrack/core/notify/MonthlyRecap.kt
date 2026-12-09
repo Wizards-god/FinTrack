@@ -4,8 +4,8 @@
 //     Spent $1,234.56, 8% less than September. Net +$420.00.
 //
 // The sums are the app's own (summarizeTransactions, the same as Overview and Compare): "Spent" is regular
-// spending, one-time purchases are mentioned after it ("plus $389.00 one-time"), and Net is money in minus
-// spending, one-time included, as the app's Net is. The comparison with the month before uses the morning
+// spending, one-time purchases and housing are mentioned after it ("plus $389.00 one-time and $1,200.00 housing"), and Net is money in minus
+// spending, one-time and housing included, as the app's Net is. The comparison with the month before uses the morning
 // summary's words and its 5% "about the same" band, so the two never describe a month differently.
 //
 // Like the morning summary it comes in two versions. Without amounts it only gives the percentage
@@ -39,8 +39,6 @@ const val LAST_DAY_TO_SEND_RECAP = 7
  * of that month at the latest. (The demo starts on Jul 20, so its August isn't said to be "62% more than July".)
  */
 private const val HISTORY_MUST_START_BY_DAY = 7
-
-/** Less than this is nothing (floating-point dust), so no "plus $0.00 one-time". */
 
 /** The nightly run's dates are Central time, so "the data reaches into the new month" is judged by that clock. */
 private val CHICAGO: ZoneId = ZoneId.of("America/Chicago")

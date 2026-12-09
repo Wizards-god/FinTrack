@@ -26,6 +26,7 @@ import me.parjanya.fintrack.core.finance.BudgetStatus
 import me.parjanya.fintrack.core.finance.budgetProgress
 import me.parjanya.fintrack.core.finance.paceAgainstLastMonth
 import me.parjanya.fintrack.core.finance.projectMonthEnd
+import me.parjanya.fintrack.core.finance.setApartWidgetLines
 import me.parjanya.fintrack.core.finance.summarizeTransactions
 import me.parjanya.fintrack.core.format.DataFreshness
 import me.parjanya.fintrack.core.format.formatMoney
@@ -132,7 +133,7 @@ private fun SpentContent(figures: SpentFigures, palette: WidgetPalette, freshnes
     if (size.height >= heightNeeded) {
         // One-time purchases and housing: housing beside the one-time line when wide enough, else under it if the height allows.
         val room = 1 + ((size.height - heightNeeded) / 16.dp).toInt()
-        for (line in setApartWidgetLines(figures.oneTime.ifEmpty { null }, figures.housing.ifEmpty { null }, size.width, room)) {
+        for (line in setApartWidgetLines(figures.oneTime.ifEmpty { null }, figures.housing.ifEmpty { null }, size.width.value.toInt(), room)) {
             Text(text = line, style = noteStyle(palette.muted), maxLines = 1)
         }
     }

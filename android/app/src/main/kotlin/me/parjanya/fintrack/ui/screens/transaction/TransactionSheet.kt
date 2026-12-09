@@ -262,8 +262,10 @@ private fun NoteSection(transaction: Transaction) {
 private fun SplitSection(transaction: Transaction) {
     val split = transaction.split ?: return
     SectionTitle("Split")
-    for (part in split) {
-        val kindLabel = KIND_DESCRIPTIONS[part.kind]?.label ?: part.kind.wireName
+    for ((index, part) in split.withIndex()) {
+        // The built part says HOUSING when that part is set apart, as the header does for an unsplit payment.
+        val shownKind = transaction.parts.getOrNull(index)?.kind ?: part.kind
+        val kindLabel = KIND_DESCRIPTIONS[shownKind]?.label ?: shownKind.wireName
         LabelValueRow(label = part.category, detail = kindLabel, value = formatMoney(part.amount), isAmount = true)
     }
 }

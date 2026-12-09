@@ -24,9 +24,10 @@ import androidx.glance.layout.height
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
+import me.parjanya.fintrack.core.finance.setApartWidgetLines
 import me.parjanya.fintrack.core.finance.spendableMoney
-import me.parjanya.fintrack.core.format.DataFreshness
 import me.parjanya.fintrack.core.finance.summarizeTransactions
+import me.parjanya.fintrack.core.format.DataFreshness
 import me.parjanya.fintrack.core.format.formatBalance
 import me.parjanya.fintrack.core.format.formatMoney
 import me.parjanya.fintrack.core.format.formatMonthName
@@ -102,7 +103,7 @@ private fun SpendableContent(figures: SpendableFigures, palette: WidgetPalette, 
         // One-time purchases and housing aren't in "Spent", so quiet lines say they exist, as many as the height has room for.
         val size = LocalSize.current
         val room = if (size.height >= TALL_ENOUGH_FOR_ONE_TIME_LINE) 1 + ((size.height - TALL_ENOUGH_FOR_ONE_TIME_LINE) / HEIGHT_PER_EXTRA_LINE).toInt() else 0
-        for (line in setApartWidgetLines(figures.oneTime, figures.housing, size.width, room)) {
+        for (line in setApartWidgetLines(figures.oneTime, figures.housing, size.width.value.toInt(), room)) {
             Text(text = line, style = noteStyle(palette.muted), maxLines = 1)
         }
     } else {

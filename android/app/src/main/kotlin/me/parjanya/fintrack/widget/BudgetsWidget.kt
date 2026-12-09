@@ -27,6 +27,7 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import me.parjanya.fintrack.core.finance.BudgetStatus
 import me.parjanya.fintrack.core.finance.budgetProgress
+import me.parjanya.fintrack.core.finance.setApartWidgetLines
 import me.parjanya.fintrack.core.format.DataFreshness
 import me.parjanya.fintrack.core.format.formatMoney
 import me.parjanya.fintrack.core.format.formatMonthName
@@ -109,7 +110,7 @@ private fun BudgetsContent(
     // The note goes right under the total budget (always the first line), and only if the height left over after the budgets has room for it.
     val spareHeight = height - HEIGHT_FOR_LABEL_AND_PADDING - HEIGHT_PER_BUDGET * shown.size
     val noteRoom = (spareHeight / HEIGHT_FOR_ONE_TIME_NOTE).toInt()
-    val notes = setApartWidgetLines(oneTimeNote, housingNote, LocalSize.current.width, noteRoom, suffix = ", not counted")
+    val notes = setApartWidgetLines(oneTimeNote, housingNote, LocalSize.current.width.value.toInt(), noteRoom, suffix = ", not counted")
     for ((index, line) in shown.withIndex()) {
         BudgetLineView(line, palette, notes = if (index == 0) notes else emptyList())
     }
