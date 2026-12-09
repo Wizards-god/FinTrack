@@ -193,7 +193,11 @@ class ChantPlayer(context: Context) {
     /** Lets go of the speaker and of the sound, so other apps' audio comes back. */
     private fun releasePlayer() {
         mediaPlayer?.let { player ->
-            runCatching { player.stop() }
+            try {
+                player.stop()
+            } catch (_: IllegalStateException) {
+                // Never started, or already stopped: either way it is still released next.
+            }
             player.release()
         }
         mediaPlayer = null

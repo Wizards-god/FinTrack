@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
+import me.parjanya.fintrack.ui.components.rememberFullHeightSheetState
 import me.parjanya.fintrack.ui.components.rememberSyncedTextFieldState
 import me.parjanya.fintrack.ui.components.cutToLength
 import androidx.compose.foundation.text.KeyboardOptions
@@ -27,7 +28,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -100,7 +100,7 @@ fun ComparisonsSheet(comparisons: List<Comparison>, onSave: (List<Comparison>?) 
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = rememberFullHeightSheetState(),
         shape = Shapes.sheet,
         containerColor = colors.surface,
         scrimColor = colors.scrim,

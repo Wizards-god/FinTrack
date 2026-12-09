@@ -21,8 +21,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -117,7 +118,7 @@ fun TransactionSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false),
+        sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden),
         shape = Shapes.sheet,
         containerColor = colors.surface,
         contentColor = colors.text,
@@ -149,7 +150,13 @@ fun TransactionSheet(
 
             SheetHeader(transaction, onEdit = if (canEdit(transaction)) ({ isEditing = true }) else null)
             PendingNotice(database, transaction, onUndoChange)
-            FlagSection(transaction, onLooksRight = { onSaveEdits(listOf(Edit.looksRight(transaction.id))) })
+            FlagSection(
+                transaction,
+                onLooksRight = {
+                    // Saving can't fail for this edit, so the answer (why it couldn't be saved) isn't needed.
+                    val _ = onSaveEdits(listOf(Edit.looksRight(transaction.id)))
+                },
+            )
             NoteSection(transaction)
             SplitSection(transaction)
             ReceiptSection(database, transaction, loadReceipt)

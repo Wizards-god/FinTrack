@@ -68,8 +68,8 @@ class BudgetsWidget : GlanceAppWidget() {
         // month: the same number as the Budgets card's note.
         // Housing set apart is kept out of "All spending" too, so it is named beside it when there is room.
         val hasTotal = progress?.total != null
-        val oneTimeNote = if (hasTotal && progress!!.oneTime > 0.004) "+ ${input.amount(formatMoney(progress.oneTime))} one-time" else null
-        val housingNote = if (hasTotal && progress!!.housing > 0.004) "+ ${input.amount(formatMoney(progress.housing))} housing" else null
+        val oneTimeNote = if (hasTotal && progress.oneTime > 0.004) "+ ${input.amount(formatMoney(progress.oneTime))} one-time" else null
+        val housingNote = if (hasTotal && progress.housing > 0.004) "+ ${input.amount(formatMoney(progress.housing))} housing" else null
 
         provideContent {
             GlanceTheme {

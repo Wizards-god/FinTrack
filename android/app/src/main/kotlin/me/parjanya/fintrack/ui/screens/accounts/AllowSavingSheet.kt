@@ -18,11 +18,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import me.parjanya.fintrack.ui.components.rememberFullHeightSheetState
 import me.parjanya.fintrack.ui.components.ButtonStyle
 import me.parjanya.fintrack.ui.components.FinTrackButton
 import me.parjanya.fintrack.ui.theme.FinTrackTheme
@@ -41,7 +41,7 @@ fun AllowSavingSheet(onAllow: () -> Unit, onDismiss: () -> Unit) {
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = rememberFullHeightSheetState(),
         shape = Shapes.sheet,
         containerColor = colors.surface,
         contentColor = colors.text,

@@ -36,7 +36,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -78,6 +77,7 @@ import me.parjanya.fintrack.core.format.formatMonthAndYear
 import me.parjanya.fintrack.core.format.formatSignedMoney
 import me.parjanya.fintrack.core.format.formatDateWithYear
 import me.parjanya.fintrack.core.roundToCents
+import me.parjanya.fintrack.ui.components.rememberFullHeightSheetState
 import me.parjanya.fintrack.ui.components.ButtonStyle
 import me.parjanya.fintrack.ui.components.Card
 import me.parjanya.fintrack.ui.components.ColorDot
@@ -338,7 +338,7 @@ private fun PeriodChoiceSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = rememberFullHeightSheetState(),
         shape = Shapes.sheet,
         containerColor = colors.surface,
         scrimColor = colors.scrim,

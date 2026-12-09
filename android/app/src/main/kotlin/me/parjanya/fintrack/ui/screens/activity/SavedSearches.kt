@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
+import me.parjanya.fintrack.ui.components.rememberFullHeightSheetState
 import me.parjanya.fintrack.ui.components.cutToLength
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.KeyboardActions
@@ -27,7 +28,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -232,7 +232,7 @@ fun SaveSearchSheet(suggestedName: String, onSave: (String) -> Unit, onDismiss: 
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = rememberFullHeightSheetState(),
         shape = Shapes.sheet,
         containerColor = colors.surface,
         scrimColor = colors.scrim,
@@ -275,5 +275,11 @@ fun SaveSearchSheet(suggestedName: String, onSave: (String) -> Unit, onDismiss: 
     }
 
     // Open with the keyboard up and the name selected, so typing replaces it.
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    LaunchedEffect(Unit) {
+        try {
+            focus.requestFocus()
+        } catch (_: IllegalStateException) {
+            // The field isn't on screen yet or any more; there is nothing to focus.
+        }
+    }
 }

@@ -21,6 +21,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import me.parjanya.fintrack.bestEffort
 import me.parjanya.fintrack.core.data.AppSettings
 import me.parjanya.fintrack.core.data.Change
 import me.parjanya.fintrack.core.data.DataSource
@@ -165,7 +166,7 @@ class DatabaseRepository(private val context: Context, private val edits: EditQu
                 if (newerText != null) syncedTexts = texts + (SETTINGS_FILE_NAME to newerText)
             }
 
-            runCatching {
+            bestEffort {
                 val inboxFolderId = drive.findInboxFolder(folderId)
                 val waiting = drive.listAppFiles(inboxFolderId, CHANGE_FILE_KIND).mapNotNull { file ->
                     val change = runCatching { changeFromJson(Json.parseToJsonElement(file.description)) }.getOrNull() ?: return@mapNotNull null
@@ -306,7 +307,7 @@ class DatabaseRepository(private val context: Context, private val edits: EditQu
         // and the copy kept for opening offline, so the settings are still there after a restart.
         lastRaw = lastRaw?.takeIf { current -> current.source == DataSource.DRIVE }?.copy(appSettings = uploaded)
         savedCopy.replaceFile(SETTINGS_FILE_NAME, text)
-        for (older in files.dropLast(1)) runCatching { drive.trashFile(older.id) }
+        for (older in files.dropLast(1)) bestEffort { drive.trashFile(older.id) }
     }
 
     /**

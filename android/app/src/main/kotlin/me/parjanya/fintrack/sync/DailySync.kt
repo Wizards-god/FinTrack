@@ -18,6 +18,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import kotlinx.coroutines.flow.first
 import me.parjanya.fintrack.FinTrackApplication
+import me.parjanya.fintrack.bestEffort
 import me.parjanya.fintrack.data.RememberedSource
 import me.parjanya.fintrack.data.drive.AccessTokenResult
 import me.parjanya.fintrack.data.drive.DriveClient
@@ -98,15 +99,15 @@ class DailySyncWorker(context: Context, parameters: WorkerParameters) : Coroutin
             // Notes written in the app that haven't gone yet go now, so tonight's run sees them.
             // A note that can't go stays on the phone for next time; it never fails the sync.
             if (app.notes.all.value.isNotEmpty()) {
-                runCatching { app.notes.sendAndCheck(DriveClient(token), data.database.folderId) }
+                bestEffort { app.notes.sendAndCheck(DriveClient(token), data.database.folderId) }
             }
             // And screenshots shared to FinTrack that couldn't go at the time (offline, sign-in needed).
             if (preferences.savingAllowed && app.screenshots.waitingCount() > 0) {
-                runCatching { app.screenshots.sendAll(DriveClient(token), data.database.folderId) }
+                bestEffort { app.screenshots.sendAll(DriveClient(token), data.database.folderId) }
             }
             // The same for edits made in the app (a category, a budget…) that couldn't go at the time.
             if (preferences.savingAllowed && app.repository.hasEditsToSend()) {
-                runCatching { app.repository.sendEdits(token) }
+                bestEffort { app.repository.sendEdits(token) }
             }
 
             val today = LocalDate.now()

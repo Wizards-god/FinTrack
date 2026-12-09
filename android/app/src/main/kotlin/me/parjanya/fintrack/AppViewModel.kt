@@ -309,7 +309,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             when (app.preferences.values.first().rememberedSource) {
-                RememberedSource.DEMO -> runCatching { app.repository.loadDemo() }
+                RememberedSource.DEMO -> bestEffort { app.repository.loadDemo() }
                 RememberedSource.DRIVE -> {
                     // Show the copy saved on this phone straight away, then fetch the newest in the background.
                     app.repository.loadSavedCopy()

@@ -33,7 +33,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +52,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.parjanya.fintrack.core.data.Database
+import me.parjanya.fintrack.ui.components.rememberFullHeightSheetState
 import me.parjanya.fintrack.core.export.CSV_MIME_TYPE
 import me.parjanya.fintrack.core.export.ReportPeriod
 import me.parjanya.fintrack.core.export.csvFileName
@@ -234,8 +234,7 @@ fun ExportSheet(
     // no file and no message.
     ModalBottomSheet(
         onDismissRequest = { if (busyWith == null) onDismiss() },
-        sheetState = rememberModalBottomSheetState(
-            skipPartiallyExpanded = true,
+        sheetState = rememberFullHeightSheetState(
             confirmValueChange = { target -> busyWith == null || target != SheetValue.Hidden },
         ),
         shape = Shapes.sheet,
