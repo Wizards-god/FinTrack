@@ -4,7 +4,7 @@
 
 import { daysBetween, todayIsoDate } from '../core/format.js';
 import { roundToCents } from '../core/math.js';
-import { isOneTimeKind, isSpendingKind } from './kinds.js';
+import { isHousingKind, isOneTimeKind, isSpendingKind } from './kinds.js';
 
 /**
  * What one transaction added to spending. A $12 charge adds 12, a $5 refund takes 5 off (−5),
@@ -36,6 +36,23 @@ export function hasOneTimePart(transaction) {
   return transaction.parts.some((part) => isOneTimeKind(part.kind));
 }
 
+/**
+ * What one transaction added to the housing total, set apart from regular spending (see kinds.js): the same
+ * signs as spendingIn, but only for the parts of kind housing. Always 0 when housing counts as regular spending.
+ */
+export function housingIn(transaction) {
+  let housing = 0;
+  for (const part of transaction.parts) {
+    if (isHousingKind(part.kind)) housing += -part.amount;
+  }
+  return roundToCents(housing);
+}
+
+/** True when at least part of the transaction is housing that is set apart (a purchase or a refund). */
+export function hasHousingPart(transaction) {
+  return transaction.parts.some((part) => isHousingKind(part.kind));
+}
+
 /** True when at least part of the transaction is a purchase or a refund. */
 export function countsAsSpending(transaction) {
   return transaction.parts.some((part) => isSpendingKind(part.kind));
@@ -44,16 +61,20 @@ export function countsAsSpending(transaction) {
 /**
  * Every purchase up to `today`, oldest first, as [{ transaction, amount }] with `amount` in positive dollars.
  * Refunds, money in, transfers and cancelled (reversed) charges aren't purchases, so they're left out.
- * One-time purchases are left out too (they're outside regular spending), unless `includeOneTime` is set:
- * the duplicate check wants them, since a flight charged twice matters.
+ * One-time purchases and housing set apart are left out too (they're outside regular spending), unless asked for:
+ * the duplicate check wants both (a flight or the rent charged twice matters), and the recurring-charge
+ * searches want housing (rent comes back every month, so it is one of the bills).
  */
-export function purchasesUpTo(database, today, { includeOneTime = false } = {}) {
+export function purchasesUpTo(database, today, { includeOneTime = false, includeHousing = false } = {}) {
   const purchases = [];
 
   // database.transactions is newest first; walk it backwards so the list comes out oldest first.
   for (let index = database.transactions.length - 1; index >= 0; index--) {
     const transaction = database.transactions[index];
-    const amount = includeOneTime ? roundToCents(spendingIn(transaction) + oneTimeIn(transaction)) : spendingIn(transaction);
+    let amount = spendingIn(transaction);
+    if (includeOneTime) amount += oneTimeIn(transaction);
+    if (includeHousing) amount += housingIn(transaction);
+    amount = roundToCents(amount);
     const isPurchase = amount > 0 && transaction.status !== 'reversed';
     if (isPurchase && transaction.date <= today) purchases.push({ transaction, amount });
   }

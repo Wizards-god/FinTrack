@@ -4,7 +4,7 @@
 
 import { daysBetween } from '../core/format.js';
 import { median, roundToCents, sumBy } from '../core/math.js';
-import { biggestPurchase, countsAsSpending, hasOneTimePart, merchantKey, oneTimeIn, spendingByMerchant, spendingIn } from './spending.js';
+import { biggestPurchase, countsAsSpending, hasHousingPart, hasOneTimePart, housingIn, merchantKey, oneTimeIn, spendingByMerchant, spendingIn } from './spending.js';
 
 
 /**
@@ -21,6 +21,7 @@ export function merchantHref(merchantName) {
  *   key, merchant, category, group   the merchant's name and the category most of its spending falls under
  *   total                            all-time regular spending there, refunds taken off (one-time purchases are not in it)
  *   oneTime                          all-time one-time purchases there, refunds taken off ($0 when there are none)
+ *   housing                          the same for housing set apart from spending, like the rent paid to a landlord ($0 when none)
  *   count                            visits: purchases only (a refund isn't a visit)
  *   averageTicket, medianTicket      a typical purchase, as a plain average and as the middle value
  *   largest                          the biggest purchase (a transaction), or null
@@ -28,7 +29,7 @@ export function merchantHref(merchantName) {
  *   averageDaysBetween               days from one visit to the next, on average (null with fewer than 2 visits)
  *   shareOfSpending                  0..1, this merchant's part of everything you've ever spent
  *   rank, merchantCount              rank 1 is the place you've spent the most at, out of merchantCount places
- *                                    (rank 0 for a place with only one-time purchases: it isn't in regular spending)
+ *                                    (rank 0 for a place with only one-time or housing purchases: it isn't in regular spending)
  *   byMonth                          [{ month, total, count }], one entry for every month in the database, oldest first
  *   transactions                     every transaction there, newest first, refunds and cancelled ones included
  */
@@ -37,15 +38,18 @@ export function merchantDetail(database, key) {
   const transactions = database.transactions.filter((transaction) => merchantKey(transaction.merchant) === key);
   const spendingTransactions = transactions.filter(countsAsSpending);
   const oneTimeTransactions = transactions.filter(hasOneTimePart);
-  if (!spendingTransactions.length && !oneTimeTransactions.length) return null;
+  const housingTransactions = transactions.filter(hasHousingPart);
+  // One-time and housing purchases are outside regular spending, but a place that only has those still has a page.
+  const setApartTransactions = transactions.filter((transaction) => hasOneTimePart(transaction) || hasHousingPart(transaction));
+  if (!spendingTransactions.length && !setApartTransactions.length) return null;
 
   // A visit is a transaction that added to spending. Kept oldest first, so the first and last dates are easy to read off.
   const visits = spendingTransactions.filter((transaction) => spendingIn(transaction) > 0).reverse();
   const visitAmounts = visits.map(spendingIn);
 
   // A place with only a refund on record has no visits, so its dates come from the refund instead.
-  // A place with only one-time purchases has none either, so its dates come from those.
-  const datedTransactions = visits.length ? visits : (spendingTransactions.length ? spendingTransactions : oneTimeTransactions).slice().reverse();
+  // A place with only one-time or housing purchases has none either, so its dates come from those.
+  const datedTransactions = visits.length ? visits : (spendingTransactions.length ? spendingTransactions : setApartTransactions).slice().reverse();
   const firstDate = datedTransactions[0].date;
   const lastDate = datedTransactions[datedTransactions.length - 1].date;
 
@@ -53,7 +57,7 @@ export function merchantDetail(database, key) {
   // belongs to exactly one merchant, so adding up all the merchants gives all-time spending.
   const allMerchants = spendingByMerchant(database, database.transactions);
   const rankIndex = allMerchants.findIndex((merchant) => merchant.key === key);
-  const thisMerchant = allMerchants[rankIndex] || onlyOneTimeMerchant(database, key, oneTimeTransactions);
+  const thisMerchant = allMerchants[rankIndex] || onlySetApartMerchant(database, key, setApartTransactions);
   const allTimeSpending = sumBy(allMerchants, (merchant) => merchant.total);
 
   return {
@@ -63,6 +67,7 @@ export function merchantDetail(database, key) {
     group: thisMerchant.group,
     total: thisMerchant.total,
     oneTime: roundToCents(sumBy(oneTimeTransactions, oneTimeIn)),
+    housing: roundToCents(sumBy(housingTransactions, housingIn)),
     count: visits.length,
     averageTicket: visits.length ? roundToCents(sumBy(visitAmounts) / visits.length) : 0,
     medianTicket: roundToCents(median(visitAmounts)),
@@ -78,9 +83,9 @@ export function merchantDetail(database, key) {
   };
 }
 
-/** A merchant you only ever bought one-time things from: no regular spending, so it isn't in spendingByMerchant. */
-function onlyOneTimeMerchant(database, key, oneTimeTransactions) {
-  const newest = oneTimeTransactions[0];
+/** A merchant you only ever bought one-time or housing things from: no regular spending, so it isn't in spendingByMerchant. */
+function onlySetApartMerchant(database, key, setApartTransactions) {
+  const newest = setApartTransactions[0];
   const category = newest.wasCategory || newest.category;
   return { key, merchant: newest.merchant, total: 0, count: 0, category, group: database.categories.get(category)?.group || 'Other' };
 }

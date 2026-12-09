@@ -28,6 +28,7 @@ const TYPE_FILTERS = {
   invest: { label: 'Invested', kinds: ['invest'] },
   void: { label: 'Cancelled', kinds: ['void'] },
   onetime: { label: 'One-time', kinds: ['one_off'] },
+  housing: { label: 'Housing', kinds: ['housing'] }, // finds nothing when housing counts as regular spending
 };
 
 /** The filters and the short names they use in the address bar, in the order they appear there. */
@@ -41,7 +42,7 @@ const SEARCH_TIPS = [
   ['>50  <=20  =12.50  10..50', 'By amount, whether money went out or came in'],
   ['cat:food', 'A category or a whole group'],
   ['m:target  acct:card', 'A merchant, an account'],
-  ['type:refund', 'spend, refund, in, family, income, transfer, card, tuition, invest, onetime, void. type:spend doesn’t include one-time purchases'],
+  ['type:refund', 'spend, refund, in, family, income, transfer, card, tuition, invest, onetime, housing, void. type:spend doesn’t include one-time purchases, or housing while it is set apart from spending'],
   ['is:flagged', 'Also pending, excluded, in, out'],
   ['has:receipt', 'Also note, time'],
   ['on:2026-09-05  month:2026-09', 'A day or a month. Looks through every month'],
@@ -151,6 +152,7 @@ function summaryLine(database, transactions, period, parsedSearch) {
   const totals = summarizeTransactions(database, transactions);
   let line = `${countOf(transactions.length, 'transaction')} · <span class="num">${formatMoney(totals.spent)}</span> spent · <span class="num">${formatMoney(totals.moneyIn)}</span> in`;
   if (totals.oneTime > 0.004) line += ` · <span class="num">${formatMoney(totals.oneTime)}</span> one-time`;
+  if (totals.housing > 0.004) line += ` · <span class="num">${formatMoney(totals.housing)}</span> housing`;
 
   // The list reaches outside the month shown at the top, so say why.
   const dateTerm = parsedSearch.terms.find((term) => term.field === 'date');

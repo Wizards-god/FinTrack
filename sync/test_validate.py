@@ -16,6 +16,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 VALIDATE = os.path.join(HERE, "validate.py")
+MORNING = os.path.join(HERE, "morning_notification.py")
 DEMO = os.path.join(os.path.dirname(HERE), "public", "demo")
 
 
@@ -245,6 +246,80 @@ class AgainstPrevious(ValidateTestCase):
         self.make(self.current, transactions=good_month(6) + [twin])
         _, output = run_validate(self.current)
         self.assertNotIn("possible duplicate", output)
+
+
+class HousingFixtures(ValidateTestCase):
+    """A database with rent in it, and a way to write the app's settings file next to it (no tests of its own)."""
+
+    def housing_month(self):
+        rent = spend("rent", amount=-1200.00, merchant="Maple Apartments", day="2026-11-01", cat="Housing")
+        return good_month() + [rent]
+
+    def housing_meta(self):
+        meta = good_meta()
+        meta["categories"].append({"name": "Housing", "kind": "spend", "group": "Living"})
+        return meta
+
+    def write_settings(self, text):
+        with open(os.path.join(self.current, "app-settings.json"), "w", encoding="utf-8") as handle:
+            handle.write(text)
+
+
+class HousingAndTheSettingsFile(HousingFixtures):
+    """Housing set apart from spending is decided in the app, from app-settings.json. validate.py never reads that file."""
+
+    def test_housing_is_saved_as_plain_spending_and_passes(self):
+        self.make(self.current, meta=self.housing_meta(), transactions=self.housing_month())
+        self.assert_passes(self.current, "--strict")
+
+    def test_the_housing_switch_in_app_settings_never_fails_strictly(self):
+        self.make(self.current, meta=self.housing_meta(), transactions=self.housing_month())
+        for settings in ('{"schema": 1, "housingIsRegular": true}', '{"schema": 1, "housingIsRegular": false}',
+                         '{"schema": 1, "someNewSettingFromANewerApp": [1, 2]}', "not json at all"):
+            with self.subTest(settings=settings):
+                self.write_settings(settings)
+                self.assert_passes(self.current, "--strict")
+
+
+def run_morning(folder, today):
+    """The morning notification's body for `today`, with amounts, printed instead of sent."""
+    result = subprocess.run([sys.executable, MORNING, folder, "unused-topic", "--dry-run", "--details", f"--today={today}"],
+                            capture_output=True, text=True, encoding="utf-8", env={**os.environ, "PYTHONUTF8": "1"})
+    assert result.returncode == 0, result.stdout + result.stderr
+    return result.stdout
+
+
+class TheMorningSummaryAndHousing(HousingFixtures):
+    """Rent is left out of the morning summary's spending unless the app says housing counts as regular spending."""
+
+    def make_month_with_rent(self):
+        yesterday = "2026-11-09"
+        transactions = [spend("shop", amount=-10.00, merchant="Corner Shop", day=yesterday),
+                        spend("rent", amount=-1200.00, merchant="Maple Apartments", day=yesterday, cat="Housing")]
+        self.make(self.current, meta=self.housing_meta(), transactions=transactions)
+
+    def test_rent_is_left_out_by_default(self):
+        self.make_month_with_rent()
+        self.assertIn("Spent $10.00 yesterday", run_morning(self.current, "2026-11-10"))
+
+    def test_rent_is_left_out_when_the_setting_says_false_or_is_unreadable(self):
+        self.make_month_with_rent()
+        for settings in ('{"housingIsRegular": false}', "[]", "not json"):
+            with self.subTest(settings=settings):
+                self.write_settings(settings)
+                self.assertIn("Spent $10.00 yesterday", run_morning(self.current, "2026-11-10"))
+
+    def test_rent_counts_when_housing_is_regular_spending(self):
+        self.make_month_with_rent()
+        self.write_settings('{"housingIsRegular": true}')
+        self.assertIn("Spent $1,210.00 yesterday", run_morning(self.current, "2026-11-10"))
+
+    def test_a_housing_budget_still_tracks_housing_but_the_total_budget_does_not(self):
+        self.make_month_with_rent()
+        self.write_settings('{"budgets": {"total": 100, "categories": {"Housing": 1000}}}')
+        output = run_morning(self.current, "2026-11-10")
+        self.assertIn("Housing is $200.00 over budget", output)  # the Housing budget sees the $1,200 rent
+        self.assertNotIn("Total spending", output)  # $10 of regular spending is nowhere near the $100 total
 
 
 class TheDemo(unittest.TestCase):

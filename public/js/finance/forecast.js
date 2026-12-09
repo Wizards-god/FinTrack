@@ -7,7 +7,8 @@
 //      (those are handled separately, below). Like projection.js, the few biggest days are trimmed down to the
 //      95th-percentile day first, so one laptop doesn't make every future day look expensive.
 //
-//   2. Recurring charges (rent, phone, subscriptions: whatever findRecurring spots). Each one comes out of
+//   2. Recurring charges (rent, phone, subscriptions: whatever findRecurring spots; rent is also guessed from your
+//      latest Housing payment when it is set apart from spending and not spotted: see rent.js). Each one comes out of
 //      the balance on the day it's expected, again and again if it comes weekly or monthly within the window.
 //
 //   3. Income that arrives on a schedule: the same merchant paying a steady amount at a steady rhythm
@@ -27,6 +28,7 @@
 import { addDays, daysBetween, formatBalance, formatShortDate, toIsoDate } from '../core/format.js';
 import { median, roundToCents, sumBy } from '../core/math.js';
 import { findRecurring, upcomingCharges } from './recurring.js';
+import { housingPaymentDates, housingPayments } from './rent.js';
 import { spendableMoney } from './spendable.js';
 import { firstTransactionDate, merchantKey, referenceDate, spendingIn } from './spending.js';
 
@@ -87,7 +89,8 @@ export function forecastSpendable(database, { today = referenceDate(database), d
 
   const recurringCharges = findRecurring(database, { today });
   const everyday = everydaySpending(database, today, recurringCharges);
-  const bills = expectedBills(recurringCharges, today, lastDay);
+  const bills = [...expectedBills(recurringCharges, today, lastDay), ...guessedRentBills(database, recurringCharges, today, lastDay)]
+    .sort((a, b) => a.date.localeCompare(b.date));
   const income = expectedIncome(database, today, lastDay);
 
   const path = buildPath({ start, today, days, everyday, bills, income });
@@ -201,6 +204,19 @@ function expectedBills(recurringCharges, today, lastDay) {
     for (const date of dates) bills.push({ date, merchant: charge.merchant, amount });
   }
   return bills.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/**
+ * Rent as a bill when housing is set apart but findRecurring found no Housing charge: the newest Housing payment,
+ * repeated monthly (see rent.js). When findRecurring did find it, it is already one of the bills above, so
+ * nothing is added here. Always empty when housing counts as regular spending: then rent is in everyday spending.
+ */
+function guessedRentBills(database, recurringCharges, today, lastDay) {
+  const bills = [];
+  for (const payment of housingPayments(database, { today, recurring: recurringCharges }).filter((found) => found.isGuess)) {
+    for (const date of housingPaymentDates(payment, today, lastDay)) bills.push({ date, merchant: payment.merchant, amount: payment.amount });
+  }
+  return bills;
 }
 
 /**

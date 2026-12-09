@@ -6,7 +6,7 @@ import { addDays, countOf, daysBetween, daysInMonth, formatMoney, formatMonthNam
 import { groupBy, median, roundToCents, sumBy } from '../core/math.js';
 import { isSpendingKind } from './kinds.js';
 import { findRecurring } from './recurring.js';
-import { firstTransactionDate, merchantKey, oneTimeIn, purchasesUpTo, referenceDate, spendingIn } from './spending.js';
+import { firstTransactionDate, housingIn, merchantKey, oneTimeIn, purchasesUpTo, referenceDate, spendingIn } from './spending.js';
 import { summarizeTransactions } from './totals.js';
 
 /** How far back unusual activity looks, today included. Insights, Review and the nav badge all use it. */
@@ -41,7 +41,7 @@ const SURGE_EARLIEST_DAY = 8;
  * Everything unusual in the last `lookbackDays` days (today included), newest first:
  *   [{ id, type: 'large' | 'duplicate' | 'surge', title, message, date, amount, category, transactionIds }]
  *
- * Only spending counts (one-time purchases are left out, except from the duplicate check). Ids look like 'large:<transaction id>', 'duplicate:<id>:<id>' or
+ * Only spending counts (one-time purchases and housing set apart are left out, except from the duplicate check). Ids look like 'large:<transaction id>', 'duplicate:<id>:<id>' or
  * 'surge:2026-10:Entertainment', and never change when the data reloads.
  * Example message: "$189.00 at Campus Bookstore, about 6× the $31.22 you usually spend there."
  *
@@ -59,8 +59,8 @@ export function findAnomalies(database, { today = referenceDate(database), lookb
   const isInWindow = (date) => date >= firstDayShown && date <= today;
   const charges = purchasesUpTo(database, today);
 
-  // Duplicates also look at one-time purchases (a flight charged twice matters); the other checks don't.
-  const chargesWithOneTime = purchasesUpTo(database, today, { includeOneTime: true });
+  // Duplicates also look at one-time purchases and housing (a flight or the rent charged twice matters); the other checks don't.
+  const chargesWithOneTime = purchasesUpTo(database, today, { includeOneTime: true, includeHousing: true });
   const duplicates = possibleDuplicates(chargesWithOneTime, isInWindow, refundedPurchaseIds(database));
   const largePurchases = unusuallyLargePurchases(charges, isInWindow);
   const largeForTheirMerchant = largePurchases.filter((found) => found.comparedWith === 'merchant').map((found) => found.anomaly);
@@ -94,7 +94,7 @@ export function findAnomalies(database, { today = referenceDate(database), lookb
 function refundedPurchaseIds(database) {
   const refunded = new Set();
   for (const transaction of database.transactions) {
-    const isRefund = spendingIn(transaction) + oneTimeIn(transaction) < 0;
+    const isRefund = spendingIn(transaction) + oneTimeIn(transaction) + housingIn(transaction) < 0;
     if (isRefund && transaction.pairedId) refunded.add(transaction.pairedId);
   }
   return refunded;

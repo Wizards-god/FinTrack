@@ -5,9 +5,9 @@
 import { escapeHtml, escapeHtmlMarkingAmounts, findElement } from '../core/dom.js';
 import { formatClockTime, formatLongDate, formatMoney, formatSignedMoney } from '../core/format.js';
 import { accountName, allowedCategoryKinds } from '../data/records.js';
-import { categoryLabel, isOneTimeKind, KIND_DESCRIPTIONS, ONE_TIME_KIND, transactionColor } from '../finance/kinds.js';
+import { categoryLabel, HOUSING_KIND, isOneTimeKind, KIND_DESCRIPTIONS, ONE_TIME_KIND, transactionColor } from '../finance/kinds.js';
 import { merchantHref } from '../finance/merchants.js';
-import { countsAsSpending, hasOneTimePart } from '../finance/spending.js';
+import { countsAsSpending, hasHousingPart, hasOneTimePart } from '../finance/spending.js';
 import { currentAccessToken } from '../google/auth.js';
 import { downloadFile, driveFileLink } from '../google/drive.js';
 import { ICONS, iconWith } from '../icons.js';
@@ -86,7 +86,9 @@ async function showReceiptImage(receipt) {
 }
 
 function sheetHtml(database, transaction) {
-  const kind = KIND_DESCRIPTIONS[transaction.kind] || { label: transaction.kind, explain: '' };
+  // Housing that is set apart says so here, though its saved kind is plain spending (see data/records.js).
+  const shownKind = hasHousingPart(transaction) && !transaction.split ? HOUSING_KIND : transaction.kind;
+  const kind = KIND_DESCRIPTIONS[shownKind] || { label: transaction.kind, explain: '' };
   const isMoneyIn = transaction.amount > 0;
   const time = transaction.time ? ` · ${escapeHtml(formatClockTime(transaction.time))}` : '';
   const reversed = transaction.status === 'reversed' ? ' · reversed' : '';
@@ -151,11 +153,11 @@ function detailsSection(database, transaction) {
 }
 
 /**
- * For purchases and refunds (one-time ones too): a link to the merchant's page, with everything you've
+ * For purchases and refunds (one-time and housing ones too): a link to the merchant's page, with everything you've
  * bought there. It's a plain link; app.js closes the sheet when the address changes.
  */
 function allPurchasesLink(transaction) {
-  if (!countsAsSpending(transaction) && !hasOneTimePart(transaction)) return '';
+  if (!countsAsSpending(transaction) && !hasOneTimePart(transaction) && !hasHousingPart(transaction)) return '';
   // A long merchant name is cut short with "…" rather than pushing the button past the sheet's edge.
   return `<a class="btn small" href="${escapeHtml(merchantHref(transaction.merchant))}" style="margin-top:14px;max-width:100%">`
     + `<span style="overflow:hidden;text-overflow:ellipsis">All purchases at ${escapeHtml(transaction.merchant)}</span>${ICONS.arrowRight}</a>`;
@@ -319,9 +321,9 @@ function moveBackOption(database, transaction, canChangeCategory) {
     + `<button type="button" class="btn small" id="edit-move-back">Move back to ${escapeHtml(wasCategory)}</button></div>`;
 }
 
-/** "Also for every purchase at …": a standing rule, offered for purchases and refunds only. */
+/** "Also for every purchase at …": a standing rule, offered for purchases and refunds only (housing ones too). */
 function alwaysForMerchantOption(transaction, canChangeCategory) {
-  if (!canChangeCategory || !countsAsSpending(transaction)) return '';
+  if (!canChangeCategory || !(countsAsSpending(transaction) || hasHousingPart(transaction))) return '';
   return `<label class="export-option" id="edit-always-option">
       <input type="checkbox" id="edit-always">
       <span>

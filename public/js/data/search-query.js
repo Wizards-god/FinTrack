@@ -26,7 +26,9 @@
 //   type:spend  kind:spend         spend (refunds included, like the Spending dropdown), refund,
 //                                  in (family or income), family, income, transfer, card (card payments),
 //                                  tuition, invest, void (cancelled), onetime (one-time purchases, which
-//                                  are not part of spend). type:spend -type:refund is charges only
+//                                  are not part of spend), housing (housing set apart from spending, so it is
+//                                  not part of spend either; it finds nothing when the setting counts housing
+//                                  as regular spending). type:spend -type:refund is charges only
 //   is:flagged  is:pending  is:excluded  is:in  is:out
 //                                  in = money arrived in the account, out = money left it
 //   has:receipt  has:note  has:time
@@ -89,6 +91,7 @@ const TYPE_VALUES = {
   invest: { kinds: ['invest'], label: 'invested' },
   void: { kinds: ['void'], label: 'cancelled' },
   onetime: { kinds: ['one_off'], label: 'one-time' }, // type:onetime or type:one-time (the hyphen is dropped below)
+  housing: { kinds: ['housing'], label: 'housing' }, // only while housing is set apart (data/records.js)
 };
 
 /** is: values: a yes-or-no question about the transaction. */
@@ -363,7 +366,7 @@ function readType(value) {
   const typeName = lookUp(TYPE_VALUES, value) ? value : value.replace(/s$/, '').replace(/[-_ ]/g, '');
   const type = lookUp(TYPE_VALUES, typeName);
   if (!type) {
-    throw new SearchProblem(`"type:${value}" isn’t a type. Try spend, refund, in, family, income, transfer, card, tuition, invest, void or onetime`);
+    throw new SearchProblem(`"type:${value}" isn’t a type. Try spend, refund, in, family, income, transfer, card, tuition, invest, void, onetime or housing`);
   }
   return { field: 'type', kinds: type.kinds, label: type.label };
 }

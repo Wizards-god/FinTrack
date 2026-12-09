@@ -14,7 +14,7 @@ import { failedEditActions, forgetSentItems, rememberWhatWasSent } from './data/
 import { forgetDemoNotes, forgetDriveNotes, noteActions, sendUnsentNotes } from './data/notes.js';
 import { screenshotActions } from './data/screenshots.js';
 import { buildDatabase } from './data/records.js';
-import { sendUnsentSettings, settingsActions, useSettingsFor } from './data/settings.js';
+import { currentSettings, sendUnsentSettings, settingsActions, useSettingsFor } from './data/settings.js';
 import {
   currentAccessToken, finishRedirectSignIn, preloadGoogleSignIn, signIn, SignInNeeded, signOut,
 } from './google/auth.js';
@@ -117,7 +117,8 @@ function showDatabase(raw) {
   useSettingsFor(raw);
   useChangesFor(raw);
   rememberWhatWasSent(raw); // so a refusal from the nightly sync can say what it was (data/failed-edits.js)
-  state.database = buildDatabase(withPendingChanges(raw, pendingChangesFor(raw)));
+  // The housing switch decides how Housing is counted, so it goes in with the data (see buildDatabase).
+  state.database = buildDatabase(withPendingChanges(raw, pendingChangesFor(raw)), { housingIsRegular: currentSettings().housingIsRegular });
 }
 
 /** Rebuilds the page after you changed something (a category, a budget…), keeping the same raw data. */

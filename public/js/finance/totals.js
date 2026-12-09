@@ -2,7 +2,7 @@
 
 import { addMonths, daysInMonth } from '../core/format.js';
 import { roundToCents } from '../core/math.js';
-import { isOneTimeKind, isSpendingKind } from './kinds.js';
+import { isHousingKind, isOneTimeKind, isSpendingKind } from './kinds.js';
 import { referenceDate } from './spending.js';
 
 /** A period is one calendar month ({ mode: 'month', month: '2026-10' }) or everything ({ mode: 'all' }). */
@@ -21,12 +21,15 @@ function addTo(map, key, amount) {
  * One-time purchases are added up apart, in `oneTime` (money out is positive, a refund takes off), and
  * `oneTimeCount` counts the purchases (not the refunds). They are never part of `spent`, but they are still money
  * out, so `net` (money in minus everything that went out) takes them off too.
+ * Housing set apart (kinds.js) works the same way in `housing` and `housingCount`: never in `spent`, always in `net`.
  */
 export function summarizeTransactions(database, transactions) {
   const totals = {
     spent: 0,
     oneTime: 0,
     oneTimeCount: 0,
+    housing: 0,
+    housingCount: 0,
     moneyIn: 0,
     familySupport: 0,
     invested: 0,
@@ -51,6 +54,9 @@ export function summarizeTransactions(database, transactions) {
       } else if (isOneTimeKind(part.kind)) {
         totals.oneTime += -part.amount;
         if (part.amount < 0) totals.oneTimeCount++;
+      } else if (isHousingKind(part.kind)) {
+        totals.housing += -part.amount;
+        if (part.amount < 0) totals.housingCount++;
       } else if (part.kind === 'family') {
         totals.familySupport += part.amount;
         totals.moneyIn += part.amount;
@@ -67,19 +73,25 @@ export function summarizeTransactions(database, transactions) {
     }
   }
 
-  for (const key of ['spent', 'oneTime', 'moneyIn', 'familySupport', 'invested', 'tuitionIn', 'tuitionOut']) {
+  for (const key of ['spent', 'oneTime', 'housing', 'moneyIn', 'familySupport', 'invested', 'tuitionIn', 'tuitionOut']) {
     totals[key] = roundToCents(totals[key]);
   }
-  totals.net = roundToCents(totals.moneyIn - totals.spent - totals.oneTime);
+  totals.net = roundToCents(totals.moneyIn - totals.spent - totals.oneTime - totals.housing);
   return totals;
 }
 
 /**
- * The small note under a Net figure (Overview, Year in review, the PDF). One-time purchases are in net but
- * not in "spent", so when the period has any, the note says so rather than leaving the sum a mystery.
+ * The small note under a Net figure (Overview, Year in review, the PDF). One-time purchases and housing are in net
+ * but not in "spent", so when the period has any, the note says so rather than leaving the sum a mystery.
+ * `housing` is optional so older callers keep working.
  */
-export function netNote(oneTime) {
-  return oneTime > 0.004 ? 'Money in minus spending, one-time included' : 'Money in minus spending';
+export function netNote(oneTime, housing = 0) {
+  const hasOneTime = oneTime > 0.004;
+  const hasHousing = housing > 0.004;
+  if (hasOneTime && hasHousing) return 'Money in minus spending, one-time and housing included';
+  if (hasOneTime) return 'Money in minus spending, one-time included';
+  if (hasHousing) return 'Money in minus spending, housing included';
+  return 'Money in minus spending';
 }
 
 /**
@@ -126,10 +138,10 @@ export function paceAgainstLastMonth(database, month) {
   return { spentSoFar: thisMonth[thisMonth.length - 1].value, lastMonthByThen, previousMonth, day };
 }
 
-/** One row per month for the last few months: spending by group, one-time purchases and money in. */
+/** One row per month for the last few months: spending by group, one-time purchases, housing and money in. */
 export function monthlyTotals(database, monthCount = 6) {
   return database.months.slice(-monthCount).map((month) => {
     const totals = summarizeTransactions(database, database.transactions.filter((transaction) => transaction.month === month));
-    return { month, spent: totals.spent, oneTime: totals.oneTime, moneyIn: totals.moneyIn, spentByGroup: totals.spentByGroup };
+    return { month, spent: totals.spent, oneTime: totals.oneTime, housing: totals.housing, moneyIn: totals.moneyIn, spentByGroup: totals.spentByGroup };
   });
 }

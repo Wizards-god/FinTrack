@@ -106,12 +106,16 @@ function leftOrOverHtml(row) {
 }
 
 /**
- * "+ $389.00 one-time, not counted": one-time purchases are not counted against budgets, so this says
- * where they went. It sits right under "All spending" (or at the end when there is no overall budget).
+ * "+ $389.00 one-time + $1,200.00 housing, not counted": one-time purchases and housing are not counted against
+ * the "All spending" budget, so this says where they went. It sits right under "All spending" (or at the end when
+ * there is no overall budget).
  */
 function oneTimeNoteHtml(progress) {
-  if (!(progress.oneTime > 0.004)) return '';
-  return `<p class="small-print budget-one-time">+ <span class="num">${formatMoney(progress.oneTime)}</span> one-time, not counted</p>`;
+  const parts = [];
+  if (progress.oneTime > 0.004) parts.push(`+ <span class="num">${formatMoney(progress.oneTime)}</span> one-time`);
+  if (progress.housing > 0.004) parts.push(`+ <span class="num">${formatMoney(progress.housing)}</span> housing`);
+  if (!parts.length) return '';
+  return `<p class="small-print budget-one-time">${parts.join(' ')}, not counted</p>`;
 }
 
 /** A line under the bars saying how much went to categories nobody set a budget for (only when some have one). */

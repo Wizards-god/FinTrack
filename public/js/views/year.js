@@ -132,10 +132,18 @@ function heroCard(review) {
       <div>
         <div class="hero-label">${escapeHtml(label)}</div>
         <div class="hero-value num">${escapeHtml(amount.whole)}<span class="cents">${escapeHtml(amount.cents)}</span></div>
-        ${review.oneTime > 0.004 ? `<span class="one-time-line">+ <span class="num">${formatMoney(review.oneTime)}</span> one-time</span>` : ''}
+        ${setApartLine(review)}
       </div>
       <div class="hero-meta">${parts.join('')}</div>
     </section>`;
+}
+
+/** "+ $389.00 one-time + $1,200.00 housing" under the big number: both are left out of it. Nothing when there is neither. */
+function setApartLine(review) {
+  const lines = [];
+  if (review.oneTime > 0.004) lines.push(`<span class="one-time-line">+ <span class="num">${formatMoney(review.oneTime)}</span> one-time</span>`);
+  if (review.housing > 0.004) lines.push(`<span class="one-time-line">+ <span class="num">${formatMoney(review.housing)}</span> housing</span>`);
+  return lines.length ? `<div class="apart-lines">${lines.join('')}</div>` : '';
 }
 
 /** A small figure card: label, number, note. `value` and `note` are HTML. */
@@ -153,7 +161,7 @@ function moneyInTile(review) {
 
 function leftOverTile(review) {
   const colorClass = review.net > 0 ? 'positive' : '';
-  return statTile('Left over', `<span class="num ${colorClass}">${formatSignedMoney(review.net)}</span>`, netNote(review.oneTime));
+  return statTile('Left over', `<span class="num ${colorClass}">${formatSignedMoney(review.net)}</span>`, netNote(review.oneTime, review.housing));
 }
 
 function purchasesTile(review) {
@@ -197,8 +205,9 @@ function drawMonthColumns(chartElement, review) {
       title: month.isFull ? formatMonthAndYear(month.month) : `${formatMonthAndYear(month.month)} (part of the month)`,
       left: month.moneyIn,
       // The spending column is everything that went out, so its Net agrees with the Left over tile.
-      right: month.spent + month.oneTime,
+      right: month.spent + month.oneTime + month.housing,
       rightOneTime: month.oneTime,
+      rightHousing: month.housing,
     })),
   });
 }

@@ -174,7 +174,7 @@ async function notifyAboutNewAnomalies(database, today) {
 
 /**
  * The digest goes out on the first sync of each week. Weeks start on Monday.
- * A week with nothing in it (no purchases, one-time ones included, nothing coming up, nothing unusual) isn't worth a
+ * A week with nothing in it (no purchases, one-time and housing ones included, nothing coming up, nothing unusual) isn't worth a
  * notification; it's checked again on the next sync, in case the data was just running late.
  */
 async function sendWeeklyDigestIfDue(database, today) {
@@ -182,7 +182,7 @@ async function sendWeeklyDigestIfDue(database, today) {
   if (localStore.read(STORAGE_KEYS.lastDigestWeek) === thisWeek) return;
 
   const digest = weeklyDigest(database, { today, isDismissed: dismissalChecker() });
-  const hasNothingToSay = digest.purchaseCount === 0 && !(digest.oneTime > 0.004) && !digest.upcoming.length && !digest.anomalies.length;
+  const hasNothingToSay = digest.purchaseCount === 0 && !(digest.oneTime > 0.004) && !(digest.housing > 0.004) && !digest.upcoming.length && !digest.anomalies.length;
   if (hasNothingToSay) return;
 
   const wasShown = mayShowDetails()

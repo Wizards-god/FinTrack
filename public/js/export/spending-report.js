@@ -8,7 +8,7 @@ import {
 } from '../core/format.js';
 import { groupBy } from '../core/math.js';
 import { accountName } from '../data/records.js';
-import { categoryLabel, groupPaletteSlot, KIND_DESCRIPTIONS, ONE_TIME_GROUP, ONE_TIME_KIND } from '../finance/kinds.js';
+import { categoryLabel, groupPaletteSlot, HOUSING_CATEGORY, KIND_DESCRIPTIONS, ONE_TIME_GROUP, ONE_TIME_KIND } from '../finance/kinds.js';
 import { MOVE_KINDS } from '../finance/moves.js';
 import { firstTransactionDate, oneTimeIn, referenceDate, spendingByMerchant } from '../finance/spending.js';
 import { netNote, summarizeTransactions } from '../finance/totals.js';
@@ -361,6 +361,24 @@ function drawTitleBlock(layout, database, period) {
   layout.y += 24;
 }
 
+/** "+ $389.00 one-time" and "+ $1,200.00 housing": one small line each under Spent, only for the ones there is. */
+function setApartNotes(totals) {
+  const notes = [];
+  if (totals.oneTime > 0.004) notes.push(`+ ${formatMoney(totals.oneTime)} one-time`);
+  if (totals.housing > 0.004) notes.push(`+ ${formatMoney(totals.housing)} housing`);
+  return notes;
+}
+
+/** The small line under Net, short enough for the narrow box. */
+function netBoxNote(totals) {
+  const hasOneTime = totals.oneTime > 0.004;
+  const hasHousing = totals.housing > 0.004;
+  if (hasOneTime && hasHousing) return 'One-time, housing incl.';
+  if (hasOneTime) return 'One-time included';
+  if (hasHousing) return 'Housing included';
+  return netNote(0);
+}
+
 /** Four figure boxes in a row: Spent, Money in, Net, Purchases. */
 function drawSummaryBoxes(layout, totals, dayCount) {
   const { pdf } = layout;
@@ -372,18 +390,18 @@ function drawSummaryBoxes(layout, totals, dayCount) {
   const familySupport = totals.familySupport > 0 ? `${formatMoney(totals.familySupport)} Family Support` : 'No Family Support';
 
   const boxes = [
-    // One-time purchases are not in "Spent"; a second small line says how much there was.
-    { label: 'Spent', value: formatMoney(totals.spent), note: spentPerDay, note2: totals.oneTime > 0.004 ? `+ ${formatMoney(totals.oneTime)} one-time` : '' },
+    // One-time purchases and housing are not in "Spent"; a small line each says how much there was.
+    { label: 'Spent', value: formatMoney(totals.spent), note: spentPerDay, extraNotes: setApartNotes(totals) },
     { label: 'Money in', value: formatMoney(totals.moneyIn), note: familySupport },
     // The box is narrow: under "Net", "One-time included" says what the website's longer note says.
-    { label: 'Net', value: formatSignedMoney(totals.net), note: totals.oneTime > 0.004 ? 'One-time included' : netNote(totals.oneTime), color: totals.net > 0 ? colors.positive : colors.text },
+    { label: 'Net', value: formatSignedMoney(totals.net), note: netBoxNote(totals), color: totals.net > 0 ? colors.positive : colors.text },
     { label: 'Purchases', value: String(totals.purchaseCount), note: purchasesPerDay },
   ];
 
   const gap = 12;
   const boxWidth = (CONTENT_WIDTH - gap * (boxes.length - 1)) / boxes.length;
-  const hasSecondNote = boxes.some((box) => box.note2);
-  const boxHeight = hasSecondNote ? 82 : 70;
+  const mostExtraNotes = Math.max(...boxes.map((box) => box.extraNotes?.length || 0));
+  const boxHeight = 70 + mostExtraNotes * 12;
   const padding = 12;
   const innerWidth = boxWidth - padding * 2;
 
@@ -396,7 +414,9 @@ function drawSummaryBoxes(layout, totals, dayCount) {
     const valueSize = fontSizeToFit(pdf, box.value, 'bold', 17, innerWidth);
     pdf.text(textLeft, layout.y + 44, box.value, { font: 'bold', size: valueSize, color: box.color || colors.text });
     pdf.text(textLeft, layout.y + 59, pdf.fitText(box.note, 'regular', 7.5, innerWidth), { size: 7.5, color: colors.faint });
-    if (box.note2) pdf.text(textLeft, layout.y + 71, pdf.fitText(box.note2, 'regular', 7.5, innerWidth), { size: 7.5, color: colors.text });
+    (box.extraNotes || []).forEach((note, noteIndex) => {
+      pdf.text(textLeft, layout.y + 71 + noteIndex * 12, pdf.fitText(note, 'regular', 7.5, innerWidth), { size: 7.5, color: colors.text });
+    });
   });
 
   layout.y += boxHeight + 34;
@@ -409,9 +429,9 @@ function drawSummaryBoxes(layout, totals, dayCount) {
 /**
  * A horizontal bar chart, one row per item: "● Dining Out  ██████░░░░  $86.20  31%".
  * rows: [{ label, value, color }], biggest first. The biggest bar fills the track, and the
- * percentages are of `total`. A row with `apart: true` (One-time) gets no bar and no percentage, because it
+ * percentages are of `total`. A row with `apart: true` (One-time, Housing) gets no bar and no percentage, because it
  * isn't part of the total; it is also left out of what the other bars are scaled to, so a huge one-time
- * purchase never shrinks them.
+ * purchase or rent payment never shrinks them.
  */
 function drawBarChart(layout, rows, total) {
   const { pdf } = layout;
@@ -460,9 +480,11 @@ function drawCategorySection(layout, database, totals) {
   const categoryWord = rows.length === 1 ? 'category' : 'categories';
   const subtitle = rows.length ? `${formatMoney(totals.spent)} across ${rows.length} ${categoryWord}, biggest first` : '';
 
-  // One-time purchases get a row of their own after the regular categories, apart from their shares.
-  const hasOneTime = totals.oneTime > 0.004;
-  const chartRowCount = rows.length + (hasOneTime ? 1 : 0);
+  // One-time purchases and housing get a row of their own after the regular categories, apart from their shares.
+  const apartRows = [];
+  if (totals.oneTime > 0.004) apartRows.push({ label: ONE_TIME_GROUP, value: totals.oneTime, color: groupHexColor(ONE_TIME_GROUP), apart: true });
+  if (totals.housing > 0.004) apartRows.push({ label: HOUSING_CATEGORY, value: totals.housing, color: groupHexColor(HOUSING_CATEGORY), apart: true });
+  const chartRowCount = rows.length + apartRows.length;
 
   keepChartTogether(layout, sectionHeadingHeight(subtitle), Math.max(chartRowCount, 1));
   drawSectionHeading(layout, 'Spending by category', subtitle);
@@ -470,8 +492,8 @@ function drawCategorySection(layout, database, totals) {
     drawNothingHere(layout, 'No spending in this period.');
   } else {
     if (rows.length) drawBarChart(layout, rows, totals.spent);
-    if (hasOneTime) {
-      drawBarChart(layout, [{ label: ONE_TIME_GROUP, value: totals.oneTime, color: groupHexColor(ONE_TIME_GROUP), apart: true }], totals.spent);
+    if (apartRows.length) {
+      drawBarChart(layout, apartRows, totals.spent);
       makeRoomFor(layout, 12);
       layout.pdf.text(BAR_CHART.nameLeft, layout.y + 8, 'Not in the totals above', { size: 7.5, color: colors.faint });
       layout.y += 12;
@@ -635,7 +657,8 @@ function monthSummaryLine(database, transactionsThatMonth) {
   const totals = summarizeTransactions(database, transactionsThatMonth);
   const count = transactionsThatMonth.length;
   const oneTime = totals.oneTime > 0.004 ? ` · ${formatMoney(totals.oneTime)} one-time` : '';
-  return `${count} ${count === 1 ? 'transaction' : 'transactions'} · ${formatMoney(totals.spent)} spent${oneTime}`;
+  const housing = totals.housing > 0.004 ? ` · ${formatMoney(totals.housing)} housing` : '';
+  return `${count} ${count === 1 ? 'transaction' : 'transactions'} · ${formatMoney(totals.spent)} spent${oneTime}${housing}`;
 }
 
 /** The cells for one transaction, in the style of the app's transaction rows (ui/transaction-row.js). */

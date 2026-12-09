@@ -81,8 +81,9 @@ function transactionRows(database, transaction) {
       Amount: formatCsvAmount(part.amount),
       Category: part.category,
       'Was category': transaction.wasCategory,
-      Type: kindLabel(part.kind) + splitNote,
-      'One-time': part.kind === ONE_TIME_KIND ? 'Yes' : '',
+      // The saved kind, not the in-memory 'housing' (a Housing purchase is exported as Spending).
+      Type: kindLabel(part.storedKind) + splitNote,
+      'One-time': part.storedKind === ONE_TIME_KIND ? 'Yes' : '',
       Account: accountName(database, transaction.accountId),
       Status: STATUS_LABELS[transaction.status] ?? transaction.status,
       // The same second line as the PDF's history: your note, or what the receipt says was bought.

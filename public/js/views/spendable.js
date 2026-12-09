@@ -3,14 +3,17 @@
 
 import { escapeHtml } from '../core/dom.js';
 import {
-  countOf, formatBalance, formatMoney, formatShortDate, formatTimeAgo, formatTimestamp, pluralWord, splitMoney, toIsoDate,
+  countOf, formatBalance, formatMoney, formatShortDate, formatTimeAgo, formatTimestamp, pluralWord, splitMoney,
 } from '../core/format.js';
 import { forecastSpendable } from '../finance/forecast.js';
-import { amountOwed, cashIn, recentBurnRate, spendableMoney } from '../finance/spendable.js';
+import { describeHousingPayments } from '../finance/rent.js';
+import { setApartPhrase } from '../finance/set-apart.js';
+import { amountOwed, cashIn, recentBurnRate, spendableMoney, spendableRunway } from '../finance/spendable.js';
 import { drawForecastChart } from '../ui/charts/forecast-chart.js';
 
 const ONE_HOUR_MS = 60 * 60 * 1000;
 const ONE_DAY_MS = 24 * ONE_HOUR_MS;
+const DAYS_IN_A_YEAR = 365;
 const BANK_DATA_IS_OLD_AFTER_MS = 36 * ONE_HOUR_MS; // Cashflow refreshes daily, so 36h means a missed refresh
 const CARD_DATA_IS_OLD_AFTER_MS = 3 * ONE_DAY_MS; // the card balance is only as fresh as your last screenshot
 
@@ -32,7 +35,7 @@ export function spendablePage({ database }) {
       <p class="card-sub" style="margin-top:12px">Money you've moved into investments isn't counted.</p>
     </section>
 
-    ${howLongItLasts(money, burnRate)}
+    ${howLongItLasts(database, money, burnRate)}
 
     ${money.creditCards.map((card) => cardSummary(database, card)).join('')}
   </div>`;
@@ -179,27 +182,29 @@ function splitBar(money) {
       </div>`;
 }
 
-/** Spending pace over the last 30 days, and how many days spendable lasts at that pace. */
-function howLongItLasts(money, burnRate) {
-  const runwayDays = burnRate.perDay > 0.01 && money.spendable > 0 ? Math.floor(money.spendable / burnRate.perDay) : null;
+/** An amount in its own .num element, so "Hide amounts" blurs it. */
+const amountHtml = (amount) => `<span class="num">${formatMoney(amount)}</span>`;
+
+/**
+ * Spending pace over the last 30 days, and how many days spendable lasts at that pace. One-time purchases and
+ * housing aren't in the pace, so it says how much was left out; the rent comes back in as a dip on each due day.
+ */
+function howLongItLasts(database, money, burnRate) {
+  const runway = spendableRunway(database, money.spendable, burnRate);
+  const setApart = setApartPhrase(burnRate.oneTime, burnRate.housing, amountHtml);
 
   let body;
   if (burnRate.total > 0) {
-    let runway = '';
-    if (runwayDays != null) {
-      const runsOutOn = toIsoDate(new Date(Date.now() + runwayDays * ONE_DAY_MS));
-      runway = `<div class="runway"><span class="num">${runwayDays}</span> ${pluralWord(runwayDays, 'day')}</div><p class="card-sub" style="margin-top:2px">Spendable runs out around <b style="color:var(--text)">${escapeHtml(formatShortDate(runsOutOn))}</b> if nothing new comes in.</p>`;
-    } else if (money.spendable < 0) {
-      runway = '<p class="card-sub">Nothing to run down: spendable is below zero.</p>';
-    }
-    // One-time purchases aren't in the pace, so say how much was left out.
-    const oneTimeNote = burnRate.oneTime > 0.004 ? `, not counting <span class="num">${formatMoney(burnRate.oneTime)}</span> one-time` : '';
+    let runwayHtml = '';
+    if (runway) runwayHtml = runwayHtmlFor(runway);
+    else if (money.spendable < 0) runwayHtml = '<p class="card-sub">Nothing to run down: spendable is below zero.</p>';
+    const leftOut = setApart ? `, not counting ${setApart}` : '';
     body = `<div class="stat-value num">${formatMoney(burnRate.perDay)}<span class="unit"> / day</span></div>
-           <p class="card-sub" style="margin:4px 0 16px"><span class="num">${formatMoney(burnRate.total)}</span> left your accounts for purchases and card bills since ${escapeHtml(formatShortDate(burnRate.start))}${oneTimeNote}.</p>
-           ${runway}`;
-  } else if (burnRate.oneTime > 0.004) {
-    // Only one-time purchases in the window: say so, rather than claim nothing left the accounts.
-    body = `<div class="empty"><b>No regular spending in the last 30 days</b><span class="num">${formatMoney(burnRate.oneTime)}</span> one-time left your accounts, not counted.</div>`;
+           <p class="card-sub" style="margin:4px 0 16px">${amountHtml(burnRate.total)} left your accounts for purchases and card bills since ${escapeHtml(formatShortDate(burnRate.start))}${leftOut}.</p>
+           ${runwayHtml}`;
+  } else if (setApart) {
+    // Only one-time purchases or housing in the window: say so, rather than claim nothing left the accounts.
+    body = `<div class="empty"><b>No regular spending in the last 30 days</b>${setApart} left your accounts, not counted.</div>`;
   } else {
     body = '<div class="empty"><b>No spending in the last 30 days</b>Nothing left your accounts for purchases or card bills.</div>';
   }
@@ -209,6 +214,16 @@ function howLongItLasts(money, burnRate) {
       ${body}
       <p class="card-sub" style="margin-top:14px">Transfers between your own accounts, tuition and investing aren't counted. Card charges are counted when you pay the card.</p>
     </section>`;
+}
+
+/** The big number of days and the sentence under it, with the rent it counted (see spendableRunway). */
+function runwayHtmlFor(runway) {
+  const rentClause = runway.payments.length ? `, counting ${describeHousingPayments(runway.payments, amountHtml)}` : '';
+  if (runway.moreThanDays != null) {
+    const years = runway.moreThanDays / DAYS_IN_A_YEAR;
+    return `<div class="runway">More than ${years} ${pluralWord(years, 'year')}</div><p class="card-sub" style="margin-top:2px">Spendable lasts more than ${years} ${pluralWord(years, 'year')} at this pace if nothing new comes in${rentClause}.</p>`;
+  }
+  return `<div class="runway"><span class="num">${runway.days}</span> ${pluralWord(runway.days, 'day')}</div><p class="card-sub" style="margin-top:2px">Spendable runs out around <b style="color:var(--text)">${escapeHtml(formatShortDate(runway.runsOutOn))}</b> if nothing new comes in${rentClause}.</p>`;
 }
 
 /** What it takes to clear the card, how much of the limit is used, and any stretch no screenshot covers. */

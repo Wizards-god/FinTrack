@@ -23,7 +23,7 @@ This web app signs in with Google Drive access and turns that database into char
 | **Activity** | Every transaction, with search, filters and saved searches. A detail sheet shows the receipt, note, split and linked transaction, and links to everything bought at that place |
 | **Insights** | This week in a few lines, where the month is heading (with a likely range), unusual activity (possible duplicates, unusually large purchases, categories running high), recurring charges and subscriptions (with price changes), top merchants, when I spend (a calendar, by day of the week, by time of day), and **By semester**: regular spending each semester, per day (so far, for the one under way) and any one-time purchases apart, each linking to Compare against the semester before it (Fall against that year's Spring, Spring against the Fall before), or, when that one has no data, the nearest earlier semester or summer that has some. It also has **What could that have been?**, and links to **Subscription watch**, **No-spend streaks** and the **year in review** |
 | **Flow** | Where money came from and went (Sankey), monthly spending by group, moves between accounts, money in vs spending |
-| **Accounts** | Balances, the credit card (owed, limit used, how much is itemized), and data and sync settings: notifications, Export (PDF or CSV), Hide amounts and Sign out |
+| **Accounts** | Balances, the credit card (owed, limit used, how much is itemized), and data and sync settings: notifications, the housing switch, Export (PDF or CSV), Hide amounts and Sign out |
 | **Ask** | Plain questions about my money, answered on this device (see below). In the sidebar on a laptop, and from the box on Overview on a phone |
 | **Review** | Flagged transactions (fix them right there, or tap *Looks right*), changes waiting for tonight's sync, unusual activity to check or mark as fine, receipts waiting for a match, card stretches no screenshot covers, standing rules, and the sync log |
 | **A merchant's page** | Everything at one place: total spent, visits, how often, its share of my spending, month by month, and every purchase. Opens from Insights, Compare, or *All purchases at…* in a transaction's detail sheet |
@@ -63,7 +63,7 @@ Type words to find them anywhere in a transaction (merchant, bank text, note, ca
 | `cat:food` | a category, or a whole group: `cat:food` finds Dining Out and Groceries |
 | `m:target` or `merchant:target` | a merchant |
 | `acct:card` | an account |
-| `type:refund` | a kind: spend, refund, in, family, income, transfer, card, tuition, invest, void, onetime (`type:spend` doesn't include one-time purchases) |
+| `type:refund` | a kind: spend, refund, in, family, income, transfer, card, tuition, invest, void, onetime, housing (`type:spend` doesn't include one-time purchases, or housing while it is set apart) |
 | `is:flagged` | also `is:pending`, `is:excluded`, `is:in` (money arrived) and `is:out` (money left) |
 | `has:receipt` | also `has:note` and `has:time` |
 | `on:2026-09-05` | that day (`on:2026-09` is the whole month) |
@@ -85,7 +85,7 @@ The app signs in read-only. The first time I try to save something, it asks once
 
 What it saves:
 - **Edits to a transaction:** its category, a note, *Looks right* on a flagged item, and *Also for every purchase at this place* (a standing rule). Each save becomes a small text file in `FinTrack` (`FinTrack app - Oct 16 Campus Burrito.txt`). The change shows at once, marked "applies at tonight's sync", and the nightly job applies it and moves the file to `Processed`. **Undo** moves the file to Drive's trash before then.
-- **Settings:** budgets, items marked as fine, and saved searches, in one file, `FinTrack/Database/app-settings.json`. The nightly job never edits it.
+- **Settings:** budgets, items marked as fine, saved searches and the housing switch, in one file, `FinTrack/Database/app-settings.json`. The nightly job never edits it.
 
 If I'm offline, haven't allowed saving yet, or I'm in the demo, the change is still applied on this device and sent the next time it can be. In the demo nothing is ever sent.
 
@@ -100,6 +100,16 @@ If the nightly sync last wrote the data more than 27 hours ago, a notice says so
 A one-off spend (a plane ticket, say) would distort the month, so it goes in its own **One-time** category with its own kind, `one_off`. It stays out of spent this month, per day, pace, projection, budgets, the forecast, streaks and the unusual-activity baselines, but it still shows beside them wherever totals appear: "$851.18 + $389.00 one-time" on Overview, the One-time row ("Not in the totals above", with no bar, so it never shrinks the other bars) under spending by category, Flow, Compare, the year in review, a merchant's page, the PDF, the weekly digest ("Plus $389.00 one-time, not counted.") and Ask ("how much one-time this month", and a "Plus … one-time, not counted" sentence after a spending total). It still counts as money that left my accounts, so Net (money in minus spending) takes it off too, the "Money in vs spending" columns include it, and the card check and Spendable's balance stay right (its "how long it lasts" pace leaves one-time purchases out, and says how much, so one trip doesn't look like money running out; a card payment pays the card's oldest charges first, as a statement does, and only the one-time money it reaches is taken off), and a flight charged twice is still flagged as a possible duplicate.
 
 A one-time purchase remembers the category it came from ("One-time · was Travel", stored as `was` in the database), and moving it back to a spending category restores it. **Edit** can move any purchase in or out, and an *Unusually large* item has a one-tap **Mark as one-time**. Either way it is the usual category change, so nothing new is sent to Drive.
+
+## Housing
+
+Rent would swamp my everyday habits the same way a flight does, so **Housing** (the category of that exact name, not Bills & Subscriptions) is set apart from regular spending like a one-time purchase: "$851.18 + $389.00 one-time + $1,200.00 housing" on Overview, a Housing row ("Not in the totals above", no bar) under spending by category, Flow, Compare, the year in review, a merchant's page (the landlord), the PDF, the weekly digest and Ask ("Plus $389.00 one-time and $1,200.00 housing, not counted."), and Search (`type:housing`). A deposit returned counts as negative housing, and the Housing part of a split is set apart too. It stays out of spent this month, per day, pace, projection, "All spending" budgets, streaks (rent day doesn't break one), the unusual-activity baselines and the morning summary.
+
+What still counts, because the money really left: Net (money in minus spending), Flow, the "Money in vs spending" columns, Spendable's balance, the card check, duplicate-charge detection, and recurring charges (rent is the most regular bill there is, so it still shows under subscriptions, in the weekly "coming up" and as a bill in the 30-day forecast). A budget on the Housing category itself still tracks housing. Asking about the Housing category ("how much on rent") or the landlord by name counts it, since that is what was asked for.
+
+**How long it lasts** leaves rent out of the daily pace (card payments are reduced by the housing charges they paid, oldest charges first, as for one-time), then adds it back as a dip on each rent day: the runway walks forward day by day, taking off the pace each day and the rent on its due day, so "Spendable runs out around Mar 2 if nothing new comes in, counting rent of $1,200.00 on the 1st of each month." Nothing is set up for this. Rent's amount and due days come from the recurring charge found in Housing (its latest amount and next date); with none found, the newest Housing payment of the last two months is assumed to repeat on the same day each month. No Housing history means no dips. Past three years it says "More than 3 years".
+
+The switch **Count housing as regular spending** (Accounts, saved like budgets in `app-settings.json` as `housingIsRegular`) turns all this off: every number is what it was before housing was set apart, with no "+ housing" anywhere and no rent dips (that would count rent twice). It is off by default. One place does the work: when housing is set apart, the app marks Housing purchases and refunds with a kind of their own, `housing`, in memory only, so every "regular spending" check leaves them out. The database, the changes sent to Drive and the CSV only ever hold `spend` and `refund`, and moving a purchase into or out of Housing is the usual category change. The morning summary reads the same setting from `app-settings.json`.
 
 ## Budgets
 
@@ -184,6 +194,7 @@ To be honest about when they arrive: FinTrack has no server, so nothing can wake
 | `invest` | left out, shown as *invested* | a brokerage |
 | `void` | left out | reversals, account-verification micro-deposits |
 | `one_off` | its own **One-time** total, outside regular spending | a plane ticket |
+| `housing` (in memory only; saved as `spend` or `refund` in the category Housing) | its own **Housing** total, outside regular spending unless the setting counts it | rent, a returned deposit |
 
 A wire that's partly tuition gets split. Say $27,000 arrives and $26,491 goes to the university. The $26,491 is tuition pass-through, and only the $509 left over counts as Family Support.
 
@@ -243,11 +254,13 @@ public/                    everything the browser loads (this folder is what Ver
       screenshots.js       Add screenshots on Review: images and PDFs uploaded to the FinTrack folder in Drive
       failed-edits.js      changes and notes the nightly sync couldn't apply: the Couldn't apply card, Redo and Dismiss
       download-check.js    the checks a download from Drive must pass before it replaces the saved copy
-      settings.js          budgets, items marked as fine, saved searches, subscription decisions and comparisons, kept in app-settings.json
+      settings.js          budgets, items marked as fine, saved searches, subscription decisions, comparisons and the housing switch, kept in app-settings.json
       verses.js            the verses shown at the foot of each page
     finance/               the money logic: totals, spendable, card coverage, moves, money flow
       spending.js          what counts as spending, totals per merchant, and "today" for the numbers
       recurring.js         bills and subscriptions that come back on a schedule
+      rent.js              rent and other housing payments to expect, worked out from history (for the runway and the forecast)
+      set-apart.js         the words for money kept apart from regular spending ("$389.00 one-time and $1,200.00 housing")
       anomalies.js         unusual activity: big purchases, doubled charges, categories running high
       digest.js            the week in a few sentences
       projection.js        where this month is heading, with a likely range

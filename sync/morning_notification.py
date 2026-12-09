@@ -23,6 +23,8 @@ shows it when you wake up rather than buzzing at 3 am. Tapping it opens FinTrack
 If the folder also holds app-settings.json (the file the FinTrack app keeps its budgets in), one more short
 line says when a budget is over or on pace to go over: "1 budget is over". With --details it names the category
 and the amount: "Dining Out is $12 over budget". The nightly sync never edits that file; it only reads it.
+The same file says whether housing counts as regular spending ("housingIsRegular": true). Unless it does, rent and
+other Housing purchases are left out of every spending figure here, as the app leaves them out of its totals.
 
 Only Python's standard library is used, so the nightly sync can run it anywhere. Exit code 0 means sent
 (or printed). If the network refuses the request, it prints a link that sends the same message when
@@ -54,6 +56,8 @@ SEND_TIMEOUT_SECONDS = 20
 HOURS_BEFORE_SYNC_COUNTS_AS_LATE = 27  # the same rule as the app's "sync is late" notice: a missed night is obvious
 
 SPENDING_KINDS = {"spend", "refund"}  # a refund counts as negative spending, as in the app
+HOUSING_CATEGORY = "Housing"  # its purchases and refunds are set apart from spending unless the app's setting says otherwise
+HOUSING_KIND = "housing"  # what with_housing_set_apart calls them in memory (the same name the app uses)
 MONTH_FILE = re.compile(r"^txns-\d{4}-\d{2}\.json$")
 APP_SETTINGS_FILE = "app-settings.json"  # written by the app, never by the sync
 MIN_DAYS_TO_PREDICT = 7  # before this, one big purchase would make every budget look like it is on pace to go over
@@ -82,10 +86,29 @@ def load_database(folder):
     return meta, transactions
 
 
-def spending_parts(transaction):
+def with_housing_set_apart(transactions):
+    """The transactions with every Housing purchase and refund (also as a part of a split) marked as kind "housing", so
+    nothing that adds up spending counts it. One place decides, as in the app; the files themselves are never touched."""
+    def marked(part):
+        if part.get("kind") in SPENDING_KINDS and part.get("cat") == HOUSING_CATEGORY:
+            return {**part, "kind": HOUSING_KIND}
+        return part
+
+    result = []
+    for transaction in transactions:
+        if transaction.get("split"):
+            result.append({**transaction, "split": [marked(part) for part in transaction["split"]]})
+        else:
+            result.append(marked(transaction))
+    return result
+
+
+def spending_parts(transaction, include_housing=False):
     """What one transaction added to spending, as (category, amount) pairs: a $12 charge gives one pair worth 12,
     a $5 refund gives one worth -5, a transfer gives none. A split transaction gives one pair per spending part;
-    split amounts are sizes that take the transaction's sign."""
+    split amounts are sizes that take the transaction's sign. Housing set apart (with_housing_set_apart) gives none,
+    unless include_housing: a budget on the Housing category itself still tracks it."""
+    kinds = SPENDING_KINDS | {HOUSING_KIND} if include_housing else SPENDING_KINDS
     if transaction.get("status") == "reversed":
         return []
     amount = transaction.get("amt", 0)
@@ -93,7 +116,7 @@ def spending_parts(transaction):
     parts = transaction.get("split") or [{"kind": transaction.get("kind"), "cat": transaction.get("cat"), "amt": amount}]
     pairs = []
     for part in parts:
-        if part.get("kind") in SPENDING_KINDS:
+        if part.get("kind") in kinds:
             part_amount = abs(part.get("amt", 0)) * sign if transaction.get("split") else part.get("amt", 0)
             pairs.append((part.get("cat"), -part_amount))  # a charge is negative in its account, so flip it
     return pairs
@@ -119,13 +142,27 @@ def things_waiting(meta, transactions):
     return flagged + stale_receipts + card_gaps
 
 
-def load_budgets(folder):
-    """The app's budgets as (total limit or None, {category: monthly limit}). Missing, unreadable or empty
-    settings simply mean "no budgets": the morning message must never fail because of this file."""
+def read_app_settings(folder):
+    """The app's settings file as a dict. Missing, unreadable or not an object means no settings at all: the morning
+    message must never fail because of this file."""
     try:
         with open(os.path.join(folder, APP_SETTINGS_FILE), encoding="utf-8") as settings_file:
-            budgets = json.load(settings_file).get("budgets") or {}
-    except (OSError, ValueError, AttributeError):
+            settings = json.load(settings_file)
+    except (OSError, ValueError):
+        return {}
+    return settings if isinstance(settings, dict) else {}
+
+
+def housing_is_regular(folder):
+    """True only when the app's switch "Count housing as regular spending" is on. Missing or anything else: housing is set apart."""
+    return read_app_settings(folder).get("housingIsRegular") is True
+
+
+def load_budgets(folder):
+    """The app's budgets as (total limit or None, {category: monthly limit}). Missing, unreadable or empty
+    settings simply mean "no budgets"."""
+    budgets = read_app_settings(folder).get("budgets") or {}
+    if not isinstance(budgets, dict):
         return None, {}
     total = budgets.get("total")
     categories = budgets.get("categories") or {}
@@ -133,13 +170,13 @@ def load_budgets(folder):
             {name: limit for name, limit in categories.items() if isinstance(limit, (int, float)) and limit > 0})
 
 
-def spent_by_category(transactions, first_day, last_day):
+def spent_by_category(transactions, first_day, last_day, include_housing=False):
     """Spending per category from first_day to last_day, both included."""
     first, last = first_day.isoformat(), last_day.isoformat()
     totals = {}
     for transaction in transactions:
         if first <= transaction.get("date", "") <= last:
-            for category, spent in spending_parts(transaction):
+            for category, spent in spending_parts(transaction, include_housing):
                 totals[category] = totals.get(category, 0) + spent
     return totals
 
@@ -155,11 +192,11 @@ def budgets_needing_a_look(transactions, budgets, yesterday):
     days_in_month = (first_of_month(month_start + timedelta(days=32)) - month_start).days
     month_is_over = yesterday.day == days_in_month
 
-    spent = spent_by_category(transactions, month_start, yesterday)
+    spent = spent_by_category(transactions, month_start, yesterday, include_housing=True)  # a Housing budget tracks housing
     limits = dict(category_limits)
     if total_limit:
         limits["Total spending"] = total_limit
-        spent["Total spending"] = sum(spent.values())
+        spent["Total spending"] = sum(spent_by_category(transactions, month_start, yesterday).values())  # housing set apart is not in it
 
     over, heading_over = [], []
     for name, limit in limits.items():
@@ -354,6 +391,8 @@ def main(arguments):
     folder, topic = positional
 
     meta, transactions = load_database(folder)
+    if not housing_is_regular(folder):
+        transactions = with_housing_set_apart(transactions)
     now = datetime.now(CHICAGO)
     today = date.fromisoformat(pretend_today) if pretend_today else now.date()
     budgets = load_budgets(folder)

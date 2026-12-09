@@ -106,8 +106,9 @@ export function findRecurring(database, { today = referenceDate(database) } = {}
   const historyStart = firstTransactionDate(database) ?? today;
   const recurring = [];
 
-  // Each merchant's purchases, oldest first (groupBy keeps the order they come in).
-  const purchasesByMerchant = groupBy(purchasesUpTo(database, today), (purchase) => merchantKey(purchase.transaction.merchant));
+  // Each merchant's purchases, oldest first (groupBy keeps the order they come in). Housing set apart from
+  // spending is included: rent is the most regular bill there is, and the forecast must still see it.
+  const purchasesByMerchant = groupBy(purchasesUpTo(database, today, { includeHousing: true }), (purchase) => merchantKey(purchase.transaction.merchant));
   for (const charges of purchasesByMerchant.values()) {
     const item = recurringChargeFrom(database, charges, today, historyStart);
     if (item) recurring.push(item);
@@ -437,11 +438,11 @@ function isLastDayOfItsMonth(isoDate) {
 }
 
 /**
- * `day` of the month, `count` months later (the same day as `isoDate` unless given):
+ * `day` of the month, `count` months later (the same day as `isoDate` unless given). Exported for rent.js:
  * addCalendarMonths("2026-10-05", 1) → "2026-11-05", addCalendarMonths("2026-02-28", 1, 31) → "2026-03-31".
  * A day the target month doesn't have moves back to its last day: Jan 31 + 1 month → Feb 28.
  */
-function addCalendarMonths(isoDate, count, day = Number(isoDate.slice(8, 10))) {
+export function addCalendarMonths(isoDate, count, day = Number(isoDate.slice(8, 10))) {
   const [year, month] = isoDate.split('-').map(Number);
   const lastDayOfTargetMonth = new Date(year, month - 1 + count + 1, 0).getDate(); // day 0 = last day of the month before
   return toIsoDate(new Date(year, month - 1 + count, Math.min(day, lastDayOfTargetMonth)));

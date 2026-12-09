@@ -25,9 +25,9 @@ export function flowPage({ database, period, setPeriod }) {
   <div class="grid">
     <section class="card span-12">
       <div class="card-head"><div><h2 class="card-title">Where money came from, and where it went</h2>
-      <p class="card-sub">${escapeHtml(periodName)} · money in on the left, spending by group, one-time purchases, investing${kept ? ' and what you kept' : ''} on the right. Transfers, card payments and tuition pass-through are left out.</p></div></div>
+      <p class="card-sub">${escapeHtml(periodName)} · money in on the left, spending by group, one-time purchases and housing, investing${kept ? ' and what you kept' : ''} on the right. Transfers, card payments and tuition pass-through are left out.</p></div></div>
       ${hasFlow ? '<div id="sankey"></div>' : '<div class="empty"><b>Nothing moved</b>No money in or spending in this period.</div>'}
-      ${flow.oneTime > 0.004 ? `<p class="card-sub" style="margin-top:10px">Spending <b class="num" style="color:var(--text)">${formatMoney(flow.spent)}</b> + <b class="num" style="color:var(--text)">${formatMoney(flow.oneTime)}</b> one-time.</p>` : ''}
+      ${setApartNote(flow)}
       ${kept ? `<p class="card-sub" style="margin-top:10px">You kept <b class="num" style="color:var(--text)">${formatMoney(kept.value)}</b> of what came in.</p>` : ''}
       ${drawnFromBalances ? `<p class="card-sub" style="margin-top:10px">Spending and investing ran <b class="num" style="color:var(--text)">${formatMoney(drawnFromBalances.value)}</b> ahead of money in, covered from your balances.</p>` : ''}
     </section>
@@ -58,13 +58,24 @@ export function flowPage({ database, period, setPeriod }) {
         title: formatMonthAndYear(month.month),
         left: month.moneyIn,
         // The spending bar is everything that went out, so its Net agrees with the Net tile.
-        right: Math.max(month.spent + month.oneTime, 0),
+        right: Math.max(month.spent + month.oneTime + month.housing, 0),
         rightOneTime: month.oneTime,
+        rightHousing: month.housing,
       })),
     });
   };
 
   return { title: 'Flow', subtitle: 'How money moves through your accounts', html, mount };
+}
+
+/** "Spending $851.18 + $389.00 one-time + $1,200.00 housing.", or nothing when none is set apart. */
+function setApartNote(flow) {
+  if (!(flow.oneTime > 0.004 || flow.housing > 0.004)) return '';
+  const amountHtml = (amount) => `<b class="num" style="color:var(--text)">${formatMoney(amount)}</b>`;
+  const parts = [`Spending ${amountHtml(flow.spent)}`];
+  if (flow.oneTime > 0.004) parts.push(`${amountHtml(flow.oneTime)} one-time`);
+  if (flow.housing > 0.004) parts.push(`${amountHtml(flow.housing)} housing`);
+  return `<p class="card-sub" style="margin-top:10px">${parts.join(' + ')}.</p>`;
 }
 
 /** "Demo Checking → Demo Card · Card payment · 3 times · last Oct 13 · $461.00" */

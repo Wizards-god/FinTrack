@@ -1,5 +1,6 @@
 // Your settings: budgets, the unusual-activity items you marked as fine, your saved searches, what you
-// decided about each subscription, and your own "what could that have been?" comparisons.
+// decided about each subscription, your own "what could that have been?" comparisons, and whether housing
+// counts as regular spending.
 // This is the one place they are read and changed.
 //
 // Where they live: in Drive, in FinTrack/Database/app-settings.json, a file only the app writes
@@ -10,7 +11,8 @@
 //     "dismissed": ["surge:2026-10:Entertainment"],
 //     "savedSearches": [{ "name": "Rides", "query": "q=uber" }],
 //     "subscriptionMarks": { "streambox": { "status": "keep", "at": "2026-10-16", "merchant": "StreamBox", "yearlyCost": 179.88 } },
-//     "comparisons": [{ "name": "flights home", "price": 1100 }] }
+//     "comparisons": [{ "name": "flights home", "price": 1100 }],
+//     "housingIsRegular": false }      (missing or false: housing is set apart from regular spending)
 //
 // How a change travels: every change is a small record ({ type: 'set-budgets', … }). It is first
 // queued on this device and shown at once. When FinTrack is allowed to save (and online), the queue is
@@ -46,10 +48,11 @@ const SUBSCRIPTION_STATUSES = ['keep', 'cancelling'];
 
 /**
  * Settings with nothing set: no budgets, nothing dismissed, no saved searches, no decisions about
- * subscriptions. `comparisons` null means you haven't changed the built-in list (finance/comparisons.js).
+ * subscriptions, housing set apart from regular spending. `comparisons` null means you haven't changed the
+ * built-in list (finance/comparisons.js).
  */
 function emptySettings() {
-  return { budgets: { total: null, categories: {} }, dismissed: [], savedSearches: [], subscriptionMarks: {}, comparisons: null };
+  return { budgets: { total: null, categories: {} }, dismissed: [], savedSearches: [], subscriptionMarks: {}, comparisons: null, housingIsRegular: false };
 }
 
 /** A budget amount as a positive number of dollars and cents, or null when it isn't one. */
@@ -113,6 +116,7 @@ function cleanSettings(found) {
     savedSearches: cleanSavedSearches(found.savedSearches),
     subscriptionMarks: cleanSubscriptionMarks(found.subscriptionMarks),
     comparisons: cleanComparisons(found.comparisons),
+    housingIsRegular: found.housingIsRegular === true, // anything but a plain true means "set apart"
   };
 }
 
@@ -142,6 +146,7 @@ function withoutItem(dismissed, id) {
  *   { type: 'delete-search', name | index }   deletes a saved search (by name when given, else position)
  *   { type: 'mark-subscription', key, mark }  remembers your decision about a subscription; mark null forgets it
  *   { type: 'set-comparisons', comparisons }  replaces your list of comparisons; null goes back to the built-in one
+ *   { type: 'set-housing-regular', value }    true: count housing as regular spending; false: set it apart
  */
 export function applySettingsChange(settings, change) {
   switch (change?.type) {
@@ -180,6 +185,9 @@ export function applySettingsChange(settings, change) {
     case 'set-comparisons':
       return { ...settings, comparisons: cleanComparisons(change.comparisons) };
 
+    case 'set-housing-regular':
+      return { ...settings, housingIsRegular: change.value === true };
+
     default:
       return settings; // a change from a newer FinTrack that this one doesn't know about
   }
@@ -192,7 +200,7 @@ function applyChanges(settings, changes) {
 
 /**
  * Combines two copies of the settings file (when a failed upload left two in Drive). The newer one
- * wins for budgets and comparisons; dismissed items, saved searches and subscription decisions from both are kept.
+ * wins for budgets, comparisons and the housing switch; dismissed items, saved searches and subscription decisions from both are kept.
  */
 function mergeSettings(older, newer) {
   const keptFromOlder = older.savedSearches.filter((saved) => !newer.savedSearches.some((other) => other.name === saved.name || other.query === saved.query));
@@ -202,6 +210,7 @@ function mergeSettings(older, newer) {
     savedSearches: [...keptFromOlder, ...newer.savedSearches],
     subscriptionMarks: { ...older.subscriptionMarks, ...newer.subscriptionMarks },
     comparisons: newer.comparisons ?? older.comparisons,
+    housingIsRegular: newer.housingIsRegular,
   };
 }
 
@@ -279,7 +288,7 @@ export function useSettingsFor(raw) {
   effectiveSettings = settingsFor(raw);
 }
 
-/** The effective settings for the database on screen: { budgets, dismissed, savedSearches, subscriptionMarks, comparisons }. */
+/** The effective settings for the database on screen: { budgets, dismissed, savedSearches, subscriptionMarks, comparisons, housingIsRegular }. */
 export function currentSettings() {
   return effectiveSettings;
 }
@@ -395,7 +404,7 @@ async function readSettingsFilesFromDrive(databaseFolderId) {
     }
     settings = mergeSettings(settings, cleanSettings(found));
     extraFields = { ...found };
-    for (const knownField of ['schema', 'updated', 'budgets', 'dismissed', 'savedSearches', 'subscriptionMarks', 'comparisons']) delete extraFields[knownField];
+    for (const knownField of ['schema', 'updated', 'budgets', 'dismissed', 'savedSearches', 'subscriptionMarks', 'comparisons', 'housingIsRegular']) delete extraFields[knownField];
   }
   return { files, settings, extraFields };
 }
@@ -454,6 +463,14 @@ function allowSavingSheetHtml(isDemo) {
  */
 export function settingsActions(app) {
   return {
+    // The Accounts switch "Count housing as regular spending": every page is rebuilt, so all of them change at once.
+    'toggle-housing-regular': () => {
+      const housingIsRegular = !currentSettings().housingIsRegular;
+      changeSettings({ type: 'set-housing-regular', value: housingIsRegular });
+      app.rebuild();
+      app.showToast(housingIsRegular ? 'Housing now counts as regular spending' : 'Housing is shown beside your spending');
+    },
+
     'allow-saving': () => {
       openSheet(allowSavingSheetHtml(app.database?.source === 'demo'));
     },

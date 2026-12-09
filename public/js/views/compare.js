@@ -9,7 +9,7 @@ import { roundToCents } from '../core/math.js';
 import { goTo } from '../core/navigation.js';
 import { addDays, formatMoney, formatSignedMoney, lastDayOfMonth, MINUS_SIGN } from '../core/format.js';
 import { compareHref, comparePeriods, percentChange, periodFromText, rangeText } from '../finance/compare.js';
-import { groupColor, ONE_TIME_CATEGORY } from '../finance/kinds.js';
+import { groupColor, HOUSING_CATEGORY, ONE_TIME_CATEGORY } from '../finance/kinds.js';
 import { merchantHref } from '../finance/merchants.js';
 import { semesterFromKey, semesterSummaries } from '../finance/semesters.js';
 import { netNote } from '../finance/totals.js';
@@ -240,7 +240,7 @@ function totalTile(label, valueB, change, valueA, periodA, extraNotes = []) {
 /**
  * Spent, with the change. When the two periods aren't the same length (a range of 10 days against a
  * whole month, or this month so far), the totals alone mislead, so spending per day is shown for both too.
- * One-time purchases are not in "Spent", so when either period has any, each period's total is shown under it.
+ * One-time purchases and housing are not in "Spent", so when either period has any, each period's total is shown under it.
  */
 function spentTile({ a, b }) {
   const change = b.totals.spent - a.totals.spent;
@@ -252,6 +252,9 @@ function spentTile({ a, b }) {
   }
   if (a.totals.oneTime > 0.004 || b.totals.oneTime > 0.004) {
     notes.push(`+ ${moneyHtml(b.totals.oneTime)} one-time, vs + ${moneyHtml(a.totals.oneTime)} in ${escapeHtml(a.shortLabel)}`);
+  }
+  if (a.totals.housing > 0.004 || b.totals.housing > 0.004) {
+    notes.push(`+ ${moneyHtml(b.totals.housing)} housing, vs + ${moneyHtml(a.totals.housing)} in ${escapeHtml(a.shortLabel)}`);
   }
   return totalTile('Spent', moneyHtml(b.totals.spent), changeText, moneyHtml(a.totals.spent), a, notes);
 }
@@ -266,9 +269,10 @@ function moneyInTile({ a, b }) {
 function netTile({ a, b }) {
   const signedMoneyHtml = (amount) => `<span class="num">${formatSignedMoney(amount)}</span>`;
   const changeText = changeHtml(b.totals.net - a.totals.net, { goodDirection: 'up' });
-  // One-time purchases are in net but not in "Spent", so say so when either period has any (as Overview does).
+  // One-time purchases and housing are in net but not in "Spent", so say so when either period has any (as Overview does).
   const largerOneTime = Math.max(a.totals.oneTime, b.totals.oneTime);
-  const notes = largerOneTime > 0.004 ? [netNote(largerOneTime)] : [];
+  const largerHousing = Math.max(a.totals.housing, b.totals.housing);
+  const notes = largerOneTime > 0.004 || largerHousing > 0.004 ? [netNote(largerOneTime, largerHousing)] : [];
   return totalTile('Net', signedMoneyHtml(b.totals.net), changeText, signedMoneyHtml(a.totals.net), a, notes);
 }
 
@@ -286,8 +290,12 @@ function categoriesCard({ a, b, categories }) {
   const head = `<div class="card-head"><div><h2 class="card-title">By category</h2>`
     + `<p class="card-sub">Grey bar ${escapeHtml(a.shortLabel)}, colored bar ${escapeHtml(b.shortLabel)} · biggest change first</p></div></div>`;
 
-  const hasOneTime = a.totals.oneTime > 0.004 || b.totals.oneTime > 0.004;
-  if (!categories.length && !hasOneTime) {
+  // One-time purchases and housing each get a row of their own under the categories, when either period has any.
+  const apart = [
+    { label: ONE_TIME_CATEGORY, a: a.totals.oneTime, b: b.totals.oneTime },
+    { label: HOUSING_CATEGORY, a: a.totals.housing, b: b.totals.housing },
+  ].filter((row) => row.a > 0.004 || row.b > 0.004);
+  if (!categories.length && !apart.length) {
     return `<section class="card span-12">${head}<div class="empty"><b>No spending in either period</b>Nothing to compare yet.</div></section>`;
   }
 
@@ -295,26 +303,26 @@ function categoriesCard({ a, b, categories }) {
   const largestAmount = Math.max(...categories.flatMap((row) => [row.a, row.b]), 0.01);
   const rows = categories.map((row) => categoryRow(row, largestAmount, a, b)).join('');
 
-  // With no categories there is nothing above the One-time row, so it gets no empty list and no separator line.
+  // With no categories there is nothing above the apart rows, so they get no empty list and no separator line.
   const categoryRows = categories.length ? `<div class="compare-rows">${rows}</div>` : '';
-  return `<section class="card span-12">${head}${categoryRows}${hasOneTime ? oneTimeRow(a, b, categories.length > 0) : ''}</section>`;
+  return `<section class="card span-12">${head}${categoryRows}${apart.length ? apartRows(apart, a, b, categories.length > 0) : ''}</section>`;
 }
 
-/** The One-time row under the categories: no bars (it isn't regular spending), just both amounts and the change. */
-function oneTimeRow(periodA, periodB, belowCategories) {
-  const oneTimeA = periodA.totals.oneTime;
-  const oneTimeB = periodB.totals.oneTime;
-  const change = roundToCents(oneTimeB - oneTimeA);
-  const row = { change, percentChange: percentChange(oneTimeA, change), b: oneTimeB };
-  const label = `${ONE_TIME_CATEGORY}: ${formatMoney(oneTimeA)} in ${periodA.shortLabel}, ${formatMoney(oneTimeB)} in ${periodB.shortLabel}`;
-
-  return `<div${belowCategories ? ' class="bars-apart"' : ''}><div class="compare-row is-apart" role="group" aria-label="${escapeHtml(label)}">
-      <span class="bar-name"><span class="dot hatched"></span><span>${escapeHtml(ONE_TIME_CATEGORY)}</span></span>
+/** The One-time and Housing rows under the categories: no bars (they aren't regular spending), just both amounts and the change. */
+function apartRows(rows, periodA, periodB, belowCategories) {
+  const rowsHtml = rows.map((apartRow) => {
+    const change = roundToCents(apartRow.b - apartRow.a);
+    const row = { change, percentChange: percentChange(apartRow.a, change), b: apartRow.b };
+    const label = `${apartRow.label}: ${formatMoney(apartRow.a)} in ${periodA.shortLabel}, ${formatMoney(apartRow.b)} in ${periodB.shortLabel}`;
+    return `<div class="compare-row is-apart" role="group" aria-label="${escapeHtml(label)}">
+      <span class="bar-name"><span class="dot hatched"></span><span>${escapeHtml(apartRow.label)}</span></span>
       <span class="compare-figures">
-        <span class="num">${formatMoney(oneTimeA)} → ${formatMoney(oneTimeB)}</span>
+        <span class="num">${formatMoney(apartRow.a)} → ${formatMoney(apartRow.b)}</span>
         ${categoryChange(row)}
       </span>
-    </div><p class="bar-note">Not in the totals above</p></div>`;
+    </div>`;
+  });
+  return `<div${belowCategories ? ' class="bars-apart"' : ''}>${rowsHtml.join('')}<p class="bar-note">Not in the totals above</p></div>`;
 }
 
 function categoryRow(row, largestAmount, periodA, periodB) {

@@ -327,6 +327,9 @@ select.chip.active { color: var(--text); border-color: var(--accent); }
 /* "+ $389.00 one-time" under a total: a quiet line, a link when it leads to the purchases. */
 .one-time-line { font-size: 13px; color: var(--muted); margin: 2px 0 0; display: block; text-decoration: none; }
 a.one-time-line:hover { color: var(--text); }
+/* "+ $389.00 one-time + $1,200.00 housing": the lines sit side by side, and wrap on a narrow screen. */
+.apart-lines { display: flex; flex-wrap: wrap; column-gap: 12px; }
+.apart-lines .one-time-line { display: inline; }
 
 /* ---------- transaction lists ---------- */
 

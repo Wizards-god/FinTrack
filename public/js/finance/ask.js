@@ -38,11 +38,12 @@ import { median, roundToCents, sumBy } from '../core/math.js';
 import { matchesSearch, parseSearch } from '../data/search-query.js';
 import { budgetProgress } from './budgets.js';
 import { compareHref, percentChange } from './compare.js';
-import { isSpendingKind, ONE_TIME_KIND } from './kinds.js';
+import { isHousingKind, isSpendingKind, ONE_TIME_KIND } from './kinds.js';
 import { merchantHref } from './merchants.js';
 import { findRecurring } from './recurring.js';
 import { spendableMoney } from './spendable.js';
 import { previousSemester, semesterFromKey, semesterOf } from './semesters.js';
+import { setApartPhrase } from './set-apart.js';
 import { firstTransactionDate, hasOneTimePart, merchantKey, oneTimeIn, referenceDate, spendingByMerchant } from './spending.js';
 import { summarizeTransactions } from './totals.js';
 
@@ -282,10 +283,11 @@ const catalogCache = new WeakMap();
 function catalogFor(database) {
   if (catalogCache.has(database)) return catalogCache.get(database);
 
-  // Merchants: every place that ever added to spending. The newest transaction comes first, so its spelling wins.
+  // Merchants: every place that ever added to spending (a landlord's housing payments count: you can ask about
+  // them by name). The newest transaction comes first, so its spelling wins.
   const merchants = new Map();
   for (const transaction of database.transactions) {
-    if (!transaction.parts.some((part) => isSpendingKind(part.kind))) continue;
+    if (!transaction.parts.some((part) => isSpendingKind(part.kind) || isHousingKind(part.kind))) continue;
     const key = merchantKey(transaction.merchant);
     if (!key || merchants.has(key)) continue;
     merchants.set(key, { key, name: transaction.merchant, words: wordsOf(transaction.merchant) });
@@ -1184,7 +1186,7 @@ function findSubject(words, catalog, database, { moneyIn = false } = {}) {
   if (wantedText.length >= SHORTEST_WORD_TO_CORRECT) {
     const subject = textSubject(words);
     const anySpendingMentions = database.transactions.some((transaction) => (
-      transaction.parts.some((part) => isSpendingKind(part.kind)) && subject.test(transaction)
+      transaction.parts.some((part) => isSpendingKind(part.kind) || isHousingKind(part.kind)) && subject.test(transaction)
     ));
     if (anySpendingMentions) return subject;
   }
@@ -1539,9 +1541,19 @@ function coverageNotes(scope, historyStart) {
   return notes;
 }
 
+/**
+ * True when a part counts as spending for this question. Housing set apart from spending (kinds.js) stays out of
+ * every total, except that a question naming the Housing category ("how much on rent"), a place (the landlord) or
+ * some words asked for it, so it counts then. A group ("Living") is a wide net, so it leaves housing out, as the charts do.
+ */
+function isAskedSpending(transaction, part, subjects) {
+  if (isSpendingKind(part.kind)) return true;
+  return isHousingKind(part.kind) && subjects.some((subject) => subject.kind !== 'group' && subject.test(transaction, part));
+}
+
 /** True when some part of the transaction is spending (or a refund) that the subjects include. */
 function hasWantedSpending(transaction, subjects) {
-  return transaction.parts.some((part) => isSpendingKind(part.kind) && partIsWanted(transaction, part, subjects));
+  return transaction.parts.some((part) => isAskedSpending(transaction, part, subjects) && partIsWanted(transaction, part, subjects));
 }
 
 function partIsWanted(transaction, part, subjects) {
@@ -1552,7 +1564,7 @@ function partIsWanted(transaction, part, subjects) {
 function wantedSpending(transaction, subjects) {
   let spent = 0;
   for (const part of transaction.parts) {
-    if (isSpendingKind(part.kind) && partIsWanted(transaction, part, subjects)) spent += -part.amount;
+    if (isAskedSpending(transaction, part, subjects) && partIsWanted(transaction, part, subjects)) spent += -part.amount;
   }
   return roundToCents(spent);
 }
@@ -1790,7 +1802,7 @@ function answerTotal(context) {
   if (spent < 0) headline = `Refunds came to ${formatMoney(-spent)} more than purchases${where}${when}.`;
   else if (scope.underWay) headline = `You’ve spent ${formatMoney(spent)}${where} so far${when}.`;
   else headline = `You spent ${formatMoney(spent)}${where}${when}.`;
-  headline += plusOneTime(context, scope);
+  headline += plusSetApart(context, scope);
 
   const extra = transactions.length ? [] : ['Nothing matched in that time.'];
   return {
@@ -1802,23 +1814,25 @@ function answerTotal(context) {
 }
 
 /**
- * The one-time purchases of a period, for a question about all regular spending: 0 when the question is
- * narrowed to a subject or to some weekdays (the one-time purchases wouldn't be part of that anyway).
+ * The one-time purchases and housing of a period, for a question about all regular spending: { oneTime, housing },
+ * both 0 when the question is narrowed to a subject or to some weekdays (they wouldn't be part of that anyway).
  */
-function oneTimeOfPeriod(context, scope) {
+function setApartOfPeriod(context, scope) {
   const { database, parsed } = context;
-  if (parsed.subjects.length || parsed.weekdayFilter) return 0;
+  if (parsed.subjects.length || parsed.weekdayFilter) return { oneTime: 0, housing: 0 };
   const inPeriod = database.transactions.filter((transaction) => transaction.date >= scope.from && transaction.date <= scope.to);
-  return summarizeTransactions(database, inPeriod).oneTime;
+  const { oneTime, housing } = summarizeTransactions(database, inPeriod);
+  return { oneTime, housing };
 }
 
 /**
- * " Plus $389.00 one-time, not counted." for a question about all regular spending in a period that
- * also had one-time purchases. Nothing when the question is narrowed (see oneTimeOfPeriod), or when there were none.
+ * " Plus $389.00 one-time and $1,200.00 housing, not counted." for a question about all regular spending in a period
+ * that also had either. Nothing when the question is narrowed (see setApartOfPeriod), or when there were none.
  */
-function plusOneTime(context, scope) {
-  const oneTime = oneTimeOfPeriod(context, scope);
-  return oneTime > 0.004 ? ` Plus ${formatMoney(oneTime)} one-time, not counted.` : '';
+function plusSetApart(context, scope) {
+  const { oneTime, housing } = setApartOfPeriod(context, scope);
+  const phrase = setApartPhrase(oneTime, housing, formatMoney);
+  return phrase ? ` Plus ${phrase}, not counted.` : '';
 }
 
 /* ---------- one-time: "how much one-time this month?" ---------- */
@@ -1880,8 +1894,8 @@ function answerShow(context) {
   const when = whenWords(scope.period, parsed.weekdayFilter);
 
   const headline = transactions.length
-    ? `${countOf(transactions.length, 'transaction')}${where}${when}, ${formatMoney(spent)} in total.${plusOneTime(context, scope)}`
-    : `No transactions${where}${when}.${plusOneTime(context, scope)}`;
+    ? `${countOf(transactions.length, 'transaction')}${where}${when}, ${formatMoney(spent)} in total.${plusSetApart(context, scope)}`
+    : `No transactions${where}${when}.${plusSetApart(context, scope)}`;
   return {
     headline,
     understood: understoodList(INTENT_LABELS.show, parsed.subjects, [scope.period], parsed.weekdayFilter),
@@ -1997,7 +2011,7 @@ function answerAverage(context) {
     : [];
 
   return {
-    headline: `You spend about ${formatMoney(average)} a ${unit}${where}${when}, averaged over ${over}.${plusOneTime(context, scope)}`,
+    headline: `You spend about ${formatMoney(average)} a ${unit}${where}${when}, averaged over ${over}.${plusSetApart(context, scope)}`,
     rows: [
       { label: 'Spent in total', value: formatMoney(spent) },
       { label: unit === 'week' ? 'Weeks averaged over' : 'Days averaged over', value: unit === 'week' ? String(weeks) : String(dayCount) },
@@ -2051,7 +2065,7 @@ function averagePerWholeMonths(context, scope, unit) {
   if (unit === 'year') notes.push('A yearly figure here is the monthly average times 12.');
 
   return {
-    headline: `You spend about ${formatMoney(average)} a ${unit}${where}${when}, averaged over ${countOf(whole.length, 'whole month')} (${monthNames}).${plusOneTime(context, range)}`,
+    headline: `You spend about ${formatMoney(average)} a ${unit}${where}${when}, averaged over ${countOf(whole.length, 'whole month')} (${monthNames}).${plusSetApart(context, range)}`,
     rows: [
       { label: 'Spent in those months', value: formatMoney(spent) },
       { label: 'Whole months averaged over', value: String(whole.length) },
@@ -2173,7 +2187,7 @@ function answerTop(context) {
     const byCategory = new Map();
     for (const transaction of transactions) {
       for (const part of transaction.parts) {
-        if (!isSpendingKind(part.kind) || !partIsWanted(transaction, part, parsed.subjects)) continue;
+        if (!isAskedSpending(transaction, part, parsed.subjects) || !partIsWanted(transaction, part, parsed.subjects)) continue;
         byCategory.set(part.category, (byCategory.get(part.category) || 0) + -part.amount);
       }
     }
@@ -2198,7 +2212,7 @@ function answerTop(context) {
   }));
   const extraNote = parsed.options.topKind ? '' : ' Ask for “top merchants” to see places instead.';
   return {
-    headline: `${verb} the most ${preposition} ${leader.label}${where}${soFar(scope)}${when}: ${formatMoney(leader.amount)}, ${share}% of the ${formatMoney(total)} in all.${plusOneTime(context, scope)}`,
+    headline: `${verb} the most ${preposition} ${leader.label}${where}${soFar(scope)}${when}: ${formatMoney(leader.amount)}, ${share}% of the ${formatMoney(total)} in all.${plusSetApart(context, scope)}`,
     rows,
     understood,
     note: `${notesFor(context, scope)}${entries.length > rowCount ? ` Showing the top ${rowCount} of ${entries.length}.` : ''}${extraNote}`.trim(),
@@ -2264,7 +2278,7 @@ function answerCompare(context) {
   } else {
     headline = `You spent ${formatMoney(first.spent)}${where} ${first.phrase} and ${formatMoney(second.spent)} ${second.phrase}${periodWords}${days}: ${difference.text} ${second.phrase} than ${first.phrase}.`;
   }
-  if (comparingPeriods) headline += plusOneTimeInBoth(context, first, second);
+  if (comparingPeriods) headline += plusSetApartInBoth(context, first, second);
 
   const rows = [
     { label: capitalize(first.name), value: formatMoney(first.spent) },
@@ -2310,13 +2324,21 @@ function answerCompare(context) {
 /**
  * " Plus $389.00 one-time in March and $0.00 in April, not counted." under a comparison of two periods,
  * when either had one-time purchases (a period with none is still named, so the sentence is easy to read).
+ * Housing gets the same, joined with "and": " Plus $389.00 one-time in March and $0.00 in April, and $1,200.00
+ * housing in March and $1,200.00 in April, not counted."
  */
-function plusOneTimeInBoth(context, first, second) {
-  // Refunds can outweigh one-time purchases in a period; that period adds nothing one-time, not a negative amount.
-  const oneTimeFirst = Math.max(oneTimeOfPeriod(context, first.scope), 0);
-  const oneTimeSecond = Math.max(oneTimeOfPeriod(context, second.scope), 0);
-  if (oneTimeFirst < 0.004 && oneTimeSecond < 0.004) return '';
-  return ` Plus ${formatMoney(oneTimeFirst)} one-time ${first.phrase} and ${formatMoney(oneTimeSecond)} ${second.phrase}, not counted.`;
+function plusSetApartInBoth(context, first, second) {
+  const firstAmounts = setApartOfPeriod(context, first.scope);
+  const secondAmounts = setApartOfPeriod(context, second.scope);
+  // Refunds can outweigh them in a period; that period adds nothing, not a negative amount.
+  const inBoth = (word, amountFirst, amountSecond) => {
+    const firstAmount = Math.max(amountFirst, 0);
+    const secondAmount = Math.max(amountSecond, 0);
+    if (firstAmount < 0.004 && secondAmount < 0.004) return '';
+    return `${formatMoney(firstAmount)} ${word} ${first.phrase} and ${formatMoney(secondAmount)} ${second.phrase}`;
+  };
+  const parts = [inBoth('one-time', firstAmounts.oneTime, secondAmounts.oneTime), inBoth('housing', firstAmounts.housing, secondAmounts.housing)].filter(Boolean);
+  return parts.length ? ` Plus ${parts.join(', and ')}, not counted.` : '';
 }
 
 /* ---------- money in, invested, saved ---------- */
@@ -2404,8 +2426,8 @@ function answerSaved(context) {
 
   let headline;
   const left = formatMoney(Math.abs(totals.net));
-  // "Went out" is everything: one-time purchases are money out too, so the sum adds up.
-  const wentOut = formatMoney(totals.spent + totals.oneTime);
+  // "Went out" is everything: one-time purchases and housing are money out too, so the sum adds up.
+  const wentOut = formatMoney(totals.spent + totals.oneTime + totals.housing);
   if (parsed.options.yesNo) {
     headline = totals.net < 0
       ? `Yes. You spent ${left} more than came in${when}.`
@@ -2422,6 +2444,7 @@ function answerSaved(context) {
       { label: 'Money in', value: formatMoney(totals.moneyIn) },
       { label: 'Spending', value: formatMoney(totals.spent) },
       ...(totals.oneTime > 0.004 ? [{ label: 'One-time', value: formatMoney(totals.oneTime) }] : []),
+      ...(totals.housing > 0.004 ? [{ label: 'Housing', value: formatMoney(totals.housing) }] : []),
       { label: totals.net >= 0 ? 'Left over' : 'Short by', value: left },
     ],
     understood: understoodList(INTENT_LABELS.saved, [], [scope.period], null),
@@ -2429,10 +2452,13 @@ function answerSaved(context) {
   };
 }
 
-/** The explanation under a "saved / left over" answer. One-time purchases are in it, and it says so. */
+/** The explanation under a "saved / left over" answer. One-time purchases and housing are in it, and it says so. */
 function savedNote(totals) {
-  const oneTimeSentence = totals.oneTime > 0.004 ? ' One-time purchases count here too.' : '';
-  return `“Saved” here means money in minus spending.${oneTimeSentence} Tuition passed through, transfers between your accounts and money moved to investments aren’t counted either way.`;
+  let setApartSentence = '';
+  if (totals.oneTime > 0.004 && totals.housing > 0.004) setApartSentence = ' One-time purchases and housing count here too.';
+  else if (totals.oneTime > 0.004) setApartSentence = ' One-time purchases count here too.';
+  else if (totals.housing > 0.004) setApartSentence = ' Housing counts here too.';
+  return `“Saved” here means money in minus spending.${setApartSentence} Tuition passed through, transfers between your accounts and money moved to investments aren’t counted either way.`;
 }
 
 /* ---------- spendable, subscriptions, budget ---------- */

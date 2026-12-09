@@ -2,6 +2,7 @@
 
 import { escapeHtml } from '../core/dom.js';
 import { countOf, formatBalance, formatMoney, formatMonthAndYear, formatShortDate, formatTimeAgo, formatTimestamp } from '../core/format.js';
+import { currentSettings } from '../data/settings.js';
 import { cardCoverage } from '../finance/card.js';
 import { movesBetweenAccounts } from '../finance/moves.js';
 import { amountOwed, cashIn, spendableMoney } from '../finance/spendable.js';
@@ -134,6 +135,7 @@ function dataAndSyncCard(database) {
       <dt>Transactions</dt><dd>${database.transactions.length} across ${countOf(database.months.length, 'month')}</dd>
       <dt>Notifications</dt><dd>${notificationsSetting(isDemo)}</dd>
       <dt>Saving changes</dt><dd>${savingChangesSetting(isDemo)}</dd>
+      <dt>Housing</dt><dd>${housingSetting()}</dd>
     </dl>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px">
       <button class="btn small" data-action="sync">${ICONS.sync}Sync now</button>
@@ -161,6 +163,21 @@ function savingChangesSetting(isDemo) {
     ? 'Changes you make are saved to your FinTrack folder in Drive, and the nightly sync applies them.'
     : 'Off. Changes you make still show here, and are saved to your Drive once you allow it. FinTrack can only add files to its own folder and change those files; it can’t see anything new or touch your database.';
   return `<div class="setting-row"><span>${isOn ? 'On' : 'Off'}</span>${button}</div>`
+    + `<p class="small-print setting-note">${explanation}</p>`;
+}
+
+/**
+ * Housing: whether rent and other housing costs count as regular spending. Off (the default) shows them beside
+ * your spending, so one big rent payment doesn't swamp your everyday habits. The switch changes every page at once
+ * (data/settings.js, 'toggle-housing-regular').
+ */
+function housingSetting() {
+  const countsAsRegular = currentSettings().housingIsRegular;
+  const explanation = countsAsRegular
+    ? 'On: housing counts like any other spending.'
+    : 'Off: rent and other housing costs are shown beside your spending, not in it, so they don’t swamp your everyday habits.';
+  return `<div class="setting-row"><span>${countsAsRegular ? 'On' : 'Off'}</span>`
+    + `<button class="btn small" data-action="toggle-housing-regular" type="button" aria-pressed="${countsAsRegular}">Count housing as regular spending</button></div>`
     + `<p class="small-print setting-note">${explanation}</p>`;
 }
 

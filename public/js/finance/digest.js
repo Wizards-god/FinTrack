@@ -5,6 +5,7 @@ import { addDays, countOf, formatMoney, formatShortDate } from '../core/format.j
 import { roundToCents, sumBy } from '../core/math.js';
 import { findAnomalies } from './anomalies.js';
 import { findRecurring, upcomingCharges } from './recurring.js';
+import { setApartPhrase } from './set-apart.js';
 import { biggestPurchase, firstTransactionDate, referenceDate, spendingIn } from './spending.js';
 import { summarizeTransactions } from './totals.js';
 
@@ -19,6 +20,7 @@ const UPCOMING_NAMED = 3; // "Coming up: A, B and C" names three at most, then "
  *   { from, to,
  *     spent, purchaseCount,
  *     oneTime,          one-time purchases of the week (refunds taken off): money out that isn't in `spent`
+ *     housing,          housing set apart from spending, the same way
  *     usualWeek,        average spending of the 4 weeks before, or null with no history to compare
  *     changePercent,    this week against usualWeek, e.g. −12 for 12% less; null without a usualWeek
  *     topCategories,    up to 3: [{ category, group, amount }], biggest first
@@ -50,6 +52,7 @@ export function weeklyDigest(database, { today = referenceDate(database), isDism
     to,
     spent: totals.spent,
     oneTime: totals.oneTime,
+    housing: totals.housing,
     purchaseCount: purchases.length,
     usualWeek,
     changePercent,
@@ -113,8 +116,8 @@ function topCategoriesIn(database, totals) {
 
 /** "You spent $142.10 this week, 12% less than usual." */
 function headlineFor(digest) {
-  // A week whose only purchase was one-time still had purchases, just not regular ones.
-  if (digest.purchaseCount === 0) return digest.oneTime > 0.004 ? 'No regular purchases this week.' : 'No purchases this week.';
+  // A week whose only purchases were one-time or housing still had purchases, just not regular ones.
+  if (digest.purchaseCount === 0) return digest.oneTime > 0.004 || digest.housing > 0.004 ? 'No regular purchases this week.' : 'No purchases this week.';
 
   const spentThisWeek = `You spent ${formatMoney(digest.spent)} this week`;
   if (digest.changePercent == null) return `${spentThisWeek}.`;
@@ -131,7 +134,16 @@ export function oneTimeSentence(digest) {
   return digest.oneTime > 0.004 ? `Plus ${formatMoney(digest.oneTime)} one-time, not counted.` : '';
 }
 
-/** Two to five short sentences: where it went, the biggest purchase, one-time purchases, what's coming up, and anything unusual. */
+/**
+ * "Plus $389.00 one-time and $1,200.00 housing, not counted." Only the parts above zero; empty when there is neither.
+ * `formatAmount` is formatMoney for plain text, or a function that marks each amount for "Hide amounts" on screen.
+ */
+export function setApartSentence(digest, formatAmount = formatMoney) {
+  const phrase = setApartPhrase(digest.oneTime, digest.housing, formatAmount);
+  return phrase ? `Plus ${phrase}, not counted.` : '';
+}
+
+/** Two to five short sentences: where it went, the biggest purchase, one-time and housing, what's coming up, and anything unusual. */
 function linesFor(digest) {
   const lines = [];
 
@@ -145,7 +157,7 @@ function linesFor(digest) {
     lines.push(`Biggest purchase: ${formatMoney(spendingIn(purchase))} at ${purchase.merchant} on ${formatShortDate(purchase.date)}.`);
   }
 
-  if (digest.oneTime > 0.004) lines.push(oneTimeSentence(digest));
+  if (setApartSentence(digest)) lines.push(setApartSentence(digest));
 
   if (digest.upcoming.length) {
     lines.push(`Coming up: ${upcomingText(digest.upcoming)}.`);

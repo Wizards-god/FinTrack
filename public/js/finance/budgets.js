@@ -8,7 +8,9 @@
 // How "how am I doing" works, in plain words:
 //
 // 1. Spent is what the rest of the app calls spending: purchases count, refunds take off, and
-//    transfers, card payments, tuition and investing are left out (see summarizeTransactions).
+//    transfers, card payments, tuition and investing are left out (see summarizeTransactions). So are
+//    one-time purchases and housing set apart from spending, except that a budget on the Housing category
+//    itself still tracks housing (its housing parts are added back to that one row).
 //
 // 2. For the month that's still under way, we also guess where each budget will end up. The total
 //    uses the same forecast as Overview (projectMonthEnd). A category uses the same idea on its own:
@@ -25,7 +27,7 @@
 
 import { addDays, addMonths, countOf, daysInMonth, formatMoney } from '../core/format.js';
 import { roundToCents, sumBy } from '../core/math.js';
-import { isSpendingKind } from './kinds.js';
+import { HOUSING_CATEGORY, isHousingKind, isSpendingKind } from './kinds.js';
 import { projectMonthEnd } from './projection.js';
 import { firstTransactionDate, referenceDate } from './spending.js';
 import { summarizeTransactions } from './totals.js';
@@ -86,7 +88,9 @@ export function budgetProgress(database, budgets, month, { today = referenceDate
   const categoryLimits = limitsOf(budgets);
 
   const categoryRows = Object.entries(categoryLimits).map(([name, limit]) => {
-    const spent = roundToCents(monthTotals.spentByCategory.get(name) || 0);
+    // Housing set apart from spending isn't in spentByCategory, so a budget on the Housing category adds it back.
+    const housingBack = name === HOUSING_CATEGORY ? monthTotals.housing : 0;
+    const spent = roundToCents((monthTotals.spentByCategory.get(name) || 0) + housingBack);
     const projected = isCurrentMonth ? projectedCategoryTotal(database, dailySpending.get(name), spent, today) : null;
     return budgetRow(name, limit, spent, projected, pace);
   });
@@ -99,7 +103,7 @@ export function budgetProgress(database, budgets, month, { today = referenceDate
   for (const name of Object.keys(categoryLimits)) budgetedSpending += monthTotals.spentByCategory.get(name) || 0;
   const unbudgetedSpending = roundToCents(Math.max(0, monthTotals.spent - budgetedSpending));
 
-  return { month, isCurrentMonth, dayOfMonth, daysInMonth: dayCount, paceShare, total, categories: categoryRows, unbudgetedSpending, oneTime: monthTotals.oneTime };
+  return { month, isCurrentMonth, dayOfMonth, daysInMonth: dayCount, paceShare, total, categories: categoryRows, unbudgetedSpending, oneTime: monthTotals.oneTime, housing: monthTotals.housing };
 }
 
 /** The category limits that are real budgets (above zero), as a plain { name: dollars } object. */
@@ -161,7 +165,8 @@ function categoryDailySpending(database, today) {
   for (const transaction of database.transactions) {
     if (transaction.date < oldestDay || transaction.date > today) continue;
     for (const part of transaction.parts) {
-      if (!isSpendingKind(part.kind)) continue;
+      // Housing set apart counts here too: only a budget on the Housing category looks it up.
+      if (!isSpendingKind(part.kind) && !isHousingKind(part.kind)) continue;
       if (!byCategory.has(part.category)) byCategory.set(part.category, new Map());
       const days = byCategory.get(part.category);
       days.set(transaction.date, (days.get(transaction.date) || 0) - part.amount); // a charge is negative in its account

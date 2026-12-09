@@ -15,7 +15,7 @@
 import { addDays, daysBetween, formatMoney, formatShortDate } from '../core/format.js';
 import { groupBy, roundToCents, sumBy } from '../core/math.js';
 import { findRecurring, introChargeIn, isLapsedAsOf } from './recurring.js';
-import { merchantKey, purchasesUpTo, spendingIn } from './spending.js';
+import { housingIn, merchantKey, purchasesUpTo, spendingIn } from './spending.js';
 import { lastCompleteDay } from './streaks.js';
 
 /* -------------------------------------------------------------------------- */
@@ -67,7 +67,8 @@ const CHARGES_PER_YEAR = { 7: 52, 14: 26, 30: 12, 365: 1 };
  *   lapsed        lapsed items you made no decision about ("Probably cancelled": never counted as savings)
  */
 export function subscriptionWatch(database, { today, marks = {}, dismissed = [] }) {
-  const purchasesByMerchant = groupBy(purchasesUpTo(database, today), (purchase) => merchantKey(purchase.transaction.merchant));
+  // Housing set apart from spending is still a charge that comes back each month, so it stays in (as findRecurring does).
+  const purchasesByMerchant = groupBy(purchasesUpTo(database, today, { includeHousing: true }), (purchase) => merchantKey(purchase.transaction.merchant));
   const trials = findTrials(database, purchasesByMerchant);
 
   // findRecurring leaves each trial charge out by itself, so a trial doesn't hide a subscription.
@@ -316,8 +317,8 @@ function chargesAfterMark(charges, mark) {
   });
 }
 
-/** Everything an item has charged in its current run, in dollars. */
+/** Everything an item has charged in its current run, in dollars (housing set apart from spending included). */
 function paidSoFar(database, item) {
   const transactions = item.transactionIds.map((id) => database.transactionsById.get(id)).filter(Boolean);
-  return roundToCents(sumBy(transactions, spendingIn));
+  return roundToCents(sumBy(transactions, (transaction) => spendingIn(transaction) + housingIn(transaction)));
 }

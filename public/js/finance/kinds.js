@@ -26,6 +26,18 @@ export const ONE_TIME_GROUP = 'One-time';
 export const isOneTimeKind = (kind) => kind === ONE_TIME_KIND;
 
 /**
+ * Housing (rent, a deposit, fees) is kept apart from regular spending too, so one big rent payment doesn't swamp
+ * everyday habits. Unlike one-time, it is never stored: a Housing purchase or refund is saved as plain `spend` or
+ * `refund`. When the "count housing as regular spending" setting is off (the default), data/records.js gives those
+ * parts this kind in memory, so every "regular spending" check leaves them out, exactly as it does for one-time.
+ * Like one-time it is NOT an excluded kind: it is still money that left your accounts.
+ */
+export const HOUSING_KIND = 'housing';
+export const HOUSING_CATEGORY = 'Housing'; // the one category that counts as housing (group Living)
+
+export const isHousingKind = (kind) => kind === HOUSING_KIND;
+
+/**
  * The category as shown on a row or in the detail sheet. A one-time purchase says where it came from:
  * "One-time · was Travel" (or just "One-time" when that isn't known).
  */
@@ -45,6 +57,7 @@ export const KIND_DESCRIPTIONS = {
   card_payment: { label: 'Card payment', explain: '<b>Credit card payment.</b> The card charges themselves are the spending, so the payment is left out.' },
   invest: { label: 'Invested', explain: '<b>Moved to investments.</b> Not spending; shown separately as invested.' },
   one_off: { label: 'One-time', explain: 'A <b>one-time</b> purchase: left out of your regular spending and shown on its own.' },
+  housing: { label: 'Housing', explain: '<b>Housing</b>: shown beside your spending, not in it, so it doesn’t swamp your everyday habits. You can change this under Accounts.' },
   void: { label: 'Cancelled', explain: '<b>Cancelled out.</b> A reversal, decline or verification deposit, so it doesn’t count.' },
 };
 

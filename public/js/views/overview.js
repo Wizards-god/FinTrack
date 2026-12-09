@@ -8,7 +8,7 @@ import {
 } from '../core/format.js';
 import { failedEdits } from '../data/failed-edits.js';
 import { currentSettings } from '../data/settings.js';
-import { groupColor, ONE_TIME_CATEGORY } from '../finance/kinds.js';
+import { groupColor, HOUSING_CATEGORY, ONE_TIME_CATEGORY } from '../finance/kinds.js';
 import { projectMonthEnd } from '../finance/projection.js';
 import { spendableMoney } from '../finance/spendable.js';
 import { referenceDate } from '../finance/spending.js';
@@ -59,7 +59,7 @@ export function overviewPage({ database, period, setPeriod }) {
       <section class="card stat">
         <div class="stat-label">Net</div>
         <div class="stat-value num ${totals.net > 0 ? 'positive' : ''}">${formatSignedMoney(totals.net)}</div>
-        <div class="stat-note">${netNote(totals.oneTime)}</div>
+        <div class="stat-note">${netNote(totals.oneTime, totals.housing)}</div>
       </section>
       ${spendableTile(database)}
       ${investedTile(totals)}
@@ -70,7 +70,7 @@ export function overviewPage({ database, period, setPeriod }) {
 
     <section class="card span-7">
       <div class="card-head"><div><h2 class="card-title">Where it went</h2><p class="card-sub">Spending by category${isMonth ? '' : ', all time'}</p></div><a class="card-link" href="/activity">All activity →</a></div>
-      ${categoryBars(categoryRows(database, totals), { total: totals.spent, oneTime: oneTimeRow(totals) })}
+      ${categoryBars(categoryRows(database, totals), { total: totals.spent, apart: setApartRows(totals) })}
     </section>
 
     <section class="card span-5">
@@ -116,25 +116,30 @@ function spentHero(database, period, totals, { today, projection }) {
       <div>
         <div class="hero-label">Spent ${label}</div>
         <div class="hero-value num">${escapeHtml(amount.whole)}<span class="cents">${escapeHtml(amount.cents)}</span></div>
-        ${oneTimeLineHtml(totals)}
+        ${setApartLineHtml(totals)}
       </div>
       <div class="hero-meta">${comparison}${purchases}${perDay}${onPaceHtml(projection)}</div>
     </section>`;
 }
 
 /**
- * "+ $389.00 one-time" under the big number, when there is any: one-time purchases are left out of the
- * number above, so this says they exist. It links to Activity filtered to the One-time category (for the period shown).
+ * "+ $389.00 one-time + $1,200.00 housing" under the big number, when there is any: both are left out of the
+ * number above, so this says they exist. Each links to Activity filtered to its category (for the period shown).
  */
-function oneTimeLineHtml(totals) {
-  if (!(totals.oneTime > 0.004)) return '';
-  return `<a class="one-time-line" href="/activity?cat=${encodeURIComponent(ONE_TIME_CATEGORY)}">+ <span class="num">${formatMoney(totals.oneTime)}</span> one-time</a>`;
+function setApartLineHtml(totals) {
+  const link = (amount, category, word) => `<a class="one-time-line" href="/activity?cat=${encodeURIComponent(category)}">+ <span class="num">${formatMoney(amount)}</span> ${word}</a>`;
+  const lines = [];
+  if (totals.oneTime > 0.004) lines.push(link(totals.oneTime, ONE_TIME_CATEGORY, 'one-time'));
+  if (totals.housing > 0.004) lines.push(link(totals.housing, HOUSING_CATEGORY, 'housing'));
+  return lines.length ? `<div class="apart-lines">${lines.join('')}</div>` : '';
 }
 
-/** The separate One-time row under "Where it went" (null when there is nothing one-time). */
-function oneTimeRow(totals) {
-  if (!(totals.oneTime > 0.004)) return null;
-  return { label: ONE_TIME_CATEGORY, value: totals.oneTime, href: `/activity?cat=${encodeURIComponent(ONE_TIME_CATEGORY)}` };
+/** The separate One-time and Housing rows under "Where it went" (none when there is nothing set apart). */
+function setApartRows(totals) {
+  const rows = [];
+  if (totals.oneTime > 0.004) rows.push({ label: ONE_TIME_CATEGORY, value: totals.oneTime, href: `/activity?cat=${encodeURIComponent(ONE_TIME_CATEGORY)}` });
+  if (totals.housing > 0.004) rows.push({ label: HOUSING_CATEGORY, value: totals.housing, href: `/activity?cat=${encodeURIComponent(HOUSING_CATEGORY)}` });
+  return rows;
 }
 
 /** "↓ $42.10 (18%) vs September by day 16": green when you've spent less than last month had by now. */

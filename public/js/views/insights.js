@@ -11,7 +11,7 @@ import { addDays, addMonths, countOf, formatMoney, formatMonthName, formatShortD
 import { sumBy } from '../core/math.js';
 import { findAnomalies, UNUSUAL_WINDOW_DAYS } from '../finance/anomalies.js';
 import { compareHref } from '../finance/compare.js';
-import { oneTimeSentence, weeklyDigest } from '../finance/digest.js';
+import { setApartSentence, weeklyDigest } from '../finance/digest.js';
 import { allowedCategoryKinds } from '../data/records.js';
 import { groupColor, ONE_TIME_KIND } from '../finance/kinds.js';
 import { merchantHref } from '../finance/merchants.js';
@@ -196,9 +196,9 @@ function thisWeekCard(database, digest, { isAlone }) {
     usualWeekNote = `<p class="small-print insight-note">A usual week, the average of the 4 before this one, comes to ${usualWeek}.</p>`;
   }
 
-  // One-time purchases aren't in the headline's number, so a sentence under it says they exist.
-  const oneTimeNote = oneTimeSentence(digest)
-    ? `<p class="small-print insight-note">${escapeHtmlMarkingAmounts(oneTimeSentence(digest))}</p>` : '';
+  // One-time purchases and housing aren't in the headline's number, so a sentence under it says they exist.
+  const oneTimeNote = setApartSentence(digest)
+    ? `<p class="small-print insight-note">${escapeHtmlMarkingAmounts(setApartSentence(digest))}</p>` : '';
 
   return `<section class="card ${isAlone ? 'span-12' : 'span-7'}">
       ${cardHeadHtml('This week', `${escapeHtml(range)}${comparedWith}`)}
@@ -581,7 +581,7 @@ function weekdayBarsHtml(weekdays) {
 
 /**
  * Regular spending semester by semester, newest first (finance/semesters.js has where each one starts
- * and ends): what it came to, per day (so far, for the one under way), and any one-time purchases on
+ * and ends): what it came to, per day (so far, for the one under way), and any one-time purchases and housing on
  * their own. A semester with one before it that has data links to Compare, that one against this one.
  * Nothing when there are no transactions.
  */
@@ -589,7 +589,7 @@ function semesterCard(database) {
   const semesters = semesterSummaries(database);
   if (!semesters.length) return '';
 
-  const head = cardHeadHtml('By semester', 'Regular spending each semester and summer · one-time purchases apart');
+  const head = cardHeadHtml('By semester', 'Regular spending each semester and summer · one-time purchases and housing apart');
   const canCompare = semesters.some((row) => row.previousKey);
   const tapNote = canCompare ? ' Tap one to compare it with the one before it.' : '';
   return `<section class="card span-6">${head}
@@ -610,6 +610,7 @@ function semesterRowHtml(row) {
     details.push(`<span class="num">${formatMoney(row.spentPerDay)}</span> a day over ${countOf(row.dayCount, 'day')}`);
   }
   if (row.totals.oneTime > 0.004) details.push(`+ <span class="num">${formatMoney(row.totals.oneTime)}</span> one-time`);
+  if (row.totals.housing > 0.004) details.push(`+ <span class="num">${formatMoney(row.totals.housing)}</span> housing`);
   const previous = row.previousKey ? semesterFromKey(row.previousKey) : null;
   if (previous) details.push(`compare with ${escapeHtml(previous.label)}`);
 

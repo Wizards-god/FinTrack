@@ -231,6 +231,14 @@ export function pluralWord(count, singular) {
   return count === 1 ? singular : `${singular}s`;
 }
 
+/** formatOrdinal(1) → "1st", formatOrdinal(22) → "22nd", formatOrdinal(11) → "11th" */
+export function formatOrdinal(number) {
+  const lastTwoDigits = number % 100;
+  if (lastTwoDigits >= 11 && lastTwoDigits <= 13) return `${number}th`; // eleventh, twelfth, thirteenth
+  const suffix = { 1: 'st', 2: 'nd', 3: 'rd' }[number % 10] || 'th';
+  return `${number}${suffix}`;
+}
+
 /** countOf(3, "purchase") → "3 purchases" */
 export function countOf(count, singular) {
   return `${count} ${pluralWord(count, singular)}`;

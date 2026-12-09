@@ -8,22 +8,25 @@
 // −45.00 on Demo Checking means money left checking; +45.00 on the card means the card got paid.
 
 import { roundToCents } from '../core/math.js';
-import { EXCLUDED_KINDS, ONE_TIME_CATEGORY, ONE_TIME_GROUP, ONE_TIME_KIND } from '../finance/kinds.js';
+import { EXCLUDED_KINDS, HOUSING_CATEGORY, HOUSING_KIND, isSpendingKind, ONE_TIME_CATEGORY, ONE_TIME_GROUP, ONE_TIME_KIND } from '../finance/kinds.js';
 
 /**
  * Turns the raw files (as assembled by database.js) into the database every page works with.
  * @param raw  { meta, txns, source, fetchedAt, folderId? }
+ * @param options.housingIsRegular  the "count housing as regular spending" setting (data/settings.js). Off (the
+ *        default): housing purchases and refunds are set apart from regular spending, see toParts.
  */
-export function buildDatabase(raw) {
+export function buildDatabase(raw, { housingIsRegular = false } = {}) {
   const meta = raw.meta;
   const categories = new Map(categoriesWithOneTime(meta.categories).map((category) => [category.name, category]));
   const accounts = new Map((meta.accounts || []).map((rawAccount) => [rawAccount.id, toAccount(rawAccount)]));
 
-  const transactions = raw.txns.map((rawTransaction) => toTransaction(rawTransaction, categories, accounts));
+  const transactions = raw.txns.map((rawTransaction) => toTransaction(rawTransaction, categories, accounts, housingIsRegular));
   transactions.sort(newestFirst);
 
   return {
     source: raw.source, // 'drive', 'demo' or 'local'
+    housingIsRegular, // true: housing counts as regular spending; false: it is set apart (kind 'housing' on its parts)
     fetchedAt: raw.fetchedAt, // when this device downloaded it
     folderId: raw.folderId || '', // the Drive folder it came from
     ownerName: meta.owner || '',
@@ -79,7 +82,7 @@ export function allowedCategoryKinds(transaction) {
   return [];
 }
 
-function toTransaction(raw, categories, accounts) {
+function toTransaction(raw, categories, accounts, housingIsRegular) {
   const transaction = {
     id: raw.id,
     accountId: raw.acct,
@@ -109,9 +112,10 @@ function toTransaction(raw, categories, accounts) {
   // Totals work on "parts": the split if there is one, otherwise the whole transaction as one part.
   // Split amounts are stored as plain sizes, so each part takes the sign of the transaction.
   const sign = Math.sign(transaction.amount) || 1;
-  transaction.parts = transaction.split
+  transaction.parts = (transaction.split
     ? transaction.split.map((part) => ({ kind: part.kind, category: part.category, amount: roundToCents(Math.abs(part.amount) * sign) }))
-    : [{ kind: transaction.kind, category: transaction.category, amount: transaction.amount }];
+    : [{ kind: transaction.kind, category: transaction.category, amount: transaction.amount }]
+  ).map((part) => withHousingKind(part, housingIsRegular));
 
   transaction.isExcluded = transaction.parts.every((part) => EXCLUDED_KINDS.has(part.kind));
   transaction.group = categories.get(transaction.category)?.group || (EXCLUDED_KINDS.has(transaction.kind) ? 'Excluded' : 'Other');
@@ -128,6 +132,18 @@ function toTransaction(raw, categories, accounts) {
   ].filter(Boolean).join(' ').toLowerCase();
 
   return transaction;
+}
+
+/**
+ * The one place that sets housing apart. A Housing purchase or refund part (stored as `spend` or `refund`) gets the
+ * kind `housing` in memory unless housing counts as regular spending, so every check for regular spending leaves
+ * it out on its own. `storedKind` keeps what is really saved, for the CSV export; the transaction's own `kind`
+ * is never changed, so edits (moving it to another category, splitting, one-time) always see the saved kind.
+ * This runs again on every rebuild, so a new category or a flipped setting takes effect straight away.
+ */
+function withHousingKind(part, housingIsRegular) {
+  const isHousing = !housingIsRegular && part.category === HOUSING_CATEGORY && isSpendingKind(part.kind);
+  return { ...part, kind: isHousing ? HOUSING_KIND : part.kind, storedKind: part.kind };
 }
 
 function newestFirst(a, b) {

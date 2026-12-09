@@ -143,7 +143,7 @@ The app is published but unverified, so no Google verification is needed. You're
 **Turn it on in FinTrack:** open **Accounts → Saving changes → Allow**, or just try to save something and the app asks. Google shows a short consent screen once. If an old sign-in doesn't have the new permission yet, you're sent through it once and come straight back.
 
 **What gets written:**
-- `FinTrack/Database/app-settings.json`: budgets, items marked as fine, saved searches.
+- `FinTrack/Database/app-settings.json`: budgets, items marked as fine, saved searches, the housing switch.
 - A small text file in `FinTrack` for each edit (`FinTrack app - Oct 16 Campus Burrito.txt`). The nightly sync applies it (step 3e of the runbook) and moves it to `Processed`. Until then the app shows the edit as waiting, and **Undo** moves the file to Drive's trash.
 
 **If something goes wrong:** with no permission, the edit is applied on your device and sent after you allow saving. If the consent screen says the app isn't allowed that scope, the scope in step 3 wasn't saved; repeat it.
