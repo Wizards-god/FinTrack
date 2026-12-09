@@ -60,9 +60,12 @@ export function otherTransaction(id, date, merchant, amount, kind, category, ext
  * `categories` can be given to leave the demo's out, e.g. a list without the One-time category (as the nightly sync's
  * meta.json still is until it learns about one-time purchases), which the website then adds itself.
  *
- * Returns { name, today, meta, txns, database }. Use madeUpInput() for the part that is saved with the answers.
+ * `housingIsRegular` is the "count housing as regular spending" setting the database is built with: off (the
+ * default) sets Housing apart from regular spending, on counts it as the website always used to.
+ *
+ * Returns { name, today, meta, txns, housingIsRegular, database }. Use madeUpInput() for the part that is saved with the answers.
  */
-export async function madeUpDatabase(name, txns, { today = DEFAULT_TODAY, categories = DEMO_META.categories, accounts = DEMO_META.accounts, card } = {}) {
+export async function madeUpDatabase(name, txns, { today = DEFAULT_TODAY, categories = DEMO_META.categories, accounts = DEMO_META.accounts, card, housingIsRegular = false } = {}) {
   const { buildDatabase } = await importWebModule('data/records.js');
   const meta = {
     schema: 1,
@@ -74,11 +77,11 @@ export async function madeUpDatabase(name, txns, { today = DEFAULT_TODAY, catego
     months: [],
     ...(card ? { card } : {}),
   };
-  const database = buildDatabase({ meta, txns, source: 'demo', fetchedAt: '2026-10-16T08:00:00Z' });
-  return { name, today, meta, txns, database };
+  const database = buildDatabase({ meta, txns, source: 'demo', fetchedAt: '2026-10-16T08:00:00Z' }, { housingIsRegular });
+  return { name, today, meta, txns, housingIsRegular, database };
 }
 
-/** What the Kotlin test needs to rebuild the same database: its name, its "today", and the raw meta and transactions. */
+/** What the Kotlin test needs to rebuild the same database: its name, its "today", the raw meta and transactions, and the housing setting. */
 export function madeUpInput(made) {
-  return { name: made.name, today: made.today, meta: made.meta, txns: made.txns };
+  return { name: made.name, today: made.today, meta: made.meta, txns: made.txns, housingIsRegular: made.housingIsRegular };
 }

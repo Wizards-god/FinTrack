@@ -108,6 +108,8 @@ data class BudgetProgress(
     val unbudgetedSpending: Double,
     /** One-time purchases that month: they are not counted against any budget, so the card shows them beside the total. */
     val oneTime: Double,
+    /** Housing set apart from spending that month: not in "All spending" either, shown the same way. */
+    val housing: Double,
 )
 
 /** How far into the month we are, which decides whether a budget is "ahead of pace". */
@@ -146,7 +148,9 @@ fun budgetProgress(database: Database, budgets: Budgets, month: YearMonth, today
 
     val categoryRows = mutableListOf<BudgetRow>()
     for ((name, limit) in categoryLimits) {
-        val spent = roundToCents(monthTotals.spentByCategory[name] ?: 0.0)
+        // Housing set apart from spending isn't in spentByCategory, so a budget on the Housing category adds it back.
+        val housingBack = if (name == HOUSING_CATEGORY) monthTotals.housing else 0.0
+        val spent = roundToCents((monthTotals.spentByCategory[name] ?: 0.0) + housingBack)
         val projected = if (isCurrentMonth) projectedCategoryTotal(database, dailySpending[name], spent, today) else null
         categoryRows.add(budgetRow(name, limit, spent, projected, pace))
     }
@@ -169,6 +173,7 @@ fun budgetProgress(database: Database, budgets: Budgets, month: YearMonth, today
         categories = sortedCategoryRows,
         unbudgetedSpending = unbudgetedSpending,
         oneTime = monthTotals.oneTime,
+        housing = monthTotals.housing,
     )
 }
 
@@ -242,7 +247,8 @@ private fun categoryDailySpending(database: Database, today: LocalDate): Map<Str
     for (transaction in database.transactions) {
         if (transaction.date < oldestDay || transaction.date > today) continue
         for (part in transaction.parts) {
-            if (!part.kind.isSpending) continue
+            // Housing set apart counts here too: only a budget on the Housing category looks it up.
+            if (!part.kind.isSpending && !part.kind.isHousing) continue
             val days = byCategory.getOrPut(part.category) { LinkedHashMap() }
             days[transaction.date] = (days[transaction.date] ?: 0.0) - part.amount // a charge is negative in its account
         }

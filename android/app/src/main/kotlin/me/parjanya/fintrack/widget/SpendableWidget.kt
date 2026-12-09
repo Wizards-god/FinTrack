@@ -38,6 +38,9 @@ private val TALL_ENOUGH_FOR_THREE_LINES = 100.dp
 /** Taller than this, there is room for a fourth line: this month's one-time purchases under what was spent. */
 private val TALL_ENOUGH_FOR_ONE_TIME_LINE = 130.dp
 
+/** Each further line (housing, when it can't sit beside the one-time line) needs about this much more height. */
+private val HEIGHT_PER_EXTRA_LINE = 16.dp
+
 /** The figures the widget shows, worked out before drawing. */
 private data class SpendableFigures(
     val spendable: String,
@@ -46,6 +49,8 @@ private data class SpendableFigures(
     val spent: String,
     /** "+ $389.00 one-time", or null when this month has no one-time purchases. */
     val oneTime: String?,
+    /** "+ $1,200.00 housing", or null when this month has no housing set apart. */
+    val housing: String?,
 )
 
 class SpendableWidget : GlanceAppWidget() {
@@ -64,6 +69,7 @@ class SpendableWidget : GlanceAppWidget() {
                 spentLabel = "Spent in ${formatMonthName(month)}",
                 spent = input.amount(formatMoney(totals.spent)),
                 oneTime = if (totals.oneTime > 0.004) "+ ${input.amount(formatMoney(totals.oneTime))} one-time" else null,
+                housing = if (totals.housing > 0.004) "+ ${input.amount(formatMoney(totals.housing))} housing" else null,
             )
         }
 
@@ -93,9 +99,11 @@ private fun SpendableContent(figures: SpendableFigures, palette: WidgetPalette, 
         Text(text = figures.spendable, style = bigNumberStyle, maxLines = 1)
         Spacer(GlanceModifier.height(4.dp))
         Text(text = "${figures.spentLabel} · ${figures.spent}", style = noteStyle(palette.muted), maxLines = 1)
-        // One-time purchases aren't in "Spent", so a quiet line says they exist, when the widget is tall enough for it.
-        if (figures.oneTime != null && LocalSize.current.height >= TALL_ENOUGH_FOR_ONE_TIME_LINE) {
-            Text(text = figures.oneTime, style = noteStyle(palette.muted), maxLines = 1)
+        // One-time purchases and housing aren't in "Spent", so quiet lines say they exist, as many as the height has room for.
+        val size = LocalSize.current
+        val room = if (size.height >= TALL_ENOUGH_FOR_ONE_TIME_LINE) 1 + ((size.height - TALL_ENOUGH_FOR_ONE_TIME_LINE) / HEIGHT_PER_EXTRA_LINE).toInt() else 0
+        for (line in setApartWidgetLines(figures.oneTime, figures.housing, size.width, room)) {
+            Text(text = line, style = noteStyle(palette.muted), maxLines = 1)
         }
     } else {
         // One cell tall: Spendable at the left, this month's spending at the right.

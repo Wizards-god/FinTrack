@@ -172,8 +172,9 @@ fun findRecurring(database: Database, today: LocalDate): List<RecurringCharge> {
     val historyStart = firstTransactionDate(database) ?: today
     val recurring = mutableListOf<RecurringCharge>()
 
-    // Each merchant's purchases, oldest first (groupBy keeps the order they come in).
-    val purchasesByMerchant = purchasesUpTo(database, today).groupBy { purchase -> merchantKey(purchase.transaction.merchant) }
+    // Each merchant's purchases, oldest first (groupBy keeps the order they come in). Housing set apart from
+    // spending is included: rent is the most regular bill there is, and the forecast must still see it.
+    val purchasesByMerchant = purchasesUpTo(database, today, includeHousing = true).groupBy { purchase -> merchantKey(purchase.transaction.merchant) }
     for (charges in purchasesByMerchant.values) {
         val item = recurringChargeFrom(database, charges, today, historyStart)
         if (item != null) recurring.add(item)
@@ -526,11 +527,11 @@ private fun daysBetween(from: LocalDate, to: LocalDate): Int = ChronoUnit.DAYS.b
 private fun isLastDayOfItsMonth(date: LocalDate): Boolean = date.dayOfMonth == date.lengthOfMonth()
 
 /**
- * `day` of the month, `count` months later (the same day as `date` unless given):
+ * `day` of the month, `count` months later (the same day as `date` unless given). Used by Rent.kt too:
  * addCalendarMonths(2026-10-05, 1) → 2026-11-05, addCalendarMonths(2026-02-28, 1, 31) → 2026-03-31.
  * A day the target month doesn't have moves back to its last day: Jan 31 + 1 month → Feb 28.
  */
-private fun addCalendarMonths(date: LocalDate, count: Int, day: Int = date.dayOfMonth): LocalDate {
+internal fun addCalendarMonths(date: LocalDate, count: Int, day: Int = date.dayOfMonth): LocalDate {
     val targetMonth = YearMonth.from(date).plusMonths(count.toLong())
     return targetMonth.atDay(minOf(day, targetMonth.lengthOfMonth()))
 }

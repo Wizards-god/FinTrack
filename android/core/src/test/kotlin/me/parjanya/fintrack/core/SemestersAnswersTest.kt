@@ -125,6 +125,7 @@ class SemestersAnswersTest {
         val totals = expected.obj("totals")
         assertAmount("$label spent", totals.number("spent"), row.totals.spent)
         assertAmount("$label oneTime", totals.number("oneTime"), row.totals.oneTime)
+        assertAmount("$label housing", totals.number("housing"), row.totals.housing)
         assertEquals("$label oneTimeCount", totals.whole("oneTimeCount"), row.totals.oneTimeCount)
         assertAmount("$label moneyIn", totals.number("moneyIn"), row.totals.moneyIn)
         assertAmount("$label familySupport", totals.number("familySupport"), row.totals.familySupport)

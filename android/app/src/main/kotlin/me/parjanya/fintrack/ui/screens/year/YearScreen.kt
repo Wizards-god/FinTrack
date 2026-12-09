@@ -64,7 +64,7 @@ import me.parjanya.fintrack.ui.components.Chip
 import me.parjanya.fintrack.ui.components.EmptyState
 import me.parjanya.fintrack.ui.components.FinTrackScreen
 import me.parjanya.fintrack.ui.components.FlagPill
-import me.parjanya.fintrack.ui.components.OneTimeLine
+import me.parjanya.fintrack.ui.components.SetApartLines
 import me.parjanya.fintrack.ui.components.RowDivider
 import me.parjanya.fintrack.ui.components.SentencePart
 import me.parjanya.fintrack.ui.components.SentenceWithAmounts
@@ -223,8 +223,8 @@ private fun HeroCard(review: YearReview) {
             Text(text = amount.cents, style = type.heroCents, color = colors.muted, modifier = Modifier.alignByBaseline())
         }
 
-        // One-time purchases are left out of the number above, so this says they exist.
-        if (review.oneTime > 0.004) OneTimeLine(amount = review.oneTime, modifier = Modifier.padding(top = 4.dp))
+        // One-time purchases and housing are left out of the number above, so this says they exist.
+        SetApartLines(oneTime = review.oneTime, housing = review.housing, modifier = Modifier.padding(top = 4.dp))
 
         Spacer(Modifier.height(16.dp))
 
@@ -264,7 +264,7 @@ private fun StatTiles(review: YearReview) {
                 label = "Left over",
                 value = formatSignedMoney(review.net),
                 isAmount = true,
-                note = netNote(review.oneTime),
+                note = netNote(review.oneTime, review.housing),
                 valueColor = if (review.net > 0) colors.positive else colors.text,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )

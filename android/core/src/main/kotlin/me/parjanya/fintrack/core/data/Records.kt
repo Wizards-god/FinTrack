@@ -41,6 +41,11 @@ data class Database(
     val pendingChangeList: List<PendingChangeListEntry> = emptyList(),
     /** The inbox files the nightly sync has handled and how each went; the refused ones become "Couldn't apply" (FailedEdits.kt). */
     val processed: List<ProcessedFile> = emptyList(),
+    /**
+     * True when housing counts as regular spending (the "Count housing as regular spending" setting). Off, the
+     * default: Housing purchases and refunds carry the kind HOUSING in memory and are kept apart from spending.
+     */
+    val housingIsRegular: Boolean = false,
 ) {
     /** An account's name, or the name of an outside place like a brokerage, or at worst its raw id. */
     fun accountName(accountId: String): String {
@@ -73,6 +78,12 @@ enum class Kind(val wireName: String) {
 
     /** A one-time purchase: real money out, kept apart from regular spending. See finance/Kinds.kt. */
     ONE_OFF("one_off"),
+
+    /**
+     * Housing set apart from regular spending, like ONE_OFF. Never stored: buildDatabase gives it, in memory only,
+     * to the Housing parts that are saved as SPEND or REFUND. See finance/Kinds.kt.
+     */
+    HOUSING("housing"),
 
     /** A kind this version of the app doesn't know. It counts toward nothing. */
     UNKNOWN("");
@@ -178,11 +189,15 @@ data class Transaction(
     val pendingChanges: List<PendingOnTransaction> = emptyList(),
 )
 
-/** One slice of a transaction as the totals see it. */
+/**
+ * One slice of a transaction as the totals see it. [kind] may be the in-memory HOUSING; [storedKind] is what is
+ * really saved (SPEND or REFUND then), for the CSV export.
+ */
 data class Part(
     val kind: Kind,
     val category: String,
     val amount: Double,
+    val storedKind: Kind = kind,
 )
 
 /** One part of a split as the file stores it: `amount` is a plain size with no sign. */

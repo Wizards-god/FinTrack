@@ -25,6 +25,7 @@ export default async function exportFlowAndMoves() {
           total: diagram.total,
           spent: diagram.spent,
           oneTime: diagram.oneTime,
+          housing: diagram.housing,
           sources: diagram.sources.map((node) => ({ label: node.label, value: node.value, muted: Boolean(node.muted) })),
           uses: diagram.uses.map((node) => ({ label: node.label, value: node.value, muted: Boolean(node.muted), kept: Boolean(node.kept), hatched: Boolean(node.hatched) })),
         },

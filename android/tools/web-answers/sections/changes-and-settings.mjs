@@ -135,6 +135,15 @@ export default async function exportChangesAndSettings() {
     { type: 'set-comparisons', comparisons: null },
     { type: 'from-a-newer-app', anything: true },
     { type: 'set-budgets', budgets: null },
+    // The Accounts switch: only a plain true counts housing as regular spending.
+    { type: 'set-housing-regular', value: true },
+    { type: 'set-budgets', budgets: { total: 500, categories: {} } }, // another change leaves the switch alone
+    { type: 'set-housing-regular', value: 'true' },
+    { type: 'set-housing-regular', value: true },
+    { type: 'set-housing-regular', value: 1 },
+    { type: 'set-housing-regular', value: true },
+    { type: 'set-housing-regular', value: false },
+    { type: 'set-housing-regular' },
   ];
   let current = settings.settingsFor({ appSettings: readDemoJson('app-settings.json'), source: 'answers' });
   const settingsStates = [{ change: null, settings: current }];
@@ -155,7 +164,26 @@ export default async function exportChangesAndSettings() {
     }
   }
 
+  // Settings files as found in Drive (cleaned), and two copies merged (a failed upload once left two): the newer copy
+  // wins for the housing switch, a copy written before the switch existed doesn't have it, and a value that isn't a
+  // plain true or false is not a value.
+  const foundFiles = [null, {}, { housingIsRegular: true }, { housingIsRegular: false }, { housingIsRegular: 'true' }, { housingIsRegular: 1 }, { housingIsRegular: null }];
+  const cleanedFiles = foundFiles.map((found) => ({ found, cleaned: settings.cleanSettings(found) }));
+  const merges = [];
+  for (const older of foundFiles) {
+    for (const newer of foundFiles) {
+      merges.push({ older, newer, merged: settings.mergeSettings(settings.cleanSettings(older), settings.cleanSettings(newer)) });
+    }
+  }
+  merges.push({
+    older: { housingIsRegular: true, budgets: { total: 100, categories: {} } },
+    newer: { budgets: { total: 200, categories: {} } },
+    merged: settings.mergeSettings(settings.cleanSettings({ housingIsRegular: true, budgets: { total: 100, categories: {} } }), settings.cleanSettings({ budgets: { total: 200, categories: {} } })),
+  });
+
   save('changes-and-settings.json', {
+    cleanedFiles,
+    merges,
     allowedKinds,
     pendingChanges,
     changedTransactions,

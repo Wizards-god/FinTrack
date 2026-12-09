@@ -35,7 +35,7 @@ data class FlowNode(
     val muted: Boolean = false,
     /** True only for the Kept block. */
     val kept: Boolean = false,
-    /** True only for One-time: drawn with diagonal stripes so it reads as apart from the regular groups. */
+    /** True only for One-time and Housing: drawn with diagonal stripes so it reads as apart from the regular groups. */
     val hatched: Boolean = false,
 )
 
@@ -44,12 +44,13 @@ data class MoneyFlow(
     val sources: List<FlowNode>,
     val uses: List<FlowNode>,
     val total: Double,
-    /** Regular spending and one-time purchases, for the "spending $X + $Y one-time" line. */
+    /** Regular spending, one-time purchases and housing, for the "spending $X + $Y one-time + $Z housing" line. */
     val spent: Double,
     val oneTime: Double,
+    val housing: Double,
 )
 
-/** Where a block sits among the uses: regular groups first, then One-time, then muted blocks at the bottom. */
+/** Where a block sits among the uses: regular groups first, then One-time and Housing, then muted blocks at the bottom. */
 private fun sortRank(use: FlowNode): Int {
     if (use.muted) return 2
     if (use.hatched) return 1
@@ -57,8 +58,8 @@ private fun sortRank(use: FlowNode): Int {
 }
 
 /**
- * Sources are money in by category. Uses are spending by group, then one-time purchases (hatched, so they
- * read as apart from the regular groups), then investing.
+ * Sources are money in by category. Uses are spending by group, then one-time purchases and housing (hatched, so
+ * they read as apart from the regular groups), then investing.
  * The two sides rarely match, so one extra node balances them:
  *   more came in than went out → "Kept" on the right
  *   more went out than came in → "From your balances" on the left
@@ -80,13 +81,16 @@ fun moneyFlow(database: Database, transactions: List<Transaction>): MoneyFlow {
     if (totals.oneTime > TOO_SMALL_TO_DRAW) {
         uses.add(FlowNode(label = ONE_TIME_GROUP, value = roundToCents(totals.oneTime), paletteSlot = groupPaletteSlot(ONE_TIME_GROUP), hatched = true))
     }
+    if (totals.housing > TOO_SMALL_TO_DRAW) {
+        uses.add(FlowNode(label = HOUSING_CATEGORY, value = roundToCents(totals.housing), paletteSlot = groupPaletteSlot(HOUSING_CATEGORY), hatched = true))
+    }
     if (totals.invested > TOO_SMALL_TO_DRAW) {
         uses.add(FlowNode(label = INVESTED_LABEL, value = totals.invested, muted = true))
     }
 
     // Biggest first. The sorts are stable, so equal values stay in the order they were found.
     val sourcesBiggestFirst = sources.sortedByDescending { source -> source.value }.toMutableList()
-    // Biggest first, but One-time sits after the regular groups and muted nodes (Invested) always sit at the bottom.
+    // Biggest first, but One-time and Housing sit after the regular groups and muted nodes (Invested) always sit at the bottom.
     val usesBiggestFirst = uses
         .sortedWith(compareBy<FlowNode> { use -> sortRank(use) }.thenByDescending { use -> use.value })
         .toMutableList()
@@ -106,5 +110,5 @@ fun moneyFlow(database: Database, transactions: List<Transaction>): MoneyFlow {
         sourcesBiggestFirst.add(FlowNode(label = FROM_YOUR_BALANCES_LABEL, value = roundToCents(totalUsed - totalIn), muted = true))
     }
 
-    return MoneyFlow(sources = sourcesBiggestFirst, uses = usesBiggestFirst, total = maxOf(totalIn, totalUsed), spent = totals.spent, oneTime = totals.oneTime)
+    return MoneyFlow(sources = sourcesBiggestFirst, uses = usesBiggestFirst, total = maxOf(totalIn, totalUsed), spent = totals.spent, oneTime = totals.oneTime, housing = totals.housing)
 }

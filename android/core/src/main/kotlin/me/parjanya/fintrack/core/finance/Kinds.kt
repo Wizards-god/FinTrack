@@ -34,6 +34,18 @@ val Kind.isOneTime: Boolean
     get() = this == Kind.ONE_OFF
 
 /**
+ * Housing (rent, a deposit, fees) is kept apart from regular spending too, so one big rent payment doesn't swamp
+ * everyday habits. Unlike one-time, it is never stored: a Housing purchase or refund is saved as plain SPEND or
+ * REFUND. While the "count housing as regular spending" setting is off (the default), buildDatabase gives those
+ * parts the kind HOUSING in memory, so every "regular spending" check leaves them out, exactly as for one-time.
+ * Like one-time it is NOT an excluded kind: it is still money that left your accounts.
+ */
+const val HOUSING_CATEGORY = "Housing" // the one category that counts as housing (group Living)
+
+val Kind.isHousing: Boolean
+    get() = this == Kind.HOUSING
+
+/**
  * The category as shown on a row or in the detail sheet. A one-time purchase says where it came from:
  * "One-time · was Travel" (or just "One-time" when that isn't known).
  */
@@ -66,6 +78,10 @@ val KIND_DESCRIPTIONS: Map<Kind, KindDescription> = mapOf(
     ),
     Kind.INVEST to KindDescription("Invested", "Moved to investments. Not spending; shown separately as invested."),
     Kind.ONE_OFF to KindDescription("One-time", "A one-time purchase: left out of your regular spending and shown on its own."),
+    Kind.HOUSING to KindDescription(
+        "Housing",
+        "Housing: shown beside your spending, not in it, so it doesn’t swamp your everyday habits. You can change this under Accounts.",
+    ),
     Kind.VOID to KindDescription("Cancelled", "Cancelled out. A reversal, decline or verification deposit, so it doesn't count."),
 )
 

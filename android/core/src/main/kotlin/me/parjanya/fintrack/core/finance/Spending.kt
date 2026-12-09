@@ -44,6 +44,23 @@ fun hasOneTimePart(transaction: Transaction): Boolean {
     return transaction.parts.any { part -> part.kind.isOneTime }
 }
 
+/**
+ * What one transaction added to the housing total, set apart from regular spending (see Kinds.kt): the same
+ * signs as [spendingIn], but only for the parts of kind HOUSING. Always 0 when housing counts as regular spending.
+ */
+fun housingIn(transaction: Transaction): Double {
+    var housing = 0.0
+    for (part in transaction.parts) {
+        if (part.kind.isHousing) housing += -part.amount
+    }
+    return roundToCents(housing)
+}
+
+/** True when at least part of the transaction is housing that is set apart (a purchase or a refund). */
+fun hasHousingPart(transaction: Transaction): Boolean {
+    return transaction.parts.any { part -> part.kind.isHousing }
+}
+
 /** True when at least part of the transaction is a purchase or a refund. */
 fun countsAsSpending(transaction: Transaction): Boolean {
     return transaction.parts.any { part -> part.kind.isSpending }
@@ -58,15 +75,24 @@ data class Purchase(
 /**
  * Every purchase up to `today`, oldest first.
  * Refunds, money in, transfers and cancelled (reversed) charges aren't purchases, so they're left out.
- * One-time purchases are left out too (they're outside regular spending), unless [includeOneTime] is set:
- * the duplicate check wants them, since a flight charged twice matters.
+ * One-time purchases and housing set apart are left out too (they're outside regular spending), unless asked for:
+ * the duplicate check wants both (a flight or the rent charged twice matters), and the recurring-charge
+ * searches want housing (rent comes back every month, so it is one of the bills).
  */
-fun purchasesUpTo(database: Database, today: LocalDate, includeOneTime: Boolean = false): List<Purchase> {
+fun purchasesUpTo(
+    database: Database,
+    today: LocalDate,
+    includeOneTime: Boolean = false,
+    includeHousing: Boolean = false,
+): List<Purchase> {
     val purchases = mutableListOf<Purchase>()
 
     // database.transactions is newest first; walk it backwards so the list comes out oldest first.
     for (transaction in database.transactions.asReversed()) {
-        val amount = if (includeOneTime) roundToCents(spendingIn(transaction) + oneTimeIn(transaction)) else spendingIn(transaction)
+        var amount = spendingIn(transaction)
+        if (includeOneTime) amount += oneTimeIn(transaction)
+        if (includeHousing) amount += housingIn(transaction)
+        amount = roundToCents(amount)
         val isPurchase = amount > 0 && transaction.status != TransactionStatus.REVERSED
         if (isPurchase && transaction.date <= today) purchases.add(Purchase(transaction, amount))
     }

@@ -6,6 +6,7 @@
 // the Kotlin test can build the same data (see MadeUpDatabase.kt in android/core/src/test).
 // Everything here is deterministic: the "random" days come from a small seeded generator.
 
+import { housingDatabases } from './housing-scenarios.mjs';
 import { madeUpDatabase, purchase, refund, moneyIn, oneTimePurchase, otherTransaction } from './made-up-databases.mjs';
 import { loadDemoDatabase } from './lib.mjs';
 
@@ -248,11 +249,15 @@ export async function askDatasets() {
     await madeUpDatabase('across the new year', acrossNewYear(), { today: '2027-02-10' }),
   ];
 
+  // Housing set apart and counted as regular spending, on the histories with a landlord, a returned deposit and a split.
+  const housing = (await housingDatabases()).filter(({ history }) => history.startsWith('rent on the 1st') || history.startsWith('rent paid by card'));
+
   return [
     { name: 'demo', kind: 'demo', size: 'full', made: null, database: demo, today: '2026-10-16', todays: ['2026-10-04', '2026-10-11', '2026-08-31', '2026-11-30', '2027-01-03', '2026-07-20', '2026-07-03', '2026-06-01', '2026-08-01'] },
     { name: 'rich', kind: 'rich', size: 'medium', made: rich, database: rich.database, today: '2026-10-16', todays: ['2026-10-04', '2026-01-01', '2026-03-31', '2026-12-31'] },
     { name: 'rich, a year on', kind: 'rich', size: 'small', made: richLater, database: richLater.database, today: '2027-03-04', todays: [] },
     ...smalls.map((made) => ({ name: made.name, kind: 'small', size: 'small', made, database: made.database, today: made.today, todays: [] })),
+    ...housing.map(({ made }) => ({ name: made.name, kind: 'housing', size: 'medium', made, database: made.database, today: made.today, todays: ['2026-11-12', '2026-12-02'] })),
   ];
 }
 
@@ -458,6 +463,10 @@ function subjectsOf(database, kind) {
       'march madness pizza', 'trader joe’s', 'whole foods', 'sunday brunch club', 'delta', 'Müller Drogerie', 'ben & jerry’s', 'dining out',
       'food', 'groceries', 'travel', 'whey', 'wireless mouse', 'shopping', 'Family Support', 'interest', 'rent',
     ];
+  }
+  if (kind === 'housing') {
+    // A landlord by name, the category in a few spellings, the word people use for it, and the group it sits in.
+    return ['Maple Apartments', 'maple', 'rent', 'housing', 'Housing', 'landlord', 'Living', 'Groceries', 'Dining Out', 'food', 'County Grocer', 'shopping'];
   }
   return [...topMerchants.slice(0, 6), ...categories.slice(0, 4), ...groups.slice(0, 2)];
 }

@@ -8,6 +8,7 @@ import me.parjanya.fintrack.core.data.Database
 import me.parjanya.fintrack.core.data.Kind
 import me.parjanya.fintrack.core.data.Part
 import me.parjanya.fintrack.core.data.Transaction
+import me.parjanya.fintrack.core.finance.isHousing
 import me.parjanya.fintrack.core.finance.isSpending
 import me.parjanya.fintrack.core.finance.merchantKey
 
@@ -149,7 +150,7 @@ internal fun findSubject(words: List<String>, catalog: AskCatalog, database: Dat
     if (wantedText.length >= SHORTEST_WORD_TO_CORRECT) {
         val subject = TextSubject(words)
         val anySpendingMentions = database.transactions.any { transaction ->
-            transaction.parts.any { part -> part.kind.isSpending } && subject.test(transaction, transaction.parts[0])
+            transaction.parts.any { part -> part.kind.isSpending || part.kind.isHousing } && subject.test(transaction, transaction.parts[0])
         }
         if (anySpendingMentions) return subject
     }

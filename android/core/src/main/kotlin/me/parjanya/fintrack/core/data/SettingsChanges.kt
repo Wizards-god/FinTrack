@@ -1,5 +1,5 @@
 // Changing your settings (budgets, items marked as fine, saved searches, subscription decisions,
-// comparisons), and writing them back to app-settings.json. The same as public/js/data/settings.js.
+// comparisons, whether housing counts as regular spending), and writing them back to app-settings.json. The same as public/js/data/settings.js.
 //
 // Every change is a small record ({ type: "set-budgets", … }). It's kept on the phone first and shown
 // at once; when FinTrack may save, the queue is replayed onto a fresh copy of the file from Drive and
@@ -28,7 +28,8 @@ private const val MOST_DISMISSED_REMEMBERED = 2000
 private const val MOST_SAVED_SEARCHES = 50
 
 /** The fields the settings file's own format uses; any other field in the file is written back untouched. */
-private val KNOWN_SETTINGS_FIELDS = setOf("schema", "updated", "budgets", "dismissed", "savedSearches", "subscriptionMarks", "comparisons")
+private val KNOWN_SETTINGS_FIELDS =
+    setOf("schema", "updated", "budgets", "dismissed", "savedSearches", "subscriptionMarks", "comparisons", "housingIsRegular")
 
 /**
  * One change to the settings, as the JSON record the website queues:
@@ -39,6 +40,7 @@ private val KNOWN_SETTINGS_FIELDS = setOf("schema", "updated", "budgets", "dismi
  *   { type: "delete-search", name | index }   deletes a saved search
  *   { type: "mark-subscription", key, mark }  remembers a decision about a subscription; mark null forgets it
  *   { type: "set-comparisons", comparisons }  replaces your comparisons; null goes back to the built-in list
+ *   { type: "set-housing-regular", value }    true: count housing as regular spending; false: set it apart
  * Kept as JSON so a change from a newer app version survives the queue untouched.
  */
 typealias SettingsChange = JsonObject
@@ -93,6 +95,12 @@ fun setComparisonsChange(comparisons: List<Comparison>?): SettingsChange = build
             }
         })
     }
+}
+
+/** The Accounts switch "Count housing as regular spending". */
+fun setHousingRegularChange(value: Boolean): SettingsChange = buildJsonObject {
+    put("type", "set-housing-regular")
+    put("value", value)
 }
 
 /* -------------------------------------------------------------------------- */
@@ -160,6 +168,12 @@ fun applySettingsChange(settings: AppSettings, change: SettingsChange): AppSetti
 
         "set-comparisons" -> settings.copy(comparisons = cleanSettings(buildJsonObject { put("comparisons", change["comparisons"] ?: JsonNull) }).comparisons)
 
+        // Only a plain true counts housing as regular spending, as on the website.
+        "set-housing-regular" -> {
+            val value = change["value"] as? JsonPrimitive
+            settings.copy(housingIsRegular = value != null && !value.isString && value.content == "true")
+        }
+
         else -> settings
     }
 }
@@ -173,7 +187,8 @@ fun applySettingsChanges(settings: AppSettings, changes: List<SettingsChange>): 
 
 /**
  * Combines two copies of the settings file (when a failed upload left two in Drive). The newer one wins
- * for budgets and comparisons; dismissed items, saved searches and subscription decisions from both are kept.
+ * for budgets, comparisons and the housing switch (a copy written before the switch existed doesn't have it, so the
+ * older value stays); dismissed items, saved searches and subscription decisions from both are kept.
  */
 fun mergeSettings(older: AppSettings, newer: AppSettings): AppSettings {
     val keptFromOlder = older.savedSearches.filter { saved ->
@@ -185,6 +200,7 @@ fun mergeSettings(older: AppSettings, newer: AppSettings): AppSettings {
         savedSearches = keptFromOlder + newer.savedSearches,
         subscriptionMarks = LinkedHashMap(older.subscriptionMarks).apply { putAll(newer.subscriptionMarks) },
         comparisons = newer.comparisons ?: older.comparisons,
+        housingIsRegular = newer.housingIsRegular ?: older.housingIsRegular,
     )
 }
 
@@ -200,7 +216,7 @@ fun extraSettingsFields(found: JsonElement?): Map<String, JsonElement> {
 
 /**
  * The settings as app-settings.json holds them:
- *   { …extra fields, schema, updated, budgets, dismissed, savedSearches, subscriptionMarks, comparisons }
+ *   { …extra fields, schema, updated, budgets, dismissed, savedSearches, subscriptionMarks, comparisons, housingIsRegular }
  */
 fun settingsToJson(settings: AppSettings, updated: String, extraFields: Map<String, JsonElement> = emptyMap()): JsonObject = buildJsonObject {
     for ((key, value) in extraFields) put(key, value)
@@ -230,6 +246,8 @@ fun settingsToJson(settings: AppSettings, updated: String, extraFields: Map<Stri
             }
         })
     }
+    // Left out when never said, as the website's JSON.stringify leaves out an undefined value.
+    settings.housingIsRegular?.let { housingIsRegular -> put("housingIsRegular", housingIsRegular) }
 }
 
 private fun budgetsToJson(budgets: Budgets): JsonObject = buildJsonObject {

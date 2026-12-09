@@ -90,8 +90,9 @@ private fun transactionRows(database: Database, transaction: Transaction): List<
             formatCsvAmount(part.amount),
             guardAgainstFormula(part.category),
             guardAgainstFormula(transaction.wasCategory),
-            guardAgainstFormula(kindLabel(part.kind) + splitNote),
-            guardAgainstFormula(if (part.kind == Kind.ONE_OFF) "Yes" else ""),
+            // The saved kind, not the in-memory housing one (a Housing purchase is exported as Spending).
+            guardAgainstFormula(kindLabel(part.storedKind) + splitNote),
+            guardAgainstFormula(if (part.storedKind == Kind.ONE_OFF) "Yes" else ""),
             guardAgainstFormula(database.accountName(transaction.accountId)),
             guardAgainstFormula(statusLabel(transaction.status)),
             guardAgainstFormula(note),

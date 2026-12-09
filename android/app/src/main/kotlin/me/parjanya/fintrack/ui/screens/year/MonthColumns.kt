@@ -69,9 +69,9 @@ fun MonthColumns(months: List<YearMonthRow>, modifier: Modifier = Modifier) {
     val moneyInColor = colors.paletteColor(3)
     val spentColor = colors.paletteColor(2)
 
-    // The spending column is everything that went out (one-time purchases included), so its difference
+    // The spending column is everything that went out (one-time purchases and housing included), so its difference
     // agrees with the Left over tile.
-    val tallest = remember(months) { maxOf(months.maxOfOrNull { month -> maxOf(month.moneyIn, month.spent + month.oneTime) } ?: 0.0, 0.01) }
+    val tallest = remember(months) { maxOf(months.maxOfOrNull { month -> maxOf(month.moneyIn, month.spent + month.oneTime + month.housing) } ?: 0.0, 0.01) }
     var selectedMonth by remember(months) { mutableStateOf<YearMonth?>(null) }
     val amountsAreHidden = LocalAmountsHidden.current
 
@@ -82,7 +82,7 @@ fun MonthColumns(months: List<YearMonthRow>, modifier: Modifier = Modifier) {
                 val spokenLabel = if (amountsAreHidden) {
                     formatMonthAndYear(month.month)
                 } else {
-                    "${formatMonthAndYear(month.month)}, money in ${formatMoney(month.moneyIn)}, spending ${formatMoney(month.spent + month.oneTime)}"
+                    "${formatMonthAndYear(month.month)}, money in ${formatMoney(month.moneyIn)}, spending ${formatMoney(month.spent + month.oneTime + month.housing)}"
                 }
 
                 Column(
@@ -118,7 +118,7 @@ fun MonthColumns(months: List<YearMonthRow>, modifier: Modifier = Modifier) {
                                     )
                                 }
                                 drawColumn(month.moneyIn, pairLeft, moneyInColor)
-                                drawColumn(month.spent + month.oneTime, pairLeft + columnWidth + GAP_BETWEEN_COLUMNS.toPx(), spentColor)
+                                drawColumn(month.spent + month.oneTime + month.housing, pairLeft + columnWidth + GAP_BETWEEN_COLUMNS.toPx(), spentColor)
 
                                 // The baseline the columns stand on.
                                 drawLine(colors.axisLine, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = 1.dp.toPx())
@@ -168,17 +168,22 @@ private fun SelectedMonthDetails(month: YearMonthRow, moneyInColor: androidx.com
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(modifier = Modifier.size(8.dp).clip(RoundedCornerShape(2.dp)).drawBehind { drawRect(spentColor) })
-            // "Spending $X (incl. $Y one-time)": only the amounts blur under Hide amounts.
-            val spendingParts = mutableListOf(SentencePart("Spending "), SentencePart(formatMoney(month.spent + month.oneTime), isAmount = true))
-            if (month.oneTime > 0.004) {
+            // "Spending $X (incl. $Y one-time and $Z housing)": only the amounts blur under Hide amounts.
+            val spendingParts = mutableListOf(SentencePart("Spending "), SentencePart(formatMoney(month.spent + month.oneTime + month.housing), isAmount = true))
+            val setApart = listOf(month.oneTime to "one-time", month.housing to "housing").filter { (amount, _) -> amount > 0.004 }
+            if (setApart.isNotEmpty()) {
                 spendingParts.add(SentencePart(" (incl. "))
-                spendingParts.add(SentencePart(formatMoney(month.oneTime), isAmount = true))
-                spendingParts.add(SentencePart(" one-time)"))
+                setApart.forEachIndexed { index, (amount, word) ->
+                    if (index > 0) spendingParts.add(SentencePart(" and "))
+                    spendingParts.add(SentencePart(formatMoney(amount), isAmount = true))
+                    spendingParts.add(SentencePart(" $word"))
+                }
+                spendingParts.add(SentencePart(")"))
             }
             SentenceWithAmounts(parts = spendingParts, style = type.secondary, color = colors.muted)
         }
         Text(
-            text = "Difference ${formatSignedMoney(month.moneyIn - month.spent - month.oneTime)}",
+            text = "Difference ${formatSignedMoney(month.moneyIn - month.spent - month.oneTime - month.housing)}",
             style = type.secondary,
             color = colors.faint,
             modifier = Modifier.hiddenWhenPrivate(),

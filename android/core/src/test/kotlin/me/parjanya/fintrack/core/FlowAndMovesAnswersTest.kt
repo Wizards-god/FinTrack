@@ -32,6 +32,7 @@ class FlowAndMovesAnswersTest {
             assertAmount("$period total", expectedFlow.number("total"), flow.total)
             assertAmount("$period spent", expectedFlow.number("spent"), flow.spent)
             assertAmount("$period oneTime", expectedFlow.number("oneTime"), flow.oneTime)
+            assertAmount("$period housing", expectedFlow.number("housing"), flow.housing)
 
             val expectedSources = expectedFlow.list("sources").objects()
             assertEquals("$period source labels", expectedSources.map { it.text("label") }, flow.sources.map { it.label })

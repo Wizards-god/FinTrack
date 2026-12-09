@@ -36,6 +36,8 @@ data class WeeklyDigest(
     val spent: Double,
     /** One-time purchases of the week (refunds taken off): money out that isn't in `spent`. */
     val oneTime: Double,
+    /** Housing set apart from spending, the same way. */
+    val housing: Double,
     val purchaseCount: Int,
     /** Average spending of the 4 weeks before, or null with no history to compare. */
     val usualWeek: Double?,
@@ -86,13 +88,14 @@ fun weeklyDigest(database: Database, today: LocalDate, isDismissed: (Anomaly) ->
         if (anomaly.date >= from && anomaly.date <= to && !isDismissed(anomaly)) anomalies.add(anomaly)
     }
 
-    val headline = headlineFor(totals.spent, totals.oneTime, purchases.size, usualWeek, changePercent)
-    val lines = linesFor(topCategories, biggest, totals.oneTime, upcoming, anomalies)
+    val headline = headlineFor(totals.spent, totals.oneTime, totals.housing, purchases.size, usualWeek, changePercent)
+    val lines = linesFor(topCategories, biggest, totals.oneTime, totals.housing, upcoming, anomalies)
     return WeeklyDigest(
         from = from,
         to = to,
         spent = totals.spent,
         oneTime = totals.oneTime,
+        housing = totals.housing,
         purchaseCount = purchases.size,
         usualWeek = usualWeek,
         changePercent = changePercent,
@@ -153,9 +156,9 @@ private fun topCategoriesIn(database: Database, totals: Totals): List<TopCategor
 /* -------------------------------------------------------------------------- */
 
 /** "You spent $142.10 this week, 12% less than usual." */
-private fun headlineFor(spent: Double, oneTime: Double, purchaseCount: Int, usualWeek: Double?, changePercent: Int?): String {
-    // A week whose only purchase was one-time still had purchases, just not regular ones.
-    if (purchaseCount == 0) return if (oneTime > 0.004) "No regular purchases this week." else "No purchases this week."
+private fun headlineFor(spent: Double, oneTime: Double, housing: Double, purchaseCount: Int, usualWeek: Double?, changePercent: Int?): String {
+    // A week whose only purchases were one-time or housing still had purchases, just not regular ones.
+    if (purchaseCount == 0) return if (oneTime > 0.004 || housing > 0.004) "No regular purchases this week." else "No purchases this week."
 
     val spentThisWeek = "You spent ${formatMoney(spent)} this week"
     if (changePercent == null || usualWeek == null) return "$spentThisWeek."
@@ -167,16 +170,21 @@ private fun headlineFor(spent: Double, oneTime: Double, purchaseCount: Int, usua
     return "$spentThisWeek, $changePercent% more than usual."
 }
 
-/** "Plus $389.00 one-time, not counted." Empty when the week had no one-time purchases. */
-fun oneTimeSentence(oneTime: Double): String {
-    return if (oneTime > 0.004) "Plus ${formatMoney(oneTime)} one-time, not counted." else ""
+/**
+ * "Plus $389.00 one-time and $1,200.00 housing, not counted." Only the parts above zero; empty when there is neither.
+ * [formatAmount] is formatMoney for plain text, or a function that marks each amount for "Hide amounts" on screen.
+ */
+fun setApartSentence(oneTime: Double, housing: Double, formatAmount: (Double) -> String = ::formatMoney): String {
+    val phrase = setApartPhrase(oneTime, housing, formatAmount)
+    return if (phrase.isEmpty()) "" else "Plus $phrase, not counted."
 }
 
-/** Two to five short sentences: where it went, the biggest purchase, one-time purchases, what's coming up, and anything unusual. */
+/** Two to five short sentences: where it went, the biggest purchase, one-time and housing, what's coming up, and anything unusual. */
 private fun linesFor(
     topCategories: List<TopCategory>,
     biggestPurchase: Transaction?,
     oneTime: Double,
+    housing: Double,
     upcoming: List<UpcomingCharge>,
     anomalies: List<Anomaly>,
 ): List<String> {
@@ -191,7 +199,8 @@ private fun linesFor(
         lines.add("Biggest purchase: ${formatMoney(spendingIn(biggestPurchase))} at ${biggestPurchase.merchant} on ${formatShortDate(biggestPurchase.date)}.")
     }
 
-    if (oneTime > 0.004) lines.add(oneTimeSentence(oneTime))
+    val setApart = setApartSentence(oneTime, housing)
+    if (setApart.isNotEmpty()) lines.add(setApart)
 
     if (upcoming.isNotEmpty()) {
         lines.add("Coming up: ${upcomingText(upcoming)}.")

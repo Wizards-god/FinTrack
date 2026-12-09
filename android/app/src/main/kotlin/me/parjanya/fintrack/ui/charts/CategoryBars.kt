@@ -44,7 +44,7 @@ data class BarRow(
     val value: Double,
     val color: Color,
     val onClick: (() -> Unit)? = null,
-    /** For One-time: a striped dot and no bar, so it reads as apart from the regular groups. */
+    /** For One-time and Housing: a striped dot and no bar, so it reads as apart from the regular groups. */
     val hatched: Boolean = false,
 )
 
@@ -60,9 +60,9 @@ private const val SMALLEST_BAR_FRACTION = 0.012f
  * [showShare] turns the percentage beside each amount on or off. It is on by default; turn it off for
  * bars that are not slices of a whole (an average for each day of the week, say).
  *
- * [oneTime], when given, adds a separate row below the others: no bar, no percentage, and "Not in the
- * totals above", because one-time purchases are not part of regular spending. It has no bar on purpose,
- * so a huge one-time purchase never shrinks the regular categories' bars.
+ * [apart] (One-time, Housing), when given, adds separate rows below the others: no bar, no percentage, and
+ * "Not in the totals above", because they are not part of regular spending. They have no bar on purpose, so one
+ * huge rent payment never shrinks the regular categories' bars.
  */
 @Composable
 fun CategoryBars(
@@ -70,14 +70,14 @@ fun CategoryBars(
     modifier: Modifier = Modifier,
     total: Double? = null,
     showShare: Boolean = true,
-    oneTime: BarRow? = null,
+    apart: List<BarRow> = emptyList(),
 ) {
-    if (rows.isEmpty() && oneTime == null) {
+    if (rows.isEmpty() && apart.isEmpty()) {
         EmptyState(title = "No spending here yet", message = "Nothing in this period.", modifier = modifier)
         return
     }
 
-    // Scaled to the largest regular category only; the One-time row has no bar.
+    // Scaled to the largest regular category only; the apart rows have no bar.
     val largestValue = maxOf(rows.maxOfOrNull { row -> row.value } ?: 0.0, 0.01)
     val grandTotal = total ?: rows.sumOf { row -> maxOf(row.value, 0.0) }
 
@@ -92,9 +92,9 @@ fun CategoryBars(
             CategoryBarRow(row, percentOfTotal, lengthFraction, showShare, grown = { grown.value })
         }
 
-        if (oneTime != null) {
+        if (apart.isNotEmpty()) {
             RowDivider(Modifier.padding(top = 6.dp))
-            CategoryBarRow(oneTime, percentOfTotal = 0, lengthFraction = null, showShare = false, grown = { grown.value })
+            for (row in apart) CategoryBarRow(row, percentOfTotal = 0, lengthFraction = null, showShare = false, grown = { grown.value })
             Text(
                 text = "Not in the totals above",
                 style = FinTrackTheme.type.caption,
@@ -105,7 +105,7 @@ fun CategoryBars(
     }
 }
 
-/** [lengthFraction] is null for a row that has no bar (One-time). */
+/** [lengthFraction] is null for a row that has no bar (One-time, Housing). */
 @Composable
 private fun CategoryBarRow(row: BarRow, percentOfTotal: Int, lengthFraction: Float?, showShare: Boolean, grown: () -> Float) {
     val colors = FinTrackTheme.colors

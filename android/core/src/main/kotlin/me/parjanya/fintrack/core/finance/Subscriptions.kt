@@ -166,7 +166,8 @@ fun subscriptionWatch(
     marks: Map<String, SubscriptionMark> = emptyMap(),
     dismissed: List<String> = emptyList(),
 ): SubscriptionWatch {
-    val purchasesByMerchant = purchasesUpTo(database, today).groupBy { purchase -> merchantKey(purchase.transaction.merchant) }
+    // Housing set apart from spending is still a charge that comes back each month, so it stays in (as findRecurring does).
+    val purchasesByMerchant = purchasesUpTo(database, today, includeHousing = true).groupBy { purchase -> merchantKey(purchase.transaction.merchant) }
     val trials = findTrials(database, purchasesByMerchant)
 
     // findRecurring leaves each trial charge out by itself, so a trial doesn't hide a subscription.
@@ -509,12 +510,12 @@ private fun chargesAfterMark(charges: List<Purchase>?, mark: SubscriptionMark): 
     return after
 }
 
-/** Everything an item has charged in its current run, in dollars. */
+/** Everything an item has charged in its current run, in dollars (housing set apart from spending included). */
 private fun paidSoFar(database: Database, item: RecurringCharge): Double {
     var total = 0.0
     for (id in item.transactionIds) {
         val transaction = database.transactionsById[id] ?: continue
-        total += spendingIn(transaction)
+        total += spendingIn(transaction) + housingIn(transaction)
     }
     return roundToCents(total)
 }

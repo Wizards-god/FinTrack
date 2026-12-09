@@ -133,6 +133,7 @@ class CompareAnswersTest {
         assertAmount("$label moneyIn", totals.number("moneyIn"), period.totals.moneyIn)
         assertAmount("$label net", totals.number("net"), period.totals.net)
         assertAmount("$label oneTime", totals.number("oneTime"), period.totals.oneTime)
+        assertAmount("$label housing", totals.number("housing"), period.totals.housing)
         assertEquals("$label purchaseCount", totals.whole("purchaseCount"), period.totals.purchaseCount)
         assertAmountsByKey("$label spentByCategory", totals.getValue("spentByCategory").asNumberPairs(), period.totals.spentByCategory)
         assertAmountsByKey("$label spentByGroup", totals.getValue("spentByGroup").asNumberPairs(), period.totals.spentByGroup)

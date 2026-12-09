@@ -60,11 +60,12 @@ private val WEEKDAY_FULL_NAMES: Map<String, String> = mapOf(
 /* What a year in review holds                                                */
 /* -------------------------------------------------------------------------- */
 
-/** One month of the year: what was spent, what was bought one-time, and what came in. A month with nothing in it is a row of zeros. */
+/** One month of the year: what was spent, what was bought one-time, housing, and what came in. A month with nothing in it is a row of zeros. */
 data class YearMonthRow(
     val month: YearMonth,
     val spent: Double,
     val oneTime: Double,
+    val housing: Double,
     val moneyIn: Double,
     /** False for a month the data started in the middle of, or that isn't over yet. */
     val isFull: Boolean,
@@ -193,13 +194,15 @@ data class YearReview(
     /** The year's totals; spending is the app's usual definition, so transfers, card payments, investing and tuition stay out. */
     val spent: Double,
     val moneyIn: Double,
-    /** Money in minus spending, one-time purchases included. */
+    /** Money in minus spending, one-time purchases and housing included. */
     val net: Double,
     val purchaseCount: Int,
     /** Spending per day over the days covered. */
     val averagePerDay: Double,
     /** One-time purchases are not in `spent`: their total (refunds taken off), and each one, newest first. */
     val oneTime: Double,
+    /** Housing set apart from spending (Kinds.kt), refunds taken off: not in `spent` either, but in `net`. */
+    val housing: Double,
     val oneTimePurchases: List<YearOneTimePurchase>,
 
     /** Every month from the first to the last day covered. */
@@ -299,6 +302,7 @@ fun yearInReview(database: Database, year: Year, today: LocalDate): YearReview? 
         purchaseCount = totals.purchaseCount,
         averagePerDay = averagePerDay,
         oneTime = totals.oneTime,
+        housing = totals.housing,
         oneTimePurchases = oneTimePurchasesIn(transactions),
 
         months = months,
@@ -354,7 +358,7 @@ private fun monthByMonth(
         val totals = summarizeTransactions(database, transactions.filter { transaction -> transaction.month == month })
         val startsBeforeTheData = month.atDay(1) < coveredFrom
         val notOverYet = month.atEndOfMonth() >= today
-        rows.add(YearMonthRow(month, totals.spent, totals.oneTime, totals.moneyIn, isFull = !startsBeforeTheData && !notOverYet))
+        rows.add(YearMonthRow(month, totals.spent, totals.oneTime, totals.housing, totals.moneyIn, isFull = !startsBeforeTheData && !notOverYet))
         month = month.plusMonths(1)
     }
     return rows
@@ -537,12 +541,12 @@ private fun subscriptionsIn(database: Database, year: Year, coveredFrom: LocalDa
     )
 }
 
-/** What a recurring charge's transactions added up to during one year. */
+/** What a recurring charge's transactions added up to during one year (rent counts, even when housing is set apart). */
 private fun paidInYear(database: Database, transactionIds: List<String>, year: Year): Double {
     var paid = 0.0
     for (id in transactionIds) {
         val transaction = database.transactionsById[id]
-        if (transaction != null && transaction.date.year == year.value) paid += maxOf(spendingIn(transaction), 0.0)
+        if (transaction != null && transaction.date.year == year.value) paid += maxOf(spendingIn(transaction) + housingIn(transaction), 0.0)
     }
     return roundToCents(paid)
 }

@@ -27,6 +27,7 @@ import me.parjanya.fintrack.core.data.Database
 import me.parjanya.fintrack.core.data.Transaction
 import me.parjanya.fintrack.core.finance.KIND_DESCRIPTIONS
 import me.parjanya.fintrack.core.finance.MOVE_KINDS
+import me.parjanya.fintrack.core.finance.HOUSING_CATEGORY
 import me.parjanya.fintrack.core.finance.ONE_TIME_GROUP
 import me.parjanya.fintrack.core.finance.Totals
 import me.parjanya.fintrack.core.finance.categoryLabel
@@ -644,7 +645,27 @@ private fun drawTitleBlock(layout: Layout, database: Database, period: ReportPer
 }
 
 /** One of the four figure boxes under the title. */
-private class SummaryBox(val label: String, val value: String, val note: String, val valueColor: Int? = null, val secondNote: String = "")
+private class SummaryBox(val label: String, val value: String, val note: String, val valueColor: Int? = null, val extraNotes: List<String> = emptyList())
+
+/** "+ $389.00 one-time" and "+ $1,200.00 housing": one small line each under Spent, only for the ones there is. */
+private fun setApartNotes(totals: Totals): List<String> {
+    val notes = mutableListOf<String>()
+    if (totals.oneTime > 0.004) notes.add("+ ${formatMoney(totals.oneTime)} one-time")
+    if (totals.housing > 0.004) notes.add("+ ${formatMoney(totals.housing)} housing")
+    return notes
+}
+
+/** The small line under Net, short enough for the narrow box (the website's longer note is netNote). */
+private fun netBoxNote(totals: Totals): String {
+    val hasOneTime = totals.oneTime > 0.004
+    val hasHousing = totals.housing > 0.004
+    return when {
+        hasOneTime && hasHousing -> "One-time, housing incl."
+        hasOneTime -> "One-time included"
+        hasHousing -> "Housing included"
+        else -> netNote(0.0)
+    }
+}
 
 /** Four figure boxes in a row: Spent, Money in, Net, Purchases. */
 private fun drawSummaryBoxes(layout: Layout, totals: Totals, dayCount: Int) {
@@ -658,18 +679,18 @@ private fun drawSummaryBoxes(layout: Layout, totals: Totals, dayCount: Int) {
     val familySupport = if (totals.familySupport > 0) "${formatMoney(totals.familySupport)} Family Support" else "No Family Support"
 
     val boxes = listOf(
-        // One-time purchases are not in "Spent"; a second small line says how much there was.
-        SummaryBox("Spent", formatMoney(totals.spent), spentPerDay, secondNote = if (totals.oneTime > 0.004) "+ ${formatMoney(totals.oneTime)} one-time" else ""),
+        // One-time purchases and housing are not in "Spent"; a small line each says how much there was.
+        SummaryBox("Spent", formatMoney(totals.spent), spentPerDay, extraNotes = setApartNotes(totals)),
         SummaryBox("Money in", formatMoney(totals.moneyIn), familySupport),
         // The box is narrow: under "Net", "One-time included" says what the app's longer note says (as on the website's report).
-        SummaryBox("Net", formatSignedMoney(totals.net), if (totals.oneTime > 0.004) "One-time included" else netNote(totals.oneTime), valueColor = if (totals.net > 0) colors.positive else colors.text),
+        SummaryBox("Net", formatSignedMoney(totals.net), netBoxNote(totals), valueColor = if (totals.net > 0) colors.positive else colors.text),
         SummaryBox("Purchases", totals.purchaseCount.toString(), purchasesPerDay),
     )
 
     val gap = 12f
     val boxWidth = (CONTENT_WIDTH - gap * (boxes.size - 1)) / boxes.size
-    val hasSecondNote = boxes.any { box -> box.secondNote.isNotEmpty() }
-    val boxHeight = if (hasSecondNote) 82f else 70f
+    val mostExtraNotes = boxes.maxOf { box -> box.extraNotes.size }
+    val boxHeight = 70f + mostExtraNotes * 12f
     val padding = 12f
     val innerWidth = boxWidth - padding * 2
 
@@ -682,8 +703,8 @@ private fun drawSummaryBoxes(layout: Layout, totals: Totals, dayCount: Int) {
         val valueSize = fontSizeToFit(pen, box.value, true, 17f, innerWidth)
         pen.text(textLeft, layout.y + 44f, box.value, size = valueSize, color = box.valueColor ?: colors.text, isBold = true)
         pen.text(textLeft, layout.y + 59f, pen.fitText(box.note, false, 7.5f, innerWidth), size = 7.5f, color = colors.faint)
-        if (box.secondNote.isNotEmpty()) {
-            pen.text(textLeft, layout.y + 71f, pen.fitText(box.secondNote, false, 7.5f, innerWidth), size = 7.5f, color = colors.text)
+        box.extraNotes.forEachIndexed { noteIndex, note ->
+            pen.text(textLeft, layout.y + 71f + noteIndex * 12f, pen.fitText(note, false, 7.5f, innerWidth), size = 7.5f, color = colors.text)
         }
     }
 
@@ -697,7 +718,7 @@ private fun drawSummaryBoxes(layout: Layout, totals: Totals, dayCount: Int) {
 /**
  * A horizontal bar chart, one row per item: "● Dining Out  ██████░░░░  $86.20  31%".
  * [rows] are biggest first. The biggest bar fills the track, and the percentages are of [total].
- * An apart row (One-time) gets no bar and no percentage, and it is left out of what the other bars are
+ * An apart row (One-time, Housing) gets no bar and no percentage, and it is left out of what the other bars are
  * scaled to, so a huge one-time purchase never shrinks them.
  */
 private fun drawBarChart(layout: Layout, rows: List<ChartRow>, total: Double) {
@@ -750,9 +771,11 @@ private fun drawCategorySection(layout: Layout, database: Database, totals: Tota
     val categoryWord = if (rows.size == 1) "category" else "categories"
     val subtitle = if (rows.isNotEmpty()) "${formatMoney(totals.spent)} across ${rows.size} $categoryWord, biggest first" else ""
 
-    // One-time purchases get a row of their own after the regular categories, apart from their shares.
-    val hasOneTime = totals.oneTime > 0.004
-    val chartRowCount = rows.size + if (hasOneTime) 1 else 0
+    // One-time purchases and housing get a row of their own after the regular categories, apart from their shares.
+    val apartRows = mutableListOf<ChartRow>()
+    if (totals.oneTime > 0.004) apartRows.add(ChartRow(ONE_TIME_GROUP, totals.oneTime, layout.groupColor(ONE_TIME_GROUP), isApart = true))
+    if (totals.housing > 0.004) apartRows.add(ChartRow(HOUSING_CATEGORY, totals.housing, layout.groupColor(HOUSING_CATEGORY), isApart = true))
+    val chartRowCount = rows.size + apartRows.size
 
     keepChartTogether(layout, sectionHeadingHeight(subtitle), maxOf(chartRowCount, 1))
     drawSectionHeading(layout, "Spending by category", subtitle)
@@ -760,9 +783,8 @@ private fun drawCategorySection(layout: Layout, database: Database, totals: Tota
         drawNothingHere(layout, "No spending in this period.")
     } else {
         if (rows.isNotEmpty()) drawBarChart(layout, rows, totals.spent)
-        if (hasOneTime) {
-            val oneTimeRow = ChartRow(ONE_TIME_GROUP, totals.oneTime, layout.groupColor(ONE_TIME_GROUP), isApart = true)
-            drawBarChart(layout, listOf(oneTimeRow), totals.spent)
+        if (apartRows.isNotEmpty()) {
+            drawBarChart(layout, apartRows, totals.spent)
             layout.makeRoomFor(12f)
             layout.pen.text(BAR_NAME_LEFT, layout.y + 8f, "Not in the totals above", size = 7.5f, color = layout.colors.faint)
             layout.y += 12f
@@ -939,7 +961,8 @@ private fun monthSummaryLine(database: Database, transactionsThatMonth: List<Tra
     val totals = summarizeTransactions(database, transactionsThatMonth)
     val count = transactionsThatMonth.size
     val oneTime = if (totals.oneTime > 0.004) " · ${formatMoney(totals.oneTime)} one-time" else ""
-    return "$count ${if (count == 1) "transaction" else "transactions"} · ${formatMoney(totals.spent)} spent$oneTime"
+    val housing = if (totals.housing > 0.004) " · ${formatMoney(totals.housing)} housing" else ""
+    return "$count ${if (count == 1) "transaction" else "transactions"} · ${formatMoney(totals.spent)} spent$oneTime$housing"
 }
 
 /** The cells for one transaction, in the style of the app's transaction rows. */

@@ -287,3 +287,23 @@ private suspend fun GlanceAppWidget.updateAllSafely(context: Context) {
         // Nothing to do; it keeps showing what it showed.
     }
 }
+
+/** Wide enough for "+ $389.00 one-time" and "+ $1,200.00 housing" to sit side by side on one line. */
+private val WIDE_ENOUGH_FOR_BOTH_ON_ONE_LINE = 240.dp
+
+/**
+ * The quiet lines that say what is set apart from the number above them: "+ $389.00 one-time" and
+ * "+ $1,200.00 housing" (each already written, with its amount marked for Hide amounts, or null when there is none).
+ * Housing goes beside the one-time line when the widget is wide enough, otherwise on a line of its own, and only as
+ * many lines as [maxLines] allows, so a short widget keeps to what it showed before. [suffix] ends the last line.
+ */
+fun setApartWidgetLines(oneTime: String?, housing: String?, width: androidx.compose.ui.unit.Dp, maxLines: Int, suffix: String = ""): List<String> {
+    val lines = when {
+        oneTime != null && housing != null && width >= WIDE_ENOUGH_FOR_BOTH_ON_ONE_LINE -> listOf("$oneTime  $housing$suffix")
+        oneTime != null && housing != null -> listOf(oneTime, "$housing$suffix")
+        oneTime != null -> listOf("$oneTime$suffix")
+        housing != null -> listOf("$housing$suffix")
+        else -> emptyList()
+    }
+    return lines.take(maxOf(maxLines, 0))
+}

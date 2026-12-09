@@ -1,11 +1,14 @@
-// How One-time purchases look: drawn with diagonal stripes wherever bars and dots are drawn, so they read as
-// apart from the regular spending groups, and the quiet "+ $389.00 one-time" line that sits under a total.
-// The same as the website's .hatched styles and .one-time-line (public/css/app.css).
+// How One-time purchases and Housing look: drawn with diagonal stripes wherever bars and dots are drawn, so they
+// read as apart from the regular spending groups, and the quiet "+ $389.00 one-time" and "+ $1,200.00 housing"
+// lines that sit under a total.
+// The same as the website's .hatched styles, .one-time-line and .apart-lines (public/css/app.css).
 
 package me.parjanya.fintrack.ui.components
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -61,7 +64,7 @@ fun DrawScope.drawHatchedRoundRect(
     }
 }
 
-/** The small round dot in front of "One-time", striped like its bar. */
+/** The small round dot in front of "One-time" and "Housing", striped like its bar. */
 @Composable
 fun HatchedDot(color: Color, modifier: Modifier = Modifier) {
     val trackColor = FinTrackTheme.colors.track
@@ -77,23 +80,39 @@ fun HatchedDot(color: Color, modifier: Modifier = Modifier) {
 }
 
 /**
- * "+ $389.00 one-time": a quiet line under a total. One-time purchases are left out of the number above
- * it, so this says they exist. It is a link (to the purchases) when [onClick] is given.
+ * "+ $389.00 one-time" and "+ $1,200.00 housing" side by side under a total, each only when above zero (they wrap
+ * onto a second line on a narrow screen). Both are left out of the number above them, so this says they exist.
+ * Each is a link (to its purchases) when its click handler is given.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun OneTimeLine(
-    amount: Double,
+fun SetApartLines(
+    oneTime: Double,
+    housing: Double,
     modifier: Modifier = Modifier,
     style: TextStyle = FinTrackTheme.type.secondary,
-    onClick: (() -> Unit)? = null,
+    onOpenOneTime: (() -> Unit)? = null,
+    onOpenHousing: (() -> Unit)? = null,
 ) {
+    if (oneTime <= NOTHING && housing <= NOTHING) return
+    FlowRow(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (oneTime > NOTHING) SetApartLine(oneTime, "one-time", "Show the one-time purchases", Modifier, style, onOpenOneTime)
+        if (housing > NOTHING) SetApartLine(housing, "housing", "Show the housing payments", Modifier, style, onOpenHousing)
+    }
+}
+
+/** Amounts under half a cent are rounding noise, not money. */
+private const val NOTHING = 0.004
+
+@Composable
+private fun SetApartLine(amount: Double, word: String, onClickLabel: String, modifier: Modifier, style: TextStyle, onClick: (() -> Unit)?) {
     val tappable = if (onClick != null) {
-        Modifier.clip(Shapes.inner).pressable(onClickLabel = "Show the one-time purchases", onClick = onClick)
+        Modifier.clip(Shapes.inner).pressable(onClickLabel = onClickLabel, onClick = onClick)
     } else {
         Modifier
     }
     SentenceWithAmounts(
-        parts = listOf(SentencePart("+ "), SentencePart(formatMoney(amount), isAmount = true), SentencePart(" one-time")),
+        parts = listOf(SentencePart("+ "), SentencePart(formatMoney(amount), isAmount = true), SentencePart(" $word")),
         style = style,
         color = FinTrackTheme.colors.muted,
         modifier = modifier.then(tappable),

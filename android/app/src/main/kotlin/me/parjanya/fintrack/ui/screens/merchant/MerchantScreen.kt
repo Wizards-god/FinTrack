@@ -57,7 +57,7 @@ import me.parjanya.fintrack.ui.components.ColorDot
 import me.parjanya.fintrack.ui.components.EmptyState
 import me.parjanya.fintrack.ui.components.FinTrackScreen
 import me.parjanya.fintrack.ui.components.LabelValueRow
-import me.parjanya.fintrack.ui.components.OneTimeLine
+import me.parjanya.fintrack.ui.components.SetApartLines
 import me.parjanya.fintrack.ui.components.SectionHeader
 import me.parjanya.fintrack.ui.components.TransactionRow
 import me.parjanya.fintrack.ui.components.hiddenWhenPrivate
@@ -174,7 +174,7 @@ fun MerchantScreen(page: PageContext, merchant: String) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 SectionHeader("Every purchase")
                 Text(
-                    text = "Newest first · refunds, one-time and cancelled charges included",
+                    text = "Newest first · refunds, one-time, housing and cancelled charges included",
                     style = FinTrackTheme.type.secondary,
                     color = colors.faint,
                     modifier = Modifier.padding(horizontal = Metrics.textMargin - Metrics.screenMargin),
@@ -202,9 +202,15 @@ fun MerchantScreen(page: PageContext, merchant: String) {
     }
 }
 
+/** What a place with no regular purchases has instead: "one-time purchases", "housing payments" or both. */
+private fun onlySetApartWords(detail: MerchantDetail): String {
+    if (detail.oneTime != 0.0 && detail.housing != 0.0) return "one-time and housing purchases"
+    return if (detail.housing != 0.0) "housing payments" else "one-time purchases"
+}
+
 /** "Dining Out · 14 visits since Jul 22", "Dining Out · refunds only" or "Travel · one-time purchases only". */
 private fun subtitleText(detail: MerchantDetail, today: LocalDate): String {
-    if (detail.count == 0 && detail.oneTime != 0.0) return "${detail.category} · one-time purchases only"
+    if (detail.count == 0 && (detail.oneTime != 0.0 || detail.housing != 0.0)) return "${detail.category} · ${onlySetApartWords(detail)} only"
     if (detail.count == 0) return "${detail.category} · refunds only"
     return "${detail.category} · ${countOf(detail.count, "visit")} since ${shortDateWithYear(detail.firstDate, today)}"
 }
@@ -237,10 +243,8 @@ private fun SpentCard(detail: MerchantDetail, today: LocalDate, onOpenTransactio
             Text(text = amount.cents, style = type.heroCents, color = colors.muted, modifier = Modifier.alignByBaseline())
         }
 
-        // One-time purchases are not in "Spent here"; they are named under it when there are any.
-        if (detail.oneTime > LESS_THAN_HALF_A_CENT) {
-            OneTimeLine(amount = detail.oneTime, modifier = Modifier.padding(top = 4.dp))
-        }
+        // One-time purchases and housing are not in "Spent here"; they are named under it when there are any.
+        SetApartLines(oneTime = detail.oneTime, housing = detail.housing, modifier = Modifier.padding(top = 4.dp))
 
         if (thisMonth != null) {
             Text(
@@ -328,15 +332,18 @@ private fun FigureTile(figure: Figure, modifier: Modifier = Modifier) {
     }
 }
 
-/** Why a place has no regular purchases to average: only one-time ones, or just a refund. */
+/** Why a place has no regular purchases to average: only one-time or housing ones, or just a refund. */
 private fun noPurchasesNote(detail: MerchantDetail): String {
-    return if (detail.oneTime != 0.0) "Only one-time purchases" else "No purchases yet"
+    return if (detail.oneTime != 0.0 || detail.housing != 0.0) "Only ${onlySetApartWords(detail)}" else "No purchases yet"
 }
 
 private fun visitsTile(detail: MerchantDetail): Figure {
     // A place with only a refund on record has no visits; its date is the refund's.
-    // A place with only one-time purchases has none either.
-    if (detail.count == 0 && detail.oneTime != 0.0) return Figure("Visits", "0", "One-time purchase on ${formatShortDate(detail.lastDate)}")
+    // A place with only one-time or housing purchases has none either.
+    if (detail.count == 0 && (detail.oneTime != 0.0 || detail.housing != 0.0)) {
+        val what = if (detail.oneTime != 0.0) "One-time purchase" else "Housing payment"
+        return Figure("Visits", "0", "$what on ${formatShortDate(detail.lastDate)}")
+    }
     if (detail.count == 0) return Figure("Visits", "0", "Refund on ${formatShortDate(detail.lastDate)}")
     return Figure("Visits", detail.count.toString(), "Latest on ${formatShortDate(detail.lastDate)}")
 }
@@ -384,7 +391,7 @@ private fun visitsPerMonthText(visitsPerMonth: Double): String {
 
 /** This merchant's part of all your spending, and where it ranks: "12%", "#2 of 23 places". */
 private fun shareTile(detail: MerchantDetail): Figure {
-    // A place with only one-time purchases isn't in regular spending at all, so it has no share or rank.
+    // A place with only one-time or housing purchases isn't in regular spending at all, so it has no share or rank.
     if (detail.rank == 0) return Figure("Share of spending", "—", "Not in regular spending")
     return Figure(
         label = "Share of spending",

@@ -115,16 +115,22 @@ private fun MoneyFlowCard(flow: MoneyFlow, periodName: String) {
         FlowSide(heading = "Came from", nodes = flow.sources, scaleTo = flow.total, defaultColor = colors.positive)
         FlowSide(heading = "Went to", nodes = flow.uses, scaleTo = flow.total, defaultColor = colors.palette[0])
 
-        // One-time purchases have their own striped bar; this line says how they sit beside regular spending.
-        if (flow.oneTime > 0.004) {
+        // One-time purchases and housing have their own striped bars; this line says how they sit beside regular spending.
+        if (flow.oneTime > 0.004 || flow.housing > 0.004) {
+            val setApartParts = mutableListOf(SentencePart("Spending "), SentencePart(formatMoney(flow.spent), isAmount = true))
+            if (flow.oneTime > 0.004) {
+                setApartParts.add(SentencePart(" + "))
+                setApartParts.add(SentencePart(formatMoney(flow.oneTime), isAmount = true))
+                setApartParts.add(SentencePart(" one-time"))
+            }
+            if (flow.housing > 0.004) {
+                setApartParts.add(SentencePart(" + "))
+                setApartParts.add(SentencePart(formatMoney(flow.housing), isAmount = true))
+                setApartParts.add(SentencePart(" housing"))
+            }
+            setApartParts.add(SentencePart("."))
             SentenceWithAmounts(
-                parts = listOf(
-                    SentencePart("Spending "),
-                    SentencePart(formatMoney(flow.spent), isAmount = true),
-                    SentencePart(" + "),
-                    SentencePart(formatMoney(flow.oneTime), isAmount = true),
-                    SentencePart(" one-time."),
-                ),
+                parts = setApartParts,
                 style = type.secondary,
                 color = colors.muted,
                 modifier = Modifier.padding(horizontal = 8.dp).padding(top = 6.dp),
@@ -214,17 +220,20 @@ private fun MoneyInVsSpendingCard(months: List<MonthTotals>) {
         months.asReversed().forEachIndexed { index, month ->
             if (index > 0) RowDivider(Modifier.padding(vertical = 6.dp))
             // The spending line is everything that went out, so what's kept agrees with the Net tile.
-            val wentOut = month.spent + month.oneTime
+            val wentOut = month.spent + month.oneTime + month.housing
             val net = month.moneyIn - wentOut
             LabelValueRow(label = formatMonthAndYear(month.month), value = "", isStrong = true)
             LabelValueRow(label = "Money in", value = formatMoney(month.moneyIn), isAmount = true, valueColor = colors.positive)
             LabelValueRow(label = "Spent", value = formatMoney(wentOut), isAmount = true)
-            if (month.oneTime > 0.004) {
-                SentenceWithAmounts(
-                    parts = listOf(SentencePart("incl. "), SentencePart(formatMoney(month.oneTime), isAmount = true), SentencePart(" one-time")),
-                    style = FinTrackTheme.type.caption,
-                    color = colors.faint,
-                )
+            if (month.oneTime > 0.004 || month.housing > 0.004) {
+                val setApart = listOf(month.oneTime to "one-time", month.housing to "housing").filter { (amount, _) -> amount > 0.004 }
+                val includedParts = mutableListOf(SentencePart("incl. "))
+                setApart.forEachIndexed { index, (amount, word) ->
+                    if (index > 0) includedParts.add(SentencePart(" and "))
+                    includedParts.add(SentencePart(formatMoney(amount), isAmount = true))
+                    includedParts.add(SentencePart(" $word"))
+                }
+                SentenceWithAmounts(parts = includedParts, style = FinTrackTheme.type.caption, color = colors.faint)
             }
             LabelValueRow(
                 label = if (net >= 0) "Kept" else "Ran over",

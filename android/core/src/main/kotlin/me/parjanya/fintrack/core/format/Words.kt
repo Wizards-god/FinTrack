@@ -17,3 +17,16 @@ fun pluralWord(count: Int, singular: String): String = if (count == 1) singular 
 
 /** countOf(3, "purchase") → "3 purchases" */
 fun countOf(count: Int, singular: String): String = "$count ${pluralWord(count, singular)}"
+
+/** formatOrdinal(1) → "1st", formatOrdinal(22) → "22nd", formatOrdinal(11) → "11th" */
+fun formatOrdinal(number: Int): String {
+    val lastTwoDigits = number % 100
+    if (lastTwoDigits in 11..13) return "${number}th" // eleventh, twelfth, thirteenth
+    val suffix = when (number % 10) {
+        1 -> "st"
+        2 -> "nd"
+        3 -> "rd"
+        else -> "th"
+    }
+    return "$number$suffix"
+}

@@ -35,8 +35,13 @@ class MonthlyRecapTest {
     private fun oneTime(date: String, amount: Double) =
         RawTransaction(id = "t${nextId++}", acct = "chk", date = date, amt = -amount, merchant = "Airline", kind = "one_off", cat = "One-time", was = "Travel")
 
+    private fun rent(date: String, amount: Double) =
+        RawTransaction(id = "t${nextId++}", acct = "chk", date = date, amt = -amount, merchant = "Maple Apartments", kind = "spend", cat = "Housing")
+
     private fun transfer(date: String, amount: Double) =
         RawTransaction(id = "t${nextId++}", acct = "chk", date = date, amt = -amount, merchant = "Savings", kind = "transfer", cat = "Transfer")
+
+    private var housingIsRegular = false
 
     private fun database(vararg transactions: RawTransaction): Database {
         val meta = RawMeta(
@@ -46,12 +51,13 @@ class MonthlyRecapTest {
             categories = listOf(
                 RawCategory("Groceries", "spend", "Food"),
                 RawCategory("Dining Out", "spend", "Food"),
+                RawCategory("Housing", "spend", "Living"),
                 RawCategory("Paycheck", "income", ""),
                 RawCategory("Transfer", "transfer", ""),
             ),
         )
         val raw = assembleRawDatabase(meta, listOf(RawMonthFile("", transactions.toList())), DataSource.DRIVE, fetchedAt = "2026-11-01T11:00:00Z")
-        return buildDatabase(raw)
+        return buildDatabase(raw, housingIsRegular = housingIsRegular)
     }
 
     /** September $1,000.00 of spending, October $920.00 (8% less) and $1,500.00 in. */
@@ -106,6 +112,18 @@ class MonthlyRecapTest {
         assertEquals("Spent $920.00, 8% less than September, plus $389.00 one-time. Net +$191.00.", recap.body)
         // Without amounts, nothing changes.
         assertEquals("October came in 8% less than September.", monthlyRecap(twoMonths(oneTime("2026-10-09", 389.0)), october, showAmounts = false)!!.body)
+    }
+
+    @Test
+    fun `housing is named beside one-time purchases, kept out of the percentage and counted in Net`() {
+        val recap = monthlyRecap(twoMonths(oneTime("2026-10-09", 389.0), rent("2026-10-01", 1200.0)), october, showAmounts = true)!!
+        assertEquals("Spent $920.00, 8% less than September, plus $389.00 one-time and $1,200.00 housing. Net −$1,009.00.", recap.body)
+        assertEquals("October came in 8% less than September.", monthlyRecap(twoMonths(rent("2026-10-01", 1200.0)), october, showAmounts = false)!!.body)
+
+        // With the switch on, the rent is spending like any other.
+        housingIsRegular = true
+        val counted = monthlyRecap(twoMonths(rent("2026-10-01", 1200.0)), october, showAmounts = true)!!
+        assertEquals("Spent $2,120.00, 112% more than September. Net −$620.00.", counted.body)
     }
 
     @Test

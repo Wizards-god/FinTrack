@@ -60,6 +60,7 @@ import me.parjanya.fintrack.ui.theme.fontFamilyFor
 import me.parjanya.fintrack.core.data.Account
 import me.parjanya.fintrack.core.data.DataSource
 import me.parjanya.fintrack.core.data.Database
+import me.parjanya.fintrack.core.data.setHousingRegularChange
 import me.parjanya.fintrack.core.finance.CardCoverage
 import me.parjanya.fintrack.core.finance.Period
 import me.parjanya.fintrack.core.finance.amountOwed
@@ -656,6 +657,30 @@ private fun SavingChangesRow(page: PageContext, isDemo: Boolean) {
     }
 }
 
+/**
+ * Housing: whether rent and other housing costs count as regular spending. Off (the default) shows them beside your
+ * spending, so one big rent payment doesn't swamp your everyday habits. The switch is a settings change, sent the same
+ * way budgets are, and every screen follows it at once (the database is built again, see DatabaseRepository.rebuild).
+ */
+@Composable
+private fun HousingSwitchRow(page: PageContext) {
+    val countsAsRegular = page.settings.countsHousingAsRegular
+    SwitchRow(
+        title = "Count housing as regular spending",
+        detail = if (countsAsRegular) {
+            "On: housing counts like any other spending."
+        } else {
+            "Off: rent and other housing costs are shown beside your spending, not in it, so they don’t swamp your everyday habits."
+        },
+        icon = FinTrackIcons.Spendable,
+        isOn = countsAsRegular,
+        onChange = { isOn ->
+            page.actions.changeSettings(setHousingRegularChange(isOn))
+            page.actions.showMessage(if (isOn) "Housing now counts as regular spending" else "Housing is shown beside your spending")
+        },
+    )
+}
+
 @Composable
 private fun DataAndSyncCard(page: PageContext) {
     val database = page.database
@@ -700,6 +725,7 @@ private fun DataAndSyncCard(page: PageContext) {
         }
 
         SavingChangesRow(page, isDemo)
+        HousingSwitchRow(page)
 
         ActionRow(
             title = "Export",

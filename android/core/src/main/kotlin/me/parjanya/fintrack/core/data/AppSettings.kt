@@ -1,5 +1,6 @@
 // Your settings: budgets, the unusual-activity items you marked as fine, your saved searches, what you
-// decided about each subscription, and your own "what could that have been?" comparisons.
+// decided about each subscription, your own "what could that have been?" comparisons, and whether housing counts
+// as regular spending.
 // The same shape as public/js/data/settings.js reads and writes.
 //
 // Where they live: in Drive, in FinTrack/Database/app-settings.json, a file only the apps write
@@ -10,7 +11,8 @@
 //     "dismissed": ["surge:2026-10:Entertainment"],
 //     "savedSearches": [{ "name": "Rides", "query": "q=uber" }],
 //     "subscriptionMarks": { "streambox": { "status": "keep", "at": "2026-10-16", "merchant": "StreamBox", "yearlyCost": 179.88 } },
-//     "comparisons": [{ "name": "flights home", "price": 1100 }] }
+//     "comparisons": [{ "name": "flights home", "price": 1100 }],
+//     "housingIsRegular": false }      (missing or false: housing is set apart from regular spending)
 
 package me.parjanya.fintrack.core.data
 
@@ -18,6 +20,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 import me.parjanya.fintrack.core.roundToCents
 
@@ -33,7 +36,15 @@ data class AppSettings(
     val subscriptionMarks: Map<String, SubscriptionMark> = emptyMap(),
     /** Your own list of comparisons, or null when you haven't changed the built-in one. */
     val comparisons: List<Comparison>? = null,
-)
+    /**
+     * True: count housing as regular spending. False or null (a file that never said): housing is set apart from it.
+     * Null rather than false so a merge can tell "not said" from "off" (see mergeSettings); read it with [countsHousingAsRegular].
+     */
+    val housingIsRegular: Boolean? = null,
+) {
+    /** The setting as the screens use it: only a plain true counts housing as regular spending. */
+    val countsHousingAsRegular: Boolean get() = housingIsRegular == true
+}
 
 data class Budgets(
     /** A budget for the whole month, or null when there isn't one. */
@@ -75,13 +86,15 @@ data class Comparison(
  * Anything malformed (an older app, a hand-edited file) is dropped piece by piece, never the whole file.
  */
 fun cleanSettings(found: JsonElement?): AppSettings {
-    if (found !is JsonObject) return AppSettings()
+    if (found !is JsonObject) return AppSettings(housingIsRegular = false)
     return AppSettings(
         budgets = cleanBudgets(found["budgets"]),
         dismissed = (found["dismissed"] as? JsonArray).orEmpty().mapNotNull(::textOrNull),
         savedSearches = cleanSavedSearches(found["savedSearches"]),
         subscriptionMarks = cleanSubscriptionMarks(found["subscriptionMarks"]),
         comparisons = cleanComparisons(found["comparisons"]),
+        // Anything but a plain true or false means "not said", so a merge can tell.
+        housingIsRegular = (found["housingIsRegular"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull,
     )
 }
 

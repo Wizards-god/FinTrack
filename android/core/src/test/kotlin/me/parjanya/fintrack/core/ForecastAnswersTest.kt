@@ -93,63 +93,6 @@ class ForecastAnswersTest {
         }
     }
 
-    private fun assertForecast(label: String, expected: JsonObject, actual: SpendableForecast) {
-        assertAmount("$label start", expected.number("start"), actual.start)
-        assertEquals("$label today", expected.text("today"), actual.today.toString())
-        assertEquals("$label days", expected.whole("days"), actual.days)
-        assertAmount("$label endValue", expected.number("endValue"), actual.endValue)
-        assertAmount("$label dailySpend", expected.number("dailySpend"), actual.dailySpend)
-        assertEquals("$label historyDays", expected.whole("historyDays"), actual.historyDays)
-
-        val expectedLowest = expected.obj("lowest")
-        assertEquals("$label lowest date", expectedLowest.text("date"), actual.lowest.date.toString())
-        assertAmount("$label lowest value", expectedLowest.number("value"), actual.lowest.value)
-
-        val expectedPath = expected.list("path").objects()
-        assertEquals("$label path length", expectedPath.size, actual.path.size)
-        for ((index, expectedPoint) in expectedPath.withIndex()) {
-            val point = actual.path[index]
-            val where = "$label day $index"
-            assertEquals("$where date", expectedPoint.text("date"), point.date.toString())
-            assertAmount("$where value", expectedPoint.number("value"), point.value)
-            assertAmount("$where low", expectedPoint.number("low"), point.low)
-            assertAmount("$where high", expectedPoint.number("high"), point.high)
-
-            val expectedEvents = expectedPoint.list("events").objects()
-            assertEquals("$where event labels", expectedEvents.map { it.text("label") }, point.events.map { it.label })
-            for ((eventIndex, expectedEvent) in expectedEvents.withIndex()) {
-                assertAmount("$where event $eventIndex amount", expectedEvent.number("amount"), point.events[eventIndex].amount)
-            }
-        }
-
-        val expectedBills = expected.list("bills").objects()
-        assertEquals("$label bill merchants", expectedBills.map { it.text("merchant") }, actual.bills.map { it.merchant })
-        assertEquals("$label bill dates", expectedBills.map { it.text("date") }, actual.bills.map { it.date.toString() })
-        for ((index, expectedBill) in expectedBills.withIndex()) {
-            assertAmount("$label bill $index amount", expectedBill.number("amount"), actual.bills[index].amount)
-        }
-
-        val expectedIncome = expected.list("income").objects()
-        assertEquals("$label income labels", expectedIncome.map { it.text("label") }, actual.income.map { it.label })
-        assertEquals("$label income dates", expectedIncome.map { it.text("date") }, actual.income.map { it.date.toString() })
-        for ((index, expectedDeposit) in expectedIncome.withIndex()) {
-            assertAmount("$label income $index amount", expectedDeposit.number("amount"), actual.income[index].amount)
-        }
-
-        val expectedWarning = expected.objOrNull("warning")
-        val warning = actual.warning
-        if (expectedWarning == null) {
-            assertNull("$label warning", warning)
-        } else {
-            assertNotNull("$label warning", warning)
-            assertEquals("$label warning level", expectedWarning.text("level"), warning!!.level.wireName)
-            assertEquals("$label warning date", expectedWarning.text("date"), warning.date.toString())
-            assertAmount("$label warning value", expectedWarning.number("value"), warning.value)
-            assertEquals("$label warning message", expectedWarning.text("message"), warning.message)
-            assertEquals("$label warning onlyIfSpendingRunsHigh", expectedWarning.flag("onlyIfSpendingRunsHigh"), warning.onlyIfSpendingRunsHigh)
-        }
-    }
-
     /** Builds a made-up database from the same { meta, txns } the website was given. */
     private fun databaseFrom(input: JsonObject): Database {
         val meta = DatabaseJson.decodeFromJsonElement<RawMeta>(input.getValue("meta"))

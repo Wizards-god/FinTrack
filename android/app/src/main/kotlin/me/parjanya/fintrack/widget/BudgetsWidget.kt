@@ -65,7 +65,10 @@ class BudgetsWidget : GlanceAppWidget() {
         }
         // One-time purchases are kept out of the budgets, so the line under the total says how much there was this
         // month: the same number as the Budgets card's note.
-        val oneTimeNote = if (progress?.total != null && progress.oneTime > 0.004) "+ ${input.amount(formatMoney(progress.oneTime))} one-time, not counted" else null
+        // Housing set apart is kept out of "All spending" too, so it is named beside it when there is room.
+        val hasTotal = progress?.total != null
+        val oneTimeNote = if (hasTotal && progress!!.oneTime > 0.004) "+ ${input.amount(formatMoney(progress.oneTime))} one-time" else null
+        val housingNote = if (hasTotal && progress!!.housing > 0.004) "+ ${input.amount(formatMoney(progress.housing))} housing" else null
 
         provideContent {
             GlanceTheme {
@@ -77,7 +80,7 @@ class BudgetsWidget : GlanceAppWidget() {
                             WidgetLabel("Budgets", palette, freshness = input.freshness)
                             Text(text = "Set budgets on the FinTrack website", style = noteStyle(palette.muted))
                         }
-                        else -> BudgetsContent(lines, "Budgets · ${formatMonthName(month)}", oneTimeNote, palette, portraitHeight, input.freshness)
+                        else -> BudgetsContent(lines, "Budgets · ${formatMonthName(month)}", oneTimeNote, housingNote, palette, portraitHeight, input.freshness)
                     }
                 }
             }
@@ -86,7 +89,15 @@ class BudgetsWidget : GlanceAppWidget() {
 }
 
 @Composable
-private fun BudgetsContent(lines: List<BudgetLine>, label: String, oneTimeNote: String?, palette: WidgetPalette, portraitHeight: Int?, freshness: DataFreshness?) {
+private fun BudgetsContent(
+    lines: List<BudgetLine>,
+    label: String,
+    oneTimeNote: String?,
+    housingNote: String?,
+    palette: WidgetPalette,
+    portraitHeight: Int?,
+    freshness: DataFreshness?,
+) {
     // As many budgets as the widget's height has room for (its portrait height when the launcher says it); at least one.
     val height = portraitHeight?.dp ?: LocalSize.current.height
     val room = ((height - HEIGHT_FOR_LABEL_AND_PADDING) / HEIGHT_PER_BUDGET).toInt().coerceAtLeast(1)
@@ -97,18 +108,19 @@ private fun BudgetsContent(lines: List<BudgetLine>, label: String, oneTimeNote: 
     val shown = lines.take(room)
     // The note goes right under the total budget (always the first line), and only if the height left over after the budgets has room for it.
     val spareHeight = height - HEIGHT_FOR_LABEL_AND_PADDING - HEIGHT_PER_BUDGET * shown.size
-    val noteToShow = if (oneTimeNote != null && spareHeight >= HEIGHT_FOR_ONE_TIME_NOTE) oneTimeNote else null
+    val noteRoom = (spareHeight / HEIGHT_FOR_ONE_TIME_NOTE).toInt()
+    val notes = setApartWidgetLines(oneTimeNote, housingNote, LocalSize.current.width, noteRoom, suffix = ", not counted")
     for ((index, line) in shown.withIndex()) {
-        BudgetLineView(line, palette, oneTimeNote = if (index == 0) noteToShow else null)
+        BudgetLineView(line, palette, notes = if (index == 0) notes else emptyList())
     }
 }
 
 /**
- * One budget: its name and what's left on one line, its bar under it. [oneTimeNote] goes under the bar, inside
- * the same container, so it doesn't count as one more of the column's 10 children.
+ * One budget: its name and what's left on one line, its bar under it. [notes] (one-time, housing) go under the bar,
+ * inside the same container, so they don't count as more of the column's 10 children.
  */
 @Composable
-private fun BudgetLineView(line: BudgetLine, palette: WidgetPalette, oneTimeNote: String? = null) {
+private fun BudgetLineView(line: BudgetLine, palette: WidgetPalette, notes: List<String> = emptyList()) {
     Column(modifier = GlanceModifier.fillMaxWidth().padding(top = 6.dp)) {
         val color = when (line.status) {
             BudgetStatus.OVER -> palette.negative
@@ -126,7 +138,7 @@ private fun BudgetLineView(line: BudgetLine, palette: WidgetPalette, oneTimeNote
             color = color,
             backgroundColor = palette.track,
         )
-        if (oneTimeNote != null) Text(text = oneTimeNote, style = noteStyle(palette.muted), maxLines = 1, modifier = GlanceModifier.padding(top = 2.dp))
+        for (note in notes) Text(text = note, style = noteStyle(palette.muted), maxLines = 1, modifier = GlanceModifier.padding(top = 2.dp))
     }
 }
 

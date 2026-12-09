@@ -158,47 +158,6 @@ class BudgetsAnswersTest {
     /* Comparing                                                              */
     /* ---------------------------------------------------------------------- */
 
-    private fun assertProgress(label: String, expected: JsonObject, progress: BudgetProgress) {
-        assertEquals("$label month", expected.text("month"), progress.month.toString())
-        assertEquals("$label isCurrentMonth", expected.flag("isCurrentMonth"), progress.isCurrentMonth)
-        assertEquals("$label dayOfMonth", expected.whole("dayOfMonth"), progress.dayOfMonth)
-        assertEquals("$label daysInMonth", expected.whole("daysInMonth"), progress.daysInMonth)
-        assertAmount("$label paceShare", expected.number("paceShare"), progress.paceShare)
-        assertAmount("$label unbudgetedSpending", expected.number("unbudgetedSpending"), progress.unbudgetedSpending)
-        assertAmount("$label oneTime", expected.number("oneTime"), progress.oneTime)
-
-        val expectedTotal = expected.objOrNull("total")
-        if (expectedTotal == null) {
-            assertNull("$label total row", progress.total)
-        } else {
-            assertNotNull("$label total row", progress.total)
-            assertRow("$label total", expectedTotal, progress.total!!)
-        }
-
-        val expectedRows = expected.list("categories").objects()
-        assertEquals("$label category names in order", expectedRows.map { it.text("name") }, progress.categories.map { it.name })
-        for ((index, expectedRow) in expectedRows.withIndex()) {
-            assertRow("$label ${progress.categories[index].name}", expectedRow, progress.categories[index])
-        }
-    }
-
-    private fun assertRow(label: String, expected: JsonObject, row: BudgetRow) {
-        assertEquals("$label name", expected.text("name"), row.name)
-        assertAmount("$label limit", expected.number("limit"), row.limit)
-        assertAmount("$label spent", expected.number("spent"), row.spent)
-        assertAmount("$label left", expected.number("left"), row.left)
-        assertAmount("$label share", expected.number("share"), row.share)
-        assertEquals("$label status", expected.text("status"), row.status.wireName)
-
-        val expectedProjected = expected.numberOrNull("projected")
-        if (expectedProjected == null) {
-            assertNull("$label projected", row.projected)
-        } else {
-            assertNotNull("$label projected", row.projected)
-            assertAmount("$label projected", expectedProjected, row.projected!!)
-        }
-    }
-
     private fun assertAlerts(label: String, expectedAlerts: List<JsonObject>, alerts: List<BudgetAlert>) {
         assertEquals("$label alert ids", expectedAlerts.map { it.text("id") }, alerts.map { it.id })
         for ((index, expected) in expectedAlerts.withIndex()) {

@@ -8,7 +8,8 @@
 //      (those are handled separately, below). Like projection.js, the few biggest days are trimmed down to the
 //      95th-percentile day first, so one laptop doesn't make every future day look expensive.
 //
-//   2. Recurring charges (rent, phone, subscriptions: whatever findRecurring spots). Each one comes out of
+//   2. Recurring charges (rent, phone, subscriptions: whatever findRecurring spots; rent is also guessed from your
+//      latest Housing payment when it is set apart from spending and not spotted: see Rent.kt). Each one comes out of
 //      the balance on the day it's expected, again and again if it comes weekly or monthly within the window.
 //
 //   3. Income that arrives on a schedule: the same merchant paying a steady amount at a steady rhythm
@@ -182,7 +183,8 @@ fun forecastSpendable(database: Database, today: LocalDate, days: Int = DEFAULT_
 
     val recurringCharges = findRecurring(database, today)
     val everyday = everydaySpending(database, today, recurringCharges)
-    val bills = expectedBills(recurringCharges, today, lastDay)
+    val bills = (expectedBills(recurringCharges, today, lastDay) + guessedRentBills(database, recurringCharges, today, lastDay))
+        .sortedBy { bill -> bill.date }
     val income = expectedIncome(database, today, lastDay)
 
     val path = buildPath(start, today, days, everyday, bills, income)
@@ -324,6 +326,19 @@ private fun expectedBills(recurringCharges: List<RecurringCharge>, today: LocalD
 }
 
 /**
+ * Rent as a bill when housing is set apart but findRecurring found no Housing charge: the newest Housing payment,
+ * repeated monthly (see Rent.kt). When findRecurring did find it, it is already one of the bills above, so
+ * nothing is added here. Always empty when housing counts as regular spending: then rent is in everyday spending.
+ */
+private fun guessedRentBills(database: Database, recurringCharges: List<RecurringCharge>, today: LocalDate, lastDay: LocalDate): List<ExpectedBill> {
+    val bills = mutableListOf<ExpectedBill>()
+    for (payment in housingPayments(database, today, recurringCharges).filter { found -> found.isGuess }) {
+        for (date in housingPaymentDates(payment, today, lastDay)) bills.add(ExpectedBill(date, payment.merchant, payment.amount))
+    }
+    return bills
+}
+
+/**
  * The dates a charge or deposit lands on inside the window (tomorrow through `lastDay`), starting from
  * its next expected date. Weekly and every-2-weeks repeat by days; monthly and yearly keep their day of the
  * month (a bill due on the 31st lands on the last day of a shorter month).
@@ -349,7 +364,7 @@ private fun occurrencesInWindow(
         val date = nthOccurrence(nextDate, cadence, step, dueDay)
         if (date > lastDay) break
         if (date >= tomorrow) {
-            dates.add(date)
+            if (date != dates.lastOrNull()) dates.add(date) // a late weekly one moved to tomorrow must not land twice
         } else if (step == 0 && moveLateOnesToTomorrow) {
             dates.add(tomorrow)
         }

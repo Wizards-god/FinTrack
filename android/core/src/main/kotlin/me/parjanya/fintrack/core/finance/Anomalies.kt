@@ -103,8 +103,8 @@ fun findAnomalies(database: Database, today: LocalDate, lookbackDays: Int = UNUS
     val isInWindow = { date: LocalDate -> date >= firstDayShown && date <= today }
     val charges = purchasesUpTo(database, today)
 
-    // Duplicates also look at one-time purchases (a flight charged twice matters); the other checks don't.
-    val chargesWithOneTime = purchasesUpTo(database, today, includeOneTime = true)
+    // Duplicates also look at one-time purchases and housing (a flight or the rent charged twice matters); the other checks don't.
+    val chargesWithOneTime = purchasesUpTo(database, today, includeOneTime = true, includeHousing = true)
     val duplicates = possibleDuplicates(chargesWithOneTime, isInWindow, refundedPurchaseIds(database))
     val largePurchases = unusuallyLargePurchases(charges, isInWindow)
     val largeForTheirMerchant = largePurchases.filter { found -> found.comparedWith == ComparedWith.MERCHANT }.map { found -> found.anomaly }
@@ -141,7 +141,7 @@ fun findAnomalies(database: Database, today: LocalDate, lookbackDays: Int = UNUS
 private fun refundedPurchaseIds(database: Database): Set<String> {
     val refunded = HashSet<String>()
     for (transaction in database.transactions) {
-        val isRefund = spendingIn(transaction) + oneTimeIn(transaction) < 0
+        val isRefund = spendingIn(transaction) + oneTimeIn(transaction) + housingIn(transaction) < 0
         if (isRefund && transaction.pairedId.isNotEmpty()) refunded.add(transaction.pairedId)
     }
     return refunded

@@ -8,8 +8,10 @@ package me.parjanya.fintrack.core.data
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import me.parjanya.fintrack.core.finance.EXCLUDED_KINDS
+import me.parjanya.fintrack.core.finance.HOUSING_CATEGORY
 import me.parjanya.fintrack.core.finance.ONE_TIME_CATEGORY
 import me.parjanya.fintrack.core.finance.ONE_TIME_GROUP
+import me.parjanya.fintrack.core.finance.isSpending
 import me.parjanya.fintrack.core.roundToCents
 import java.time.LocalDate
 import java.time.LocalTime
@@ -25,8 +27,10 @@ private const val SORT_TIME_WHEN_UNKNOWN = "99:99"
  *
  * @param pendingChanges changes made in the app that the nightly sync hasn't applied yet: they're laid
  *   over the data, so a new category or note shows straight away (see Changes.kt)
+ * @param housingIsRegular the "count housing as regular spending" setting (AppSettings). Off (the default):
+ *   housing purchases and refunds are set apart from regular spending, see [withHousingKind]
  */
-fun buildDatabase(raw: RawDatabase, pendingChanges: List<PendingChange> = emptyList()): Database {
+fun buildDatabase(raw: RawDatabase, pendingChanges: List<PendingChange> = emptyList(), housingIsRegular: Boolean = false): Database {
     val meta = raw.meta
     val pending = withPendingChanges(raw.transactions, meta.categories, pendingChanges)
 
@@ -42,7 +46,7 @@ fun buildDatabase(raw: RawDatabase, pendingChanges: List<PendingChange> = emptyL
     }
 
     val transactions = pending.transactions
-        .mapNotNull { rawTransaction -> toTransaction(rawTransaction, categories, accounts) }
+        .mapNotNull { rawTransaction -> toTransaction(rawTransaction, categories, accounts, housingIsRegular) }
         .map { transaction ->
             val pendingOnIt = pending.pendingByTransaction[transaction.id]
             if (pendingOnIt == null) transaction else transaction.copy(pendingChanges = pendingOnIt)
@@ -68,6 +72,7 @@ fun buildDatabase(raw: RawDatabase, pendingChanges: List<PendingChange> = emptyL
         alerts = meta.alerts.map { rawAlert -> rawAlert.msg },
         pendingChangeList = pending.pendingChangeList,
         processed = meta.processed.map(::toProcessedFile),
+        housingIsRegular = housingIsRegular,
     )
 }
 
@@ -86,7 +91,12 @@ fun categoriesWithOneTime(categories: List<RawCategory>): List<RawCategory> {
  * Translates one transaction. Answers null for one whose date can't be read: the nightly sync's
  * validator never lets one through, and a single damaged row shouldn't stop the whole app from opening.
  */
-private fun toTransaction(raw: RawTransaction, categories: Map<String, Category>, accounts: Map<String, Account>): Transaction? {
+private fun toTransaction(
+    raw: RawTransaction,
+    categories: Map<String, Category>,
+    accounts: Map<String, Account>,
+    housingIsRegular: Boolean,
+): Transaction? {
     val date = parseDateOrNull(raw.date) ?: return null
     val time = parseTimeOrNull(raw.time)
     val kind = Kind.fromWireName(raw.kind)
@@ -102,7 +112,7 @@ private fun toTransaction(raw: RawTransaction, categories: Map<String, Category>
         split.map { part -> Part(part.kind, part.category, roundToCents(abs(part.amount) * sign)) }
     } else {
         listOf(Part(kind, raw.cat, raw.amt))
-    }
+    }.map { part -> withHousingKind(part, housingIsRegular) }
 
     val receipt = raw.receipt?.let { rawReceipt -> Receipt(rawReceipt.file, rawReceipt.name, rawReceipt.summary) }
 
@@ -142,6 +152,19 @@ private fun toTransaction(raw: RawTransaction, categories: Map<String, Category>
         sortKey = raw.date + raw.time.ifEmpty { SORT_TIME_WHEN_UNKNOWN },
         searchText = searchText,
     )
+}
+
+/**
+ * The one place that sets housing apart. A Housing purchase or refund part (stored as SPEND or REFUND) gets the kind
+ * HOUSING in memory unless housing counts as regular spending, so every check for regular spending leaves it out on
+ * its own. `storedKind` keeps what is really saved, for the CSV export; the transaction's own `kind` is never
+ * changed, so edits (moving it to another category, splitting, one-time) always see the saved kind.
+ * This runs again on every rebuild, so a new category or a flipped setting takes effect straight away.
+ * The same as withHousingKind in public/js/data/records.js.
+ */
+private fun withHousingKind(part: Part, housingIsRegular: Boolean): Part {
+    val isHousing = !housingIsRegular && part.category == HOUSING_CATEGORY && part.kind.isSpending
+    return part.copy(kind = if (isHousing) Kind.HOUSING else part.kind, storedKind = part.kind)
 }
 
 private fun toStatus(wireName: String): TransactionStatus = when (wireName) {

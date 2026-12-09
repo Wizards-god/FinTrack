@@ -24,6 +24,7 @@ import me.parjanya.fintrack.core.finance.isSpending
 import me.parjanya.fintrack.core.finance.merchantHref
 import me.parjanya.fintrack.core.finance.merchantKey
 import me.parjanya.fintrack.core.finance.oneTimeIn
+import me.parjanya.fintrack.core.finance.setApartPhrase
 import me.parjanya.fintrack.core.finance.percentChange
 import me.parjanya.fintrack.core.finance.spendableMoney
 import me.parjanya.fintrack.core.finance.spendingByMerchant
@@ -184,7 +185,7 @@ private fun answerTotal(context: AnswerContext): AskAnswer {
         scope.underWay -> "You’ve spent ${formatMoney(spent)}$where so far$whenText."
         else -> "You spent ${formatMoney(spent)}$where$whenText."
     }
-    val headline = sentence + plusOneTime(context, scope)
+    val headline = sentence + plusSetApart(context, scope)
 
     val extra = if (transactions.isEmpty()) listOf("Nothing matched in that time.") else emptyList()
     val evidence = spendingEvidence(context, scope, transactions)
@@ -197,26 +198,31 @@ private fun answerTotal(context: AnswerContext): AskAnswer {
     )
 }
 
+/** The one-time and housing money of a period, set apart from regular spending. */
+private class SetApartAmounts(val oneTime: Double, val housing: Double)
+
 /**
- * The one-time purchases of the days from `from` to `to`, for a question about all regular spending: 0 when the
- * question is narrowed to a subject or to some weekdays (the one-time purchases wouldn't be part of that anyway).
+ * The one-time purchases and housing of the days from `from` to `to`, for a question about all regular spending: both 0
+ * when the question is narrowed to a subject or to some weekdays (they wouldn't be part of that anyway).
  */
-private fun oneTimeOfPeriod(context: AnswerContext, from: LocalDate, to: LocalDate): Double {
+private fun setApartOfPeriod(context: AnswerContext, from: LocalDate, to: LocalDate): SetApartAmounts {
     val parsed = context.parsed
-    if (parsed.subjects.isNotEmpty() || parsed.weekdayFilter != null) return 0.0
+    if (parsed.subjects.isNotEmpty() || parsed.weekdayFilter != null) return SetApartAmounts(0.0, 0.0)
     val inPeriod = context.database.transactions.filter { transaction -> transaction.date >= from && transaction.date <= to }
-    return summarizeTransactions(context.database, inPeriod).oneTime
+    val totals = summarizeTransactions(context.database, inPeriod)
+    return SetApartAmounts(totals.oneTime, totals.housing)
 }
 
 /**
- * " Plus $389.00 one-time, not counted." for a question about all regular spending in a period that
- * also had one-time purchases. Nothing when the question is narrowed (see oneTimeOfPeriod), or when there were none.
+ * " Plus $389.00 one-time and $1,200.00 housing, not counted." for a question about all regular spending in a period
+ * that also had either. Nothing when the question is narrowed (see setApartOfPeriod), or when there were none.
  */
-private fun plusOneTime(context: AnswerContext, scope: UsableScope): String = plusOneTime(context, scope.from, scope.to)
+private fun plusSetApart(context: AnswerContext, scope: UsableScope): String = plusSetApart(context, scope.from, scope.to)
 
-private fun plusOneTime(context: AnswerContext, from: LocalDate, to: LocalDate): String {
-    val oneTime = oneTimeOfPeriod(context, from, to)
-    return if (oneTime > 0.004) " Plus ${formatMoney(oneTime)} one-time, not counted." else ""
+private fun plusSetApart(context: AnswerContext, from: LocalDate, to: LocalDate): String {
+    val amounts = setApartOfPeriod(context, from, to)
+    val phrase = setApartPhrase(amounts.oneTime, amounts.housing, ::formatMoney)
+    return if (phrase.isEmpty()) "" else " Plus $phrase, not counted."
 }
 
 /* ---------- one-time: "how much one-time this month?" ---------- */
@@ -280,9 +286,9 @@ private fun answerShow(context: AnswerContext): AskAnswer {
     val whenText = whenWords(scope.period, parsed.weekdayFilter)
 
     val headline = if (transactions.isNotEmpty()) {
-        "${countOf(transactions.size, "transaction")}$where$whenText, ${formatMoney(spent)} in total.${plusOneTime(context, scope)}"
+        "${countOf(transactions.size, "transaction")}$where$whenText, ${formatMoney(spent)} in total.${plusSetApart(context, scope)}"
     } else {
-        "No transactions$where$whenText.${plusOneTime(context, scope)}"
+        "No transactions$where$whenText.${plusSetApart(context, scope)}"
     }
     val hasRefundInIt = transactions.any { transaction -> wantedSpending(transaction, parsed.subjects) < 0 }
     val evidence = spendingEvidence(context, scope, transactions)
@@ -429,7 +435,7 @@ private fun answerAverage(context: AnswerContext): AskAnswer {
     val evidence = spendingEvidence(context, scope, transactions)
     return AskAnswered(
         intent = context.intent,
-        headline = "You spend about ${formatMoney(average)} a ${unit.word}$where$whenText, averaged over $over.${plusOneTime(context, scope)}",
+        headline = "You spend about ${formatMoney(average)} a ${unit.word}$where$whenText, averaged over $over.${plusSetApart(context, scope)}",
         rows = listOf(
             AskRow("Spent in total", formatMoney(spent)),
             AskRow(
@@ -497,7 +503,7 @@ private fun averagePerWholeMonths(context: AnswerContext, scope: UsableScope, un
     val evidence = spendingEvidence(context, scope, transactions, rangeFrom, rangeTo)
     return AskAnswered(
         intent = context.intent,
-        headline = "You spend about ${formatMoney(average)} a ${unit.word}$where$whenText, averaged over ${countOf(whole.size, "whole month")} ($monthNames).${plusOneTime(context, rangeFrom, rangeTo)}",
+        headline = "You spend about ${formatMoney(average)} a ${unit.word}$where$whenText, averaged over ${countOf(whole.size, "whole month")} ($monthNames).${plusSetApart(context, rangeFrom, rangeTo)}",
         rows = listOf(
             AskRow("Spent in those months", formatMoney(spent)),
             AskRow("Whole months averaged over", whole.size.toString()),
@@ -656,7 +662,7 @@ private fun answerTop(context: AnswerContext): AskAnswer {
         val byCategory = LinkedHashMap<String, Double>()
         for (transaction in transactions) {
             for (part in transaction.parts) {
-                if (!part.kind.isSpending || !partIsWanted(transaction, part, parsed.subjects)) continue
+                if (!isAskedSpending(transaction, part, parsed.subjects) || !partIsWanted(transaction, part, parsed.subjects)) continue
                 byCategory[part.category] = (byCategory[part.category] ?: 0.0) + -part.amount
             }
         }
@@ -683,7 +689,7 @@ private fun answerTop(context: AnswerContext): AskAnswer {
     val evidence = spendingEvidence(context, scope, transactions)
     return AskAnswered(
         intent = context.intent,
-        headline = "$verb the most $preposition ${leader.label}$where${soFar(scope)}$whenText: ${formatMoney(leader.amount)}, $share% of the ${formatMoney(total)} in all.${plusOneTime(context, scope)}",
+        headline = "$verb the most $preposition ${leader.label}$where${soFar(scope)}$whenText: ${formatMoney(leader.amount)}, $share% of the ${formatMoney(total)} in all.${plusSetApart(context, scope)}",
         rows = rows,
         understood = understood,
         note = trimLikeJavaScript("${notesFor(context, scope)}$showingNote$extraNote"),
@@ -773,7 +779,7 @@ private fun answerCompare(context: AnswerContext): AskAnswer {
         headline = "You spent ${formatMoney(first.spent)}$where ${first.phrase} and ${formatMoney(second.spent)} ${second.phrase}$periodWords$days: ${difference.text} ${second.phrase} than ${first.phrase}."
     }
 
-    if (comparingPeriods) headline += plusOneTimeInBoth(context, first, second)
+    if (comparingPeriods) headline += plusSetApartInBoth(context, first, second)
 
     var firstRow = AskRow(capitalize(first.name), formatMoney(first.spent))
     var secondRow = AskRow(capitalize(second.name), formatMoney(second.spent))
@@ -827,13 +833,24 @@ private fun answerCompare(context: AnswerContext): AskAnswer {
 /**
  * " Plus $389.00 one-time in March and $0.00 in April, not counted." under a comparison of two periods,
  * when either had one-time purchases (a period with none is still named, so the sentence is easy to read).
+ * Housing gets the same, joined with "and": " Plus $389.00 one-time in March and $0.00 in April, and $1,200.00
+ * housing in March and $1,200.00 in April, not counted."
  */
-private fun plusOneTimeInBoth(context: AnswerContext, first: CompareSide, second: CompareSide): String {
-    // Refunds can outweigh one-time purchases in a period; that period adds nothing one-time, not a negative amount.
-    val oneTimeFirst = maxOf(oneTimeOfPeriod(context, first.scope.from, first.scope.to), 0.0)
-    val oneTimeSecond = maxOf(oneTimeOfPeriod(context, second.scope.from, second.scope.to), 0.0)
-    if (oneTimeFirst < 0.004 && oneTimeSecond < 0.004) return ""
-    return " Plus ${formatMoney(oneTimeFirst)} one-time ${first.phrase} and ${formatMoney(oneTimeSecond)} ${second.phrase}, not counted."
+private fun plusSetApartInBoth(context: AnswerContext, first: CompareSide, second: CompareSide): String {
+    val firstAmounts = setApartOfPeriod(context, first.scope.from, first.scope.to)
+    val secondAmounts = setApartOfPeriod(context, second.scope.from, second.scope.to)
+    // Refunds can outweigh them in a period; that period adds nothing, not a negative amount.
+    fun inBoth(word: String, amountFirst: Double, amountSecond: Double): String {
+        val firstAmount = maxOf(amountFirst, 0.0)
+        val secondAmount = maxOf(amountSecond, 0.0)
+        if (firstAmount < 0.004 && secondAmount < 0.004) return ""
+        return "${formatMoney(firstAmount)} $word ${first.phrase} and ${formatMoney(secondAmount)} ${second.phrase}"
+    }
+    val parts = listOf(
+        inBoth("one-time", firstAmounts.oneTime, secondAmounts.oneTime),
+        inBoth("housing", firstAmounts.housing, secondAmounts.housing),
+    ).filter { part -> part.isNotEmpty() }
+    return if (parts.isEmpty()) "" else " Plus ${parts.joinToString(", and ")}, not counted."
 }
 
 /* ---------- money in, invested, saved ---------- */
@@ -934,8 +951,8 @@ private fun answerSaved(context: AnswerContext): AskAnswer {
     val whenText = whenWords(scope.period, null)
 
     val left = formatMoney(abs(totals.net))
-    // "Went out" is everything: one-time purchases are money out too, so the sum adds up.
-    val wentOut = formatMoney(totals.spent + totals.oneTime)
+    // "Went out" is everything: one-time purchases and housing are money out too, so the sum adds up.
+    val wentOut = formatMoney(totals.spent + totals.oneTime + totals.housing)
     val headline = if (parsed.options.yesNo) {
         if (totals.net < 0) {
             "Yes. You spent $left more than came in$whenText."
@@ -949,6 +966,7 @@ private fun answerSaved(context: AnswerContext): AskAnswer {
     }
 
     val oneTimeRows = if (totals.oneTime > 0.004) arrayOf(AskRow("One-time", formatMoney(totals.oneTime))) else emptyArray()
+    val housingRows = if (totals.housing > 0.004) arrayOf(AskRow("Housing", formatMoney(totals.housing))) else emptyArray()
 
     return AskAnswered(
         intent = context.intent,
@@ -957,6 +975,7 @@ private fun answerSaved(context: AnswerContext): AskAnswer {
             AskRow("Money in", formatMoney(totals.moneyIn)),
             AskRow("Spending", formatMoney(totals.spent)),
             *oneTimeRows,
+            *housingRows,
             AskRow(if (totals.net >= 0) "Left over" else "Short by", left),
         ),
         understood = understoodList(AskIntent.SAVED.label, emptyList(), listOf(scope.period), null),
@@ -964,10 +983,15 @@ private fun answerSaved(context: AnswerContext): AskAnswer {
     )
 }
 
-/** The explanation under a "saved / left over" answer. One-time purchases are in it, and it says so. */
+/** The explanation under a "saved / left over" answer. One-time purchases and housing are in it, and it says so. */
 private fun savedNote(totals: Totals): String {
-    val oneTimeSentence = if (totals.oneTime > 0.004) " One-time purchases count here too." else ""
-    return "“Saved” here means money in minus spending.$oneTimeSentence Tuition passed through, transfers between your accounts and money moved to investments aren’t counted either way."
+    val setApartSentence = when {
+        totals.oneTime > 0.004 && totals.housing > 0.004 -> " One-time purchases and housing count here too."
+        totals.oneTime > 0.004 -> " One-time purchases count here too."
+        totals.housing > 0.004 -> " Housing counts here too."
+        else -> ""
+    }
+    return "“Saved” here means money in minus spending.$setApartSentence Tuition passed through, transfers between your accounts and money moved to investments aren’t counted either way."
 }
 
 /* ---------- spendable, subscriptions, budget ---------- */

@@ -116,6 +116,7 @@ class CoreAnswersTest {
         val burnRate = recentBurnRate(made.database, today, days = 30)
         assertAmount("burn total", expectedBurn.number("total"), burnRate.total)
         assertAmount("burn one-time", expectedBurn.number("oneTime"), burnRate.oneTime)
+        assertAmount("burn housing", expectedBurn.number("housing"), burnRate.housing)
         assertAmount("burn per day", expectedBurn.number("perDay"), burnRate.perDay)
     }
 
@@ -131,6 +132,7 @@ class CoreAnswersTest {
             val burnRate = recentBurnRate(made.database, today, days = 30)
             assertAmount("${made.name} total", expected.number("total"), burnRate.total)
             assertAmount("${made.name} one-time", expected.number("oneTime"), burnRate.oneTime)
+            assertAmount("${made.name} housing", expected.number("housing"), burnRate.housing)
             assertAmount("${made.name} per day", expected.number("perDay"), burnRate.perDay)
         }
 
@@ -215,6 +217,7 @@ class CoreAnswersTest {
             assertEquals(expected.text("month"), row.month.toString())
             assertAmount("${row.month} spent", expected.number("spent"), row.spent)
             assertAmount("${row.month} oneTime", expected.number("oneTime"), row.oneTime)
+            assertAmount("${row.month} housing", expected.number("housing"), row.housing)
             assertAmount("${row.month} moneyIn", expected.number("moneyIn"), row.moneyIn)
             assertAmountsByKey("${row.month} spentByGroup", expected.getValue("spentByGroup").asNumberPairs(), row.spentByGroup)
         }
@@ -281,21 +284,5 @@ class CoreAnswersTest {
         }
 
         assertEquals(web.list("purchaseIdsOldestFirst").texts(), purchasesUpTo(database, today).map { it.transaction.id })
-    }
-
-    private fun assertTotals(label: String, expected: JsonObject, totals: Totals) {
-        assertAmount("$label spent", expected.number("spent"), totals.spent)
-        assertAmount("$label oneTime", expected.number("oneTime"), totals.oneTime)
-        assertEquals("$label oneTimeCount", expected.whole("oneTimeCount"), totals.oneTimeCount)
-        assertAmount("$label moneyIn", expected.number("moneyIn"), totals.moneyIn)
-        assertAmount("$label familySupport", expected.number("familySupport"), totals.familySupport)
-        assertAmount("$label invested", expected.number("invested"), totals.invested)
-        assertAmount("$label tuitionIn", expected.number("tuitionIn"), totals.tuitionIn)
-        assertAmount("$label tuitionOut", expected.number("tuitionOut"), totals.tuitionOut)
-        assertAmount("$label net", expected.number("net"), totals.net)
-        assertEquals("$label purchaseCount", expected.whole("purchaseCount"), totals.purchaseCount)
-        assertAmountsByKey("$label spentByCategory", expected.getValue("spentByCategory").asNumberPairs(), totals.spentByCategory)
-        assertAmountsByKey("$label spentByGroup", expected.getValue("spentByGroup").asNumberPairs(), totals.spentByGroup)
-        assertAmountsByKey("$label moneyInByCategory", expected.getValue("moneyInByCategory").asNumberPairs(), totals.moneyInByCategory)
     }
 }

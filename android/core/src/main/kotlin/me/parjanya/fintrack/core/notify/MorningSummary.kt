@@ -15,6 +15,7 @@ import me.parjanya.fintrack.core.data.Budgets
 import me.parjanya.fintrack.core.data.Database
 import me.parjanya.fintrack.core.data.Transaction
 import me.parjanya.fintrack.core.data.TransactionStatus
+import me.parjanya.fintrack.core.finance.isHousing
 import me.parjanya.fintrack.core.finance.isSpending
 import me.parjanya.fintrack.core.format.HOURS_BEFORE_SYNC_COUNTS_AS_LATE
 import me.parjanya.fintrack.core.format.parseTimestamp
@@ -113,12 +114,13 @@ private fun staleDataLine(lastSyncAt: String, now: Instant): String? {
 /**
  * What one transaction added to spending, as (category, amount) pairs: a $12 charge gives one pair
  * worth 12, a $5 refund gives one worth −5, a transfer gives none. A cancelled (reversed) charge
- * gives none either.
+ * gives none either. Housing set apart from spending (it has its own kind while the database says so) gives none,
+ * unless [includeHousing]: a budget on the Housing category itself still tracks it.
  */
-private fun spendingParts(transaction: Transaction): List<Pair<String, Double>> {
+private fun spendingParts(transaction: Transaction, includeHousing: Boolean = false): List<Pair<String, Double>> {
     if (transaction.status == TransactionStatus.REVERSED) return emptyList()
     return transaction.parts
-        .filter { part -> part.kind.isSpending }
+        .filter { part -> part.kind.isSpending || (includeHousing && part.kind.isHousing) }
         .map { part -> part.category to -part.amount } // a charge is negative in its account, so flip it
 }
 
@@ -132,12 +134,17 @@ private fun spentBetween(transactions: List<Transaction>, firstDay: LocalDate, l
     return roundToCents(total)
 }
 
-/** Spending per category from [firstDay] to [lastDay], both included. */
-private fun spentByCategory(transactions: List<Transaction>, firstDay: LocalDate, lastDay: LocalDate): MutableMap<String, Double> {
+/** Spending per category from [firstDay] to [lastDay], both included (see [spendingParts] for [includeHousing]). */
+private fun spentByCategory(
+    transactions: List<Transaction>,
+    firstDay: LocalDate,
+    lastDay: LocalDate,
+    includeHousing: Boolean = false,
+): MutableMap<String, Double> {
     val totals = LinkedHashMap<String, Double>()
     for (transaction in transactions) {
         if (transaction.date < firstDay || transaction.date > lastDay) continue
-        for ((category, spent) in spendingParts(transaction)) {
+        for ((category, spent) in spendingParts(transaction, includeHousing)) {
             totals[category] = (totals[category] ?: 0.0) + spent
         }
     }
@@ -178,12 +185,12 @@ private fun budgetsNeedingALook(
     val daysInMonth = yesterday.lengthOfMonth()
     val monthIsOver = yesterday.dayOfMonth == daysInMonth
 
-    val spent = spentByCategory(transactions, monthStart, yesterday)
+    val spent = spentByCategory(transactions, monthStart, yesterday, includeHousing = true) // a Housing budget tracks housing
     val limits = LinkedHashMap(budgets.categories)
     val totalLimit = budgets.total
     if (totalLimit != null) {
         limits[TOTAL_BUDGET_NAME] = totalLimit
-        spent[TOTAL_BUDGET_NAME] = spent.values.sum()
+        spent[TOTAL_BUDGET_NAME] = spentByCategory(transactions, monthStart, yesterday).values.sum() // housing set apart is not in it
     }
 
     val over = mutableListOf<BudgetOverage>()

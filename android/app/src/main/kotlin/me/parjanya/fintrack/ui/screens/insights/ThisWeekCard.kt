@@ -24,7 +24,7 @@ import me.parjanya.fintrack.core.finance.UpcomingCharge
 import me.parjanya.fintrack.core.finance.WeeklyDigest
 import me.parjanya.fintrack.core.finance.dismissalChecker
 import me.parjanya.fintrack.core.finance.groupPaletteSlot
-import me.parjanya.fintrack.core.finance.oneTimeSentence
+import me.parjanya.fintrack.core.finance.setApartSentence
 import me.parjanya.fintrack.core.finance.weeklyDigest
 import me.parjanya.fintrack.core.format.formatMoney
 import me.parjanya.fintrack.core.format.formatShortDate
@@ -65,8 +65,8 @@ fun ThisWeekCard(page: PageContext) {
     ) {
         Text(text = digest.headline, style = type.bodyStrong, color = colors.text, modifier = Modifier.hiddenWhenPrivate())
 
-        // One-time purchases aren't in the headline's number, so a sentence under it says they exist.
-        val oneTimeNote = oneTimeSentence(digest.oneTime)
+        // One-time purchases and housing aren't in the headline's number, so a sentence under it says they exist.
+        val oneTimeNote = setApartSentence(digest.oneTime, digest.housing)
         if (oneTimeNote.isNotEmpty()) {
             Text(text = oneTimeNote, style = type.secondary, color = colors.faint, modifier = Modifier.padding(top = 2.dp).hiddenWhenPrivate())
         }

@@ -24,6 +24,10 @@ import me.parjanya.fintrack.core.data.changeFileName
 import me.parjanya.fintrack.core.data.changeFileText
 import me.parjanya.fintrack.core.data.changeFromJson
 import me.parjanya.fintrack.core.data.cleanSettings
+import me.parjanya.fintrack.core.data.extraSettingsFields
+import me.parjanya.fintrack.core.data.mergeSettings
+import me.parjanya.fintrack.core.data.setHousingRegularChange
+import me.parjanya.fintrack.core.data.settingsToJson
 import me.parjanya.fintrack.core.data.parseDateOrNull
 import me.parjanya.fintrack.core.data.problemWith
 import me.parjanya.fintrack.core.data.readRawDatabase
@@ -174,7 +178,22 @@ class ChangesAndSettingsAnswersTest {
         }
     }
 
+    @Test
+    fun `the housing switch is cleaned and merged the same way`() {
+        for (entry in web.list("cleanedFiles").objects()) {
+            val cleaned = cleanSettings(entry.getValue("found"))
+            assertEquals("cleaned ${entry.getValue("found")}", entry.obj("cleaned")["housingIsRegular"]?.jsonPrimitive?.content, cleaned.housingIsRegular?.toString())
+        }
+        for (entry in web.list("merges").objects()) {
+            val merged = mergeSettings(cleanSettings(entry.getValue("older")), cleanSettings(entry.getValue("newer")))
+            val where = "merge of ${entry.getValue("older")} and ${entry.getValue("newer")}"
+            assertEquals(where, entry.obj("merged")["housingIsRegular"]?.jsonPrimitive?.content, merged.housingIsRegular?.toString())
+            assertEquals("$where: budgets", entry.obj("merged").obj("budgets").numberOrNull("total"), merged.budgets.total)
+        }
+    }
+
     private fun assertSettings(label: String, expected: JsonObject, settings: AppSettings) {
+        assertEquals("$label: housing switch", expected["housingIsRegular"]?.jsonPrimitive?.content == "true", settings.countsHousingAsRegular)
         val budgets = expected.obj("budgets")
         assertEquals("$label: total budget", budgets.numberOrNull("total"), settings.budgets.total)
         assertAmountsByKey("$label: category budgets", budgets.obj("categories").entries.map { (name, limit) -> name to limit.jsonPrimitive.content.toDouble() },
@@ -207,6 +226,20 @@ class ChangesAndSettingsAnswersTest {
 
 /** The settings-change makers write what applySettingsChange reads back (the website's change shapes). */
 class SettingsChangeMakersTest {
+    @Test
+    fun `the housing switch change round-trips and is written to the file only once it is said`() {
+        val counted = applySettingsChange(AppSettings(housingIsRegular = false), setHousingRegularChange(true))
+        assertEquals(true, counted.housingIsRegular)
+        assertEquals(false, applySettingsChange(counted, setHousingRegularChange(false)).housingIsRegular)
+
+        val withSwitch = settingsToJson(counted, updated = "now", extraFields = mapOf("fromANewerApp" to JsonPrimitive(1)))
+        assertEquals("true", withSwitch["housingIsRegular"]?.jsonPrimitive?.content)
+        assertEquals("1", withSwitch["fromANewerApp"]?.jsonPrimitive?.content)
+        assertEquals(null, settingsToJson(AppSettings(), updated = "now")["housingIsRegular"])
+        // The switch is a known field, so it isn't written twice as an "extra" one.
+        assertEquals(emptyMap<String, kotlinx.serialization.json.JsonElement>(), extraSettingsFields(withSwitch).filterKeys { it == "housingIsRegular" })
+    }
+
     @Test
     fun `a comparisons change round-trips, and null goes back to the built-in list`() {
         val list = listOf(Comparison("flights home", 1100.0), Comparison("movie tickets", 15.5))

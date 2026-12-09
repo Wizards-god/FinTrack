@@ -63,6 +63,8 @@ data class MerchantDetail(
     val total: Double,
     /** All-time one-time purchases there, refunds taken off ($0 when there are none). */
     val oneTime: Double,
+    /** The same for housing set apart from spending, like the rent paid to a landlord ($0 when none). */
+    val housing: Double,
     /** Visits: purchases only (a refund isn't a visit). */
     val count: Int,
     /** A typical purchase, as a plain average and as the middle value. */
@@ -77,7 +79,7 @@ data class MerchantDetail(
     val averageDaysBetween: Double?,
     /** 0..1, this merchant's part of everything you've ever spent. */
     val shareOfSpending: Double,
-    /** Rank 1 is the place you've spent the most at, out of merchantCount places (0 for a place with only one-time purchases: it isn't in regular spending). */
+    /** Rank 1 is the place you've spent the most at, out of merchantCount places (0 for a place with only one-time or housing purchases: it isn't in regular spending). */
     val rank: Int,
     val merchantCount: Int,
     /** One entry for every month in the database, oldest first. */
@@ -94,18 +96,21 @@ fun merchantDetail(database: Database, key: String): MerchantDetail? {
     val transactions = database.transactions.filter { transaction -> merchantKey(transaction.merchant) == key }
     val spendingTransactions = transactions.filter { transaction -> countsAsSpending(transaction) }
     val oneTimeTransactions = transactions.filter { transaction -> hasOneTimePart(transaction) }
-    if (spendingTransactions.isEmpty() && oneTimeTransactions.isEmpty()) return null
+    val housingTransactions = transactions.filter { transaction -> hasHousingPart(transaction) }
+    // One-time and housing purchases are outside regular spending, but a place that only has those still has a page.
+    val setApartTransactions = transactions.filter { transaction -> hasOneTimePart(transaction) || hasHousingPart(transaction) }
+    if (spendingTransactions.isEmpty() && setApartTransactions.isEmpty()) return null
 
     // A visit is a transaction that added to spending. Kept oldest first, so the first and last dates are easy to read off.
     val visits = spendingTransactions.filter { transaction -> spendingIn(transaction) > 0 }.reversed()
     val visitAmounts = visits.map { visit -> spendingIn(visit) }
 
     // A place with only a refund on record has no visits, so its dates come from the refund instead.
-    // A place with only one-time purchases has none either, so its dates come from those.
+    // A place with only one-time or housing purchases has none either, so its dates come from those.
     val datedTransactions = when {
         visits.isNotEmpty() -> visits
         spendingTransactions.isNotEmpty() -> spendingTransactions.reversed()
-        else -> oneTimeTransactions.reversed()
+        else -> setApartTransactions.reversed()
     }
     val firstDate = datedTransactions.first().date
     val lastDate = datedTransactions.last().date
@@ -114,7 +119,7 @@ fun merchantDetail(database: Database, key: String): MerchantDetail? {
     // belongs to exactly one merchant, so adding up all the merchants gives all-time spending.
     val allMerchants = spendingByMerchant(database, database.transactions)
     val rankIndex = allMerchants.indexOfFirst { merchant -> merchant.key == key }
-    val thisMerchant = if (rankIndex >= 0) allMerchants[rankIndex] else onlyOneTimeMerchant(database, key, oneTimeTransactions)
+    val thisMerchant = if (rankIndex >= 0) allMerchants[rankIndex] else onlySetApartMerchant(database, key, setApartTransactions)
     var allTimeSpending = 0.0
     for (merchant in allMerchants) allTimeSpending += merchant.total
 
@@ -128,6 +133,7 @@ fun merchantDetail(database: Database, key: String): MerchantDetail? {
         group = thisMerchant.group,
         total = thisMerchant.total,
         oneTime = roundToCents(oneTimeTransactions.sumOf { transaction -> oneTimeIn(transaction) }),
+        housing = roundToCents(housingTransactions.sumOf { transaction -> housingIn(transaction) }),
         count = visits.size,
         averageTicket = if (visits.isNotEmpty()) roundToCents(visitAmountsSum / visits.size) else 0.0,
         medianTicket = roundToCents(median(visitAmounts)),
@@ -143,9 +149,9 @@ fun merchantDetail(database: Database, key: String): MerchantDetail? {
     )
 }
 
-/** A merchant you only ever bought one-time things from: no regular spending, so it isn't in spendingByMerchant. */
-private fun onlyOneTimeMerchant(database: Database, key: String, oneTimeTransactions: List<Transaction>): MerchantSpending {
-    val newest = oneTimeTransactions.first()
+/** A merchant you only ever bought one-time or housing things from: no regular spending, so it isn't in spendingByMerchant. */
+private fun onlySetApartMerchant(database: Database, key: String, setApartTransactions: List<Transaction>): MerchantSpending {
+    val newest = setApartTransactions.first()
     val category = newest.wasCategory.ifEmpty { newest.category }
     return MerchantSpending(key = key, merchant = newest.merchant, total = 0.0, count = 0, category = category, group = database.groupOf(category))
 }

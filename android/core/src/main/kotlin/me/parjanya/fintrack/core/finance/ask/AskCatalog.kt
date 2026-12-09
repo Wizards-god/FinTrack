@@ -6,6 +6,7 @@ package me.parjanya.fintrack.core.finance.ask
 
 import me.parjanya.fintrack.core.data.Database
 import me.parjanya.fintrack.core.data.Kind
+import me.parjanya.fintrack.core.finance.isHousing
 import me.parjanya.fintrack.core.finance.isSpending
 import me.parjanya.fintrack.core.finance.merchantKey
 
@@ -53,10 +54,11 @@ class AskCatalog(
 
 /** Works out what this database contains that a question could name. This is catalogFor on the website. */
 fun buildAskCatalog(database: Database): AskCatalog {
-    // Merchants: every place that ever added to spending. The newest transaction comes first, so its spelling wins.
+    // Merchants: every place that ever added to spending (a landlord's housing payments count: you can ask about
+    // them by name). The newest transaction comes first, so its spelling wins.
     val merchants = LinkedHashMap<String, CatalogMerchant>()
     for (transaction in database.transactions) {
-        if (transaction.parts.none { part -> part.kind.isSpending }) continue
+        if (transaction.parts.none { part -> part.kind.isSpending || part.kind.isHousing }) continue
         val key = merchantKey(transaction.merchant)
         if (key.isEmpty() || merchants.containsKey(key)) continue
         merchants[key] = CatalogMerchant(key, transaction.merchant, wordsOf(transaction.merchant))

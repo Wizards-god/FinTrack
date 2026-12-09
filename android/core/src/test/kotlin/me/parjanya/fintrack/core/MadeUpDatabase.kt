@@ -6,6 +6,8 @@ package me.parjanya.fintrack.core
 
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import me.parjanya.fintrack.core.data.DataSource
 import me.parjanya.fintrack.core.data.Database
 import me.parjanya.fintrack.core.data.DatabaseJson
@@ -16,7 +18,7 @@ import me.parjanya.fintrack.core.data.assembleRawDatabase
 import me.parjanya.fintrack.core.data.buildDatabase
 import java.time.LocalDate
 
-/** A made-up database as the export script saved it: { name, today, meta, txns }. */
+/** A made-up database as the export script saved it: { name, today, meta, txns, housingIsRegular }. */
 class MadeUpDatabase(input: JsonObject) {
     val name: String = input.text("name")
 
@@ -30,6 +32,8 @@ class MadeUpDatabase(input: JsonObject) {
         val transactions = DatabaseJson.decodeFromJsonElement(ListSerializer(RawTransaction.serializer()), input.getValue("txns"))
         // The website builds these as demo databases, so referenceDate answers the day the database was last synced.
         val raw = assembleRawDatabase(meta, listOf(RawMonthFile("", transactions)), DataSource.DEMO, fetchedAt = "2026-10-16T08:00:00Z")
-        return buildDatabase(raw)
+        // The setting the website built it with: housing counted as regular spending, or (the default) set apart from it.
+        val housingIsRegular = (input["housingIsRegular"] as? JsonPrimitive)?.booleanOrNull ?: false
+        return buildDatabase(raw, housingIsRegular = housingIsRegular)
     }
 }

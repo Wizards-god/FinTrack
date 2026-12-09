@@ -12,6 +12,7 @@ import me.parjanya.fintrack.core.data.TransactionStatus
 import me.parjanya.fintrack.core.data.matchesSearch
 import me.parjanya.fintrack.core.data.parseSearch
 import me.parjanya.fintrack.core.finance.Purchase
+import me.parjanya.fintrack.core.finance.isHousing
 import me.parjanya.fintrack.core.finance.isSpending
 import me.parjanya.fintrack.core.finance.summarizeTransactions
 import me.parjanya.fintrack.core.format.formatDateWithYear
@@ -97,9 +98,19 @@ internal fun coverageNotes(scope: UsableScope, historyStart: LocalDate): List<St
     return notes
 }
 
+/**
+ * True when a part counts as spending for this question. Housing set apart from spending (Kinds.kt) stays out of
+ * every total, except that a question naming the Housing category ("how much on rent"), a place (the landlord) or
+ * some words asked for it, so it counts then. A group ("Living") is a wide net, so it leaves housing out, as the charts do.
+ */
+internal fun isAskedSpending(transaction: Transaction, part: Part, subjects: List<AskSubject>): Boolean {
+    if (part.kind.isSpending) return true
+    return part.kind.isHousing && subjects.any { subject -> subject.kind != "group" && subject.test(transaction, part) }
+}
+
 /** True when some part of the transaction is spending (or a refund) that the subjects include. */
 internal fun hasWantedSpending(transaction: Transaction, subjects: List<AskSubject>): Boolean {
-    return transaction.parts.any { part -> part.kind.isSpending && partIsWanted(transaction, part, subjects) }
+    return transaction.parts.any { part -> isAskedSpending(transaction, part, subjects) && partIsWanted(transaction, part, subjects) }
 }
 
 internal fun partIsWanted(transaction: Transaction, part: Part, subjects: List<AskSubject>): Boolean {
@@ -110,7 +121,7 @@ internal fun partIsWanted(transaction: Transaction, part: Part, subjects: List<A
 internal fun wantedSpending(transaction: Transaction, subjects: List<AskSubject>): Double {
     var spent = 0.0
     for (part in transaction.parts) {
-        if (part.kind.isSpending && partIsWanted(transaction, part, subjects)) spent += -part.amount
+        if (isAskedSpending(transaction, part, subjects) && partIsWanted(transaction, part, subjects)) spent += -part.amount
     }
     return roundToCents(spent)
 }

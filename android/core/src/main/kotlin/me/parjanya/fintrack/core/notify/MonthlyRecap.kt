@@ -19,6 +19,7 @@ package me.parjanya.fintrack.core.notify
 import me.parjanya.fintrack.core.data.Database
 import me.parjanya.fintrack.core.finance.compareHref
 import me.parjanya.fintrack.core.finance.firstTransactionDate
+import me.parjanya.fintrack.core.finance.setApartPhrase
 import me.parjanya.fintrack.core.finance.summarizeTransactions
 import me.parjanya.fintrack.core.format.formatMoney
 import me.parjanya.fintrack.core.format.formatMonthName
@@ -40,7 +41,6 @@ const val LAST_DAY_TO_SEND_RECAP = 7
 private const val HISTORY_MUST_START_BY_DAY = 7
 
 /** Less than this is nothing (floating-point dust), so no "plus $0.00 one-time". */
-private const val LESS_THAN_HALF_A_CENT = 0.005
 
 /** The nightly run's dates are Central time, so "the data reaches into the new month" is judged by that clock. */
 private val CHICAGO: ZoneId = ZoneId.of("America/Chicago")
@@ -75,8 +75,9 @@ fun monthlyRecap(database: Database, month: YearMonth, showAmounts: Boolean): Mo
 
     val body = if (showAmounts) {
         val spent = "Spent ${formatMoney(totals.spent)}" + (comparison?.let { words -> ", $words" } ?: "")
-        val oneTime = if (totals.oneTime >= LESS_THAN_HALF_A_CENT) ", plus ${formatMoney(totals.oneTime)} one-time" else ""
-        "$spent$oneTime. Net ${formatSignedMoney(totals.net)}."
+        // One-time purchases and housing are kept out of "Spent", so say how much there was, as the digest does.
+        val setApart = setApartPhrase(totals.oneTime, totals.housing, ::formatMoney).let { phrase -> if (phrase.isEmpty()) "" else ", plus $phrase" }
+        "$spent$setApart. Net ${formatSignedMoney(totals.net)}."
     } else {
         // The same sentence the morning summary gives a finished month on the 1st.
         comparison?.let { words -> "$monthName came in $words." } ?: "Your $monthName recap is ready."

@@ -38,6 +38,7 @@ import me.parjanya.fintrack.core.data.Database
 import me.parjanya.fintrack.core.data.Kind
 import me.parjanya.fintrack.core.data.Transaction
 import me.parjanya.fintrack.core.finance.Anomaly
+import me.parjanya.fintrack.core.finance.HOUSING_CATEGORY
 import me.parjanya.fintrack.core.finance.ONE_TIME_CATEGORY
 import me.parjanya.fintrack.core.finance.ONE_TIME_GROUP
 import me.parjanya.fintrack.core.finance.Pace
@@ -83,7 +84,7 @@ import me.parjanya.fintrack.ui.components.FlaggedRow
 import me.parjanya.fintrack.ui.components.LocalNewTransactionIds
 import me.parjanya.fintrack.ui.components.NewSinceYouLastLookedLine
 import me.parjanya.fintrack.ui.components.NoteBox
-import me.parjanya.fintrack.ui.components.OneTimeLine
+import me.parjanya.fintrack.ui.components.SetApartLines
 import me.parjanya.fintrack.ui.components.PeriodPicker
 import me.parjanya.fintrack.ui.components.PeriodSelection
 import me.parjanya.fintrack.ui.components.TransactionRow
@@ -166,7 +167,11 @@ fun OverviewScreen(page: PageContext) {
             PeriodPicker(page.periodSelection, database, page.realToday, page.actions.selectPeriod)
         }
         item(key = "spent") {
-            SpentHero(database, period, totals, today, projection, onOpenOneTime = { page.actions.open(Route.Activity(category = ONE_TIME_CATEGORY)) })
+            SpentHero(
+                database, period, totals, today, projection,
+                onOpenOneTime = { page.actions.open(Route.Activity(category = ONE_TIME_CATEGORY)) },
+                onOpenHousing = { page.actions.open(Route.Activity(category = HOUSING_CATEGORY)) },
+            )
         }
         item(key = "stats") { StatTiles(page, totals) }
         // As on the website: a question box, then the no-spend streak, under the figures.
@@ -231,6 +236,7 @@ private fun SpentHero(
     today: LocalDate,
     projection: MonthProjection?,
     onOpenOneTime: () -> Unit,
+    onOpenHousing: () -> Unit,
 ) {
     val colors = FinTrackTheme.colors
     val type = FinTrackTheme.type
@@ -253,10 +259,14 @@ private fun SpentHero(
             Text(text = amount.cents, style = type.heroCents, color = colors.muted, modifier = Modifier.alignByBaseline())
         }
 
-        // One-time purchases are left out of the number above, so this says they exist (and opens them).
-        if (totals.oneTime > DUST) {
-            OneTimeLine(amount = totals.oneTime, modifier = Modifier.padding(top = 4.dp), onClick = onOpenOneTime)
-        }
+        // One-time purchases and housing are left out of the number above, so this says they exist (and opens them).
+        SetApartLines(
+            oneTime = totals.oneTime,
+            housing = totals.housing,
+            modifier = Modifier.padding(top = 4.dp),
+            onOpenOneTime = onOpenOneTime,
+            onOpenHousing = onOpenHousing,
+        )
 
         Spacer(Modifier.height(16.dp))
 
@@ -330,7 +340,7 @@ private fun StatTiles(page: PageContext, totals: Totals) {
             StatTile(
                 label = "Net",
                 value = formatSignedMoney(totals.net),
-                note = netNote(totals.oneTime),
+                note = netNote(totals.oneTime, totals.housing),
                 valueColor = if (totals.net > 0) colors.positive else colors.text,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
@@ -397,19 +407,20 @@ private fun WhereItWentCard(page: PageContext, period: Period, totals: Totals) {
         // The rows bring their own side padding, so they can light up edge to edge when pressed.
         contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 12.dp, top = Metrics.cardPadding, bottom = 12.dp),
     ) {
-        // One-time purchases get a row of their own after the regular categories, apart from their shares.
-        val oneTimeRow = if (totals.oneTime > DUST) {
+        // One-time purchases and housing get a row of their own after the regular categories, apart from their shares.
+        val apartRows = listOf(
+            Triple(ONE_TIME_CATEGORY, totals.oneTime, ONE_TIME_GROUP),
+            Triple(HOUSING_CATEGORY, totals.housing, HOUSING_CATEGORY),
+        ).filter { (_, amount, _) -> amount > DUST }.map { (category, amount, group) ->
             BarRow(
-                label = ONE_TIME_CATEGORY,
-                value = totals.oneTime,
-                color = colors.paletteColor(groupPaletteSlot(ONE_TIME_GROUP)),
-                onClick = { page.actions.open(Route.Activity(category = ONE_TIME_CATEGORY)) },
+                label = category,
+                value = amount,
+                color = colors.paletteColor(groupPaletteSlot(group)),
+                onClick = { page.actions.open(Route.Activity(category = category)) },
                 hatched = true,
             )
-        } else {
-            null
         }
-        CategoryBars(rows = rows, total = totals.spent, oneTime = oneTimeRow)
+        CategoryBars(rows = rows, total = totals.spent, apart = apartRows)
     }
 }
 

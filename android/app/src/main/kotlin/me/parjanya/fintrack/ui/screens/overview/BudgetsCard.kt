@@ -140,12 +140,21 @@ fun BudgetsCard(
     }
 }
 
-/** "+ $389.00 one-time, not counted": where one-time purchases went, since no budget counts them. */
+/** "+ $389.00 one-time + $1,200.00 housing, not counted": where they went, since "All spending" doesn't count them. */
 @Composable
 private fun OneTimeNote(progress: BudgetProgress) {
-    if (progress.oneTime <= ONE_TIME_DUST) return
+    val setApart = listOf(progress.oneTime to "one-time", progress.housing to "housing").filter { (amount, _) -> amount > ONE_TIME_DUST }
+    if (setApart.isEmpty()) return
+    val parts = mutableListOf<SentencePart>()
+    setApart.forEachIndexed { index, (amount, word) ->
+        if (index > 0) parts.add(SentencePart(" "))
+        parts.add(SentencePart("+ "))
+        parts.add(SentencePart(formatMoney(amount), isAmount = true))
+        parts.add(SentencePart(" $word"))
+    }
+    parts.add(SentencePart(", not counted"))
     SentenceWithAmounts(
-        parts = listOf(SentencePart("+ "), SentencePart(formatMoney(progress.oneTime), isAmount = true), SentencePart(" one-time, not counted")),
+        parts = parts,
         style = FinTrackTheme.type.secondary,
         color = FinTrackTheme.colors.faint,
         modifier = Modifier.padding(horizontal = 8.dp).padding(bottom = 4.dp),

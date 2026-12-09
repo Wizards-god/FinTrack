@@ -96,6 +96,7 @@ class YearAnswersTest {
         assertAmount("$label averagePerDay", expected.number("averagePerDay"), actual.averagePerDay)
 
         assertAmount("$label oneTime", expected.number("oneTime"), actual.oneTime)
+        assertAmount("$label housing", expected.number("housing"), actual.housing)
         val expectedOneTime = expected.list("oneTimePurchases").objects()
         assertEquals("$label one-time purchase ids", expectedOneTime.map { it.text("id") }, actual.oneTimePurchases.map { it.id })
         for ((index, expectedPurchase) in expectedOneTime.withIndex()) {
@@ -134,6 +135,7 @@ class YearAnswersTest {
             val row = actual[index]
             assertAmount("$label ${row.month} spent", expectedRow.number("spent"), row.spent)
             assertAmount("$label ${row.month} oneTime", expectedRow.number("oneTime"), row.oneTime)
+            assertAmount("$label ${row.month} housing", expectedRow.number("housing"), row.housing)
             assertAmount("$label ${row.month} moneyIn", expectedRow.number("moneyIn"), row.moneyIn)
             assertEquals("$label ${row.month} isFull", expectedRow.flag("isFull"), row.isFull)
         }

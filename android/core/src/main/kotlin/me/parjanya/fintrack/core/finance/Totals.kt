@@ -28,17 +28,20 @@ fun isInPeriod(transaction: Transaction, period: Period): Boolean = when (period
  * One-time purchases are added up apart, in `oneTime` (money out is positive, a refund takes off), and
  * `oneTimeCount` counts the purchases (not the refunds). They are never part of `spent`, but they are still money
  * out, so `net` (money in minus everything that went out) takes them off too.
+ * Housing set apart (Kinds.kt) works the same way in `housing` and `housingCount`: never in `spent`, always in `net`.
  */
 data class Totals(
     val spent: Double,
     val oneTime: Double,
     val oneTimeCount: Int,
+    val housing: Double,
+    val housingCount: Int,
     val moneyIn: Double,
     val familySupport: Double,
     val invested: Double,
     val tuitionIn: Double,
     val tuitionOut: Double,
-    /** Money in minus spending and one-time purchases. */
+    /** Money in minus spending, one-time purchases and housing. */
     val net: Double,
     val purchaseCount: Int,
     /** Each map keeps the order its keys were first seen in. */
@@ -56,6 +59,8 @@ fun summarizeTransactions(database: Database, transactions: List<Transaction>): 
     var spent = 0.0
     var oneTime = 0.0
     var oneTimeCount = 0
+    var housing = 0.0
+    var housingCount = 0
     var moneyIn = 0.0
     var familySupport = 0.0
     var invested = 0.0
@@ -80,6 +85,10 @@ fun summarizeTransactions(database: Database, transactions: List<Transaction>): 
                     oneTime += -part.amount
                     if (part.amount < 0) oneTimeCount++
                 }
+                part.kind.isHousing -> {
+                    housing += -part.amount
+                    if (part.amount < 0) housingCount++
+                }
                 part.kind == Kind.FAMILY -> {
                     familySupport += part.amount
                     moneyIn += part.amount
@@ -99,17 +108,20 @@ fun summarizeTransactions(database: Database, transactions: List<Transaction>): 
 
     val roundedSpent = roundToCents(spent)
     val roundedOneTime = roundToCents(oneTime)
+    val roundedHousing = roundToCents(housing)
     val roundedMoneyIn = roundToCents(moneyIn)
     return Totals(
         spent = roundedSpent,
         oneTime = roundedOneTime,
         oneTimeCount = oneTimeCount,
+        housing = roundedHousing,
+        housingCount = housingCount,
         moneyIn = roundedMoneyIn,
         familySupport = roundToCents(familySupport),
         invested = roundToCents(invested),
         tuitionIn = roundToCents(tuitionIn),
         tuitionOut = roundToCents(tuitionOut),
-        net = roundToCents(roundedMoneyIn - roundedSpent - roundedOneTime),
+        net = roundToCents(roundedMoneyIn - roundedSpent - roundedOneTime - roundedHousing),
         purchaseCount = purchaseCount,
         spentByCategory = spentByCategory,
         spentByGroup = spentByGroup,
@@ -118,11 +130,18 @@ fun summarizeTransactions(database: Database, transactions: List<Transaction>): 
 }
 
 /**
- * The small note under a Net figure (Overview, Year in review, the PDF). One-time purchases are in net but
- * not in "spent", so when the period has any, the note says so rather than leaving the sum a mystery.
+ * The small note under a Net figure (Overview, Year in review, the PDF). One-time purchases and housing are in net
+ * but not in "spent", so when the period has any, the note says so rather than leaving the sum a mystery.
  */
-fun netNote(oneTime: Double): String {
-    return if (oneTime > 0.004) "Money in minus spending, one-time included" else "Money in minus spending"
+fun netNote(oneTime: Double, housing: Double = 0.0): String {
+    val hasOneTime = oneTime > 0.004
+    val hasHousing = housing > 0.004
+    return when {
+        hasOneTime && hasHousing -> "Money in minus spending, one-time and housing included"
+        hasOneTime -> "Money in minus spending, one-time included"
+        hasHousing -> "Money in minus spending, housing included"
+        else -> "Money in minus spending"
+    }
 }
 
 /** The running total of spending by the end of one day of a month. */
@@ -189,19 +208,20 @@ fun paceAgainstLastMonth(database: Database, month: YearMonth, today: LocalDate)
     return Pace(spentSoFar = thisMonth.last().value, lastMonthByThen = lastMonthByThen, previousMonth = previousMonth, day = day)
 }
 
-/** One month's spending by group, its one-time purchases and its money in. */
+/** One month's spending by group, its one-time purchases, its housing and its money in. */
 data class MonthTotals(
     val month: YearMonth,
     val spent: Double,
     val oneTime: Double,
+    val housing: Double,
     val moneyIn: Double,
     val spentByGroup: Map<String, Double>,
 )
 
-/** One row per month for the last few months: spending by group, one-time purchases and money in. */
+/** One row per month for the last few months: spending by group, one-time purchases, housing and money in. */
 fun monthlyTotals(database: Database, monthCount: Int = 6): List<MonthTotals> {
     return database.months.takeLast(monthCount).map { month ->
         val totals = summarizeTransactions(database, database.transactions.filter { transaction -> transaction.month == month })
-        MonthTotals(month, totals.spent, totals.oneTime, totals.moneyIn, totals.spentByGroup)
+        MonthTotals(month, totals.spent, totals.oneTime, totals.housing, totals.moneyIn, totals.spentByGroup)
     }
 }

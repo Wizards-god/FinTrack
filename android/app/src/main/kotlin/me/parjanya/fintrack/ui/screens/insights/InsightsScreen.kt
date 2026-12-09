@@ -286,7 +286,7 @@ private fun SemesterCard(page: PageContext, semesters: List<SemesterSummary>) {
     val canCompare = semesters.any { row -> row.previousKey != null }
     val tapNote = if (canCompare) " Tap one to compare it with the one before it." else ""
 
-    Card(title = "By semester", subtitle = "Regular spending each semester and summer · one-time purchases apart") {
+    Card(title = "By semester", subtitle = "Regular spending each semester and summer · one-time purchases and housing apart") {
         semesters.forEachIndexed { index, row ->
             if (index > 0) RowDivider(Modifier.padding(vertical = 8.dp))
             SemesterRow(page, row)
@@ -301,8 +301,8 @@ private fun SemesterCard(page: PageContext, semesters: List<SemesterSummary>) {
 }
 
 /**
- * One semester: "Fall 2026 [So far]" over "$24.10 a day over 116 days · + $389.00 one-time · compare with
- * Spring 2026", with its regular spending on the right. Only the amounts hide under Hide amounts.
+ * One semester: "Fall 2026 [So far]" over "$24.10 a day over 116 days · + $389.00 one-time · + $1,200.00 housing ·
+ * compare with Spring 2026", with its regular spending on the right. Only the amounts hide under Hide amounts.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -321,6 +321,12 @@ private fun SemesterRow(page: PageContext, row: SemesterSummary) {
         details.add(SentencePart("+ "))
         details.add(SentencePart(formatMoney(row.totals.oneTime), isAmount = true))
         details.add(SentencePart(" one-time"))
+    }
+    if (row.totals.housing > DUST) {
+        if (details.isNotEmpty()) details.add(SentencePart(" · "))
+        details.add(SentencePart("+ "))
+        details.add(SentencePart(formatMoney(row.totals.housing), isAmount = true))
+        details.add(SentencePart(" housing"))
     }
     if (previous != null) {
         if (details.isNotEmpty()) details.add(SentencePart(" · "))

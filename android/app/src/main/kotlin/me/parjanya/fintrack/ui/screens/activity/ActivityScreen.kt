@@ -88,7 +88,10 @@ private enum class TypeFilter(val key: String, val label: String, val kinds: Set
     TUITION("tuition", "Tuition", setOf(Kind.TUITION)),
     INVESTED("invest", "Invested", setOf(Kind.INVEST)),
     CANCELLED("void", "Cancelled", setOf(Kind.VOID)),
-    ONE_TIME("onetime", "One-time", setOf(Kind.ONE_OFF));
+    ONE_TIME("onetime", "One-time", setOf(Kind.ONE_OFF)),
+
+    /** Finds nothing while housing counts as regular spending (its rows are plain spending then). */
+    HOUSING("housing", "Housing", setOf(Kind.HOUSING));
 
     companion object {
         /** The filter a saved search names; one this version doesn't know shows everything. */
@@ -255,11 +258,16 @@ fun ActivityScreen(page: PageContext, startCategory: String?, startQuery: String
                 SentencePart(formatMoney(totals.moneyIn), isAmount = true),
                 SentencePart(" in"),
             )
-            // One-time purchases are not in "spent", so when the list has any they are named after it.
+            // One-time purchases and housing are not in "spent", so when the list has any they are named after it.
             if (totals.oneTime > 0.004) {
                 summaryParts.add(SentencePart(" · "))
                 summaryParts.add(SentencePart(formatMoney(totals.oneTime), isAmount = true))
                 summaryParts.add(SentencePart(" one-time"))
+            }
+            if (totals.housing > 0.004) {
+                summaryParts.add(SentencePart(" · "))
+                summaryParts.add(SentencePart(formatMoney(totals.housing), isAmount = true))
+                summaryParts.add(SentencePart(" housing"))
             }
             summaryParts.add(SentencePart(reachSuffix))
             SentenceWithAmounts(
@@ -297,7 +305,15 @@ fun ActivityScreen(page: PageContext, startCategory: String?, startQuery: String
                 if (onlyNew && newIds.isEmpty()) {
                     Card { EmptyState(title = "Nothing new", message = "Nothing has arrived since you last looked.") }
                 } else {
-                    Card { EmptyState(title = "Nothing matches", message = "Try another month, or clear a filter.") }
+                    // type:housing finds nothing while housing counts as regular spending (its rows are plain spending then), so say where to look.
+                    val asksForHousingType = typeFilter == TypeFilter.HOUSING ||
+                        parsedSearch.terms.any { term -> term.field == SearchField.TYPE && !term.negated && Kind.HOUSING in term.kinds }
+                    val hint = if (database.housingIsRegular && asksForHousingType) {
+                        "Housing counts as regular spending now, so try cat:Housing."
+                    } else {
+                        "Try another month, or clear a filter."
+                    }
+                    Card { EmptyState(title = "Nothing matches", message = hint) }
                 }
             }
         }

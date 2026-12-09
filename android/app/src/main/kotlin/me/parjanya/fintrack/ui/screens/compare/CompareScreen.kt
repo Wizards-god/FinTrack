@@ -58,6 +58,7 @@ import me.parjanya.fintrack.core.finance.CategoryChange
 import me.parjanya.fintrack.core.finance.ComparePeriod
 import me.parjanya.fintrack.core.finance.ComparedPeriod
 import me.parjanya.fintrack.core.finance.MerchantChange
+import me.parjanya.fintrack.core.finance.HOUSING_CATEGORY
 import me.parjanya.fintrack.core.finance.ONE_TIME_CATEGORY
 import me.parjanya.fintrack.core.finance.ONE_TIME_GROUP
 import me.parjanya.fintrack.core.finance.MerchantSpending
@@ -532,16 +533,30 @@ private fun TotalsTiles(comparison: PeriodComparison) {
         perDayNote = "${formatMoney(b.spentPerDay)} a day over ${b.dayCount} days, vs ${formatMoney(a.spentPerDay)} over ${a.dayCount}"
     }
 
-    // One-time purchases are not in "Spent", so when either period has any, each period's total is shown under it.
+    // One-time purchases and housing are not in "Spent", so when either period has any, each period's total is shown under it.
     val hasOneTime = a.totals.oneTime > 0.004 || b.totals.oneTime > 0.004
-    var oneTimeNote: List<SentencePart>? = null
+    val hasHousing = a.totals.housing > 0.004 || b.totals.housing > 0.004
+    val apartNotes = mutableListOf<List<SentencePart>>()
     if (hasOneTime) {
-        oneTimeNote = listOf(
-            SentencePart("+ "),
-            SentencePart(formatMoney(b.totals.oneTime), isAmount = true),
-            SentencePart(" one-time, vs + "),
-            SentencePart(formatMoney(a.totals.oneTime), isAmount = true),
-            SentencePart(" in ${a.shortLabel}"),
+        apartNotes.add(
+            listOf(
+                SentencePart("+ "),
+                SentencePart(formatMoney(b.totals.oneTime), isAmount = true),
+                SentencePart(" one-time, vs + "),
+                SentencePart(formatMoney(a.totals.oneTime), isAmount = true),
+                SentencePart(" in ${a.shortLabel}"),
+            ),
+        )
+    }
+    if (hasHousing) {
+        apartNotes.add(
+            listOf(
+                SentencePart("+ "),
+                SentencePart(formatMoney(b.totals.housing), isAmount = true),
+                SentencePart(" housing, vs + "),
+                SentencePart(formatMoney(a.totals.housing), isAmount = true),
+                SentencePart(" in ${a.shortLabel}"),
+            ),
         )
     }
 
@@ -559,7 +574,7 @@ private fun TotalsTiles(comparison: PeriodComparison) {
                 goodDirection = GoodDirection.DOWN,
                 percent = percentChange(a.totals.spent, spentChange),
                 extraNote = perDayNote,
-                oneTimeNote = oneTimeNote,
+                apartNotes = apartNotes,
                 isAmount = true,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
@@ -586,8 +601,12 @@ private fun TotalsTiles(comparison: PeriodComparison) {
                 change = b.totals.net - a.totals.net,
                 goodDirection = GoodDirection.UP,
                 percent = null,
-                // One-time purchases are in net but not in "Spent", so say so when either period has any (as Overview does).
-                oneTimeNote = if (hasOneTime) listOf(SentencePart(netNote(maxOf(a.totals.oneTime, b.totals.oneTime)))) else null,
+                // One-time purchases and housing are in net but not in "Spent", so say so when either period has any (as Overview does).
+                apartNotes = if (hasOneTime || hasHousing) {
+                    listOf(listOf(SentencePart(netNote(maxOf(a.totals.oneTime, b.totals.oneTime), maxOf(a.totals.housing, b.totals.housing)))))
+                } else {
+                    emptyList()
+                },
                 isAmount = true,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
@@ -611,7 +630,7 @@ private fun TotalsTiles(comparison: PeriodComparison) {
  *
  * @param isAmount the figures are money (so Hide amounts blurs them) rather than a count
  * @param extraNote an optional second line of small print
- * @param oneTimeNote an optional line about one-time purchases, written as parts so only its amounts blur
+ * @param apartNotes optional lines about one-time purchases and housing, each written as parts so only its amounts blur
  */
 @Composable
 private fun TotalTile(
@@ -625,7 +644,7 @@ private fun TotalTile(
     isAmount: Boolean,
     modifier: Modifier = Modifier,
     extraNote: String? = null,
-    oneTimeNote: List<SentencePart>? = null,
+    apartNotes: List<List<SentencePart>> = emptyList(),
 ) {
     val colors = FinTrackTheme.colors
     val type = FinTrackTheme.type
@@ -647,8 +666,8 @@ private fun TotalTile(
         if (extraNote != null) {
             Text(text = extraNote, style = type.caption, color = colors.faint, modifier = Modifier.padding(top = 2.dp).hiddenWhenPrivate())
         }
-        if (oneTimeNote != null) {
-            SentenceWithAmounts(parts = oneTimeNote, style = type.caption, color = colors.faint, modifier = Modifier.padding(top = 2.dp))
+        for (note in apartNotes) {
+            SentenceWithAmounts(parts = note, style = type.caption, color = colors.faint, modifier = Modifier.padding(top = 2.dp))
         }
     }
 }
@@ -707,9 +726,12 @@ private fun CategoriesCard(comparison: PeriodComparison) {
         title = "By category",
         subtitle = "Gray bar ${comparison.a.shortLabel}, colored bar ${comparison.b.shortLabel} · biggest change first",
     ) {
-        // The empty state is for when there is no spending of any kind; one-time purchases alone still get their row.
-        val hasOneTime = comparison.a.totals.oneTime > 0.004 || comparison.b.totals.oneTime > 0.004
-        if (categories.isEmpty() && !hasOneTime) {
+        // The empty state is for when there is no spending of any kind; one-time purchases and housing alone still get their rows.
+        val apart = listOf(
+            ApartAmounts(ONE_TIME_CATEGORY, ONE_TIME_GROUP, comparison.a.totals.oneTime, comparison.b.totals.oneTime),
+            ApartAmounts(HOUSING_CATEGORY, HOUSING_CATEGORY, comparison.a.totals.housing, comparison.b.totals.housing),
+        ).filter { row -> row.a > 0.004 || row.b > 0.004 }
+        if (categories.isEmpty() && apart.isEmpty()) {
             EmptyState(title = "No spending in either period", message = "Nothing to compare yet.")
             return@Card
         }
@@ -720,48 +742,57 @@ private fun CategoriesCard(comparison: PeriodComparison) {
             if (index > 0) RowDivider(Modifier.padding(vertical = 10.dp))
             CategoryRow(row, largestAmount)
         }
-        if (hasOneTime) {
+        if (apart.isNotEmpty()) {
             if (categories.isNotEmpty()) RowDivider(Modifier.padding(vertical = 10.dp))
-            OneTimeRow(comparison.a, comparison.b)
+            ApartRows(apart)
         }
     }
 }
 
-/** The One-time row under the categories: no bars (it isn't regular spending), just both amounts and the change. */
+/** What one set-apart row (One-time or Housing) holds in each period: [group] picks its color. */
+private class ApartAmounts(val label: String, val group: String, val a: Double, val b: Double)
+
+/**
+ * The One-time and Housing rows under the categories: no bars (they aren't regular spending), just both amounts
+ * and the change, with one note under them.
+ */
 @Composable
-private fun OneTimeRow(periodA: ComparedPeriod, periodB: ComparedPeriod) {
+private fun ApartRows(rows: List<ApartAmounts>) {
     val colors = FinTrackTheme.colors
     val type = FinTrackTheme.type
-    val oneTimeA = periodA.totals.oneTime
-    val oneTimeB = periodB.totals.oneTime
-    val change = roundToCents(oneTimeB - oneTimeA)
-    val row = CategoryChange(
-        category = ONE_TIME_CATEGORY,
-        group = ONE_TIME_GROUP,
-        a = oneTimeA,
-        b = oneTimeB,
-        change = change,
-        percentChange = percentChange(oneTimeA, change),
-    )
 
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            HatchedDot(colors.paletteColor(groupPaletteSlot(ONE_TIME_GROUP)))
-            Text(
-                text = ONE_TIME_CATEGORY,
-                style = type.body.copy(fontWeight = FontWeight.Medium),
-                color = colors.text,
-                maxLines = 1,
-                modifier = Modifier.weight(1f),
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        for (apartRow in rows) {
+            val change = roundToCents(apartRow.b - apartRow.a)
+            val row = CategoryChange(
+                category = apartRow.label,
+                group = apartRow.group,
+                a = apartRow.a,
+                b = apartRow.b,
+                change = change,
+                percentChange = percentChange(apartRow.a, change),
             )
-            Text(
-                text = "${formatMoney(oneTimeA)} → ${formatMoney(oneTimeB)}",
-                style = type.secondary.copy(fontFeatureSettings = "tnum"),
-                color = colors.muted,
-                modifier = Modifier.hiddenWhenPrivate(),
-            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    HatchedDot(colors.paletteColor(groupPaletteSlot(apartRow.group)))
+                    Text(
+                        text = apartRow.label,
+                        style = type.body.copy(fontWeight = FontWeight.Medium),
+                        color = colors.text,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = "${formatMoney(apartRow.a)} → ${formatMoney(apartRow.b)}",
+                        style = type.secondary.copy(fontFeatureSettings = "tnum"),
+                        color = colors.muted,
+                        modifier = Modifier.hiddenWhenPrivate(),
+                    )
+                }
+                CategoryChangeText(row)
+            }
         }
-        CategoryChangeText(row)
         Text(text = "Not in the totals above", style = type.caption, color = colors.faint)
     }
 }

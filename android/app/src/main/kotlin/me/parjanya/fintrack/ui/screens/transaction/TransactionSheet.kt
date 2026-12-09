@@ -43,7 +43,9 @@ import me.parjanya.fintrack.data.drive.DownloadedFile
 import me.parjanya.fintrack.core.data.TransactionStatus
 import me.parjanya.fintrack.core.finance.KIND_DESCRIPTIONS
 import me.parjanya.fintrack.core.finance.categoryLabel
+import me.parjanya.fintrack.core.data.Kind
 import me.parjanya.fintrack.core.finance.countsAsSpending
+import me.parjanya.fintrack.core.finance.hasHousingPart
 import me.parjanya.fintrack.core.finance.hasOneTimePart
 import me.parjanya.fintrack.core.format.formatClockTime
 import me.parjanya.fintrack.core.format.formatLongDate
@@ -152,8 +154,8 @@ fun TransactionSheet(
             SplitSection(transaction)
             ReceiptSection(database, transaction, loadReceipt)
             DetailsSection(database, transaction, onOpenTransaction)
-            // Purchases and refunds, one-time ones too.
-            if (countsAsSpending(transaction) || hasOneTimePart(transaction)) {
+            // Purchases and refunds, one-time and housing ones too.
+            if (countsAsSpending(transaction) || hasOneTimePart(transaction) || hasHousingPart(transaction)) {
                 ActionRow(
                     title = "All purchases at ${transaction.merchant}",
                     detail = "Every visit, by month",
@@ -187,7 +189,9 @@ private fun SheetHeader(transaction: Transaction, onEdit: (() -> Unit)?) {
     val colors = FinTrackTheme.colors
     val type = FinTrackTheme.type
 
-    val kind = KIND_DESCRIPTIONS[transaction.kind]
+    // Housing that is set apart says so here, though its saved kind is plain spending (see DatabaseBuilder.kt).
+    val shownKind = if (hasHousingPart(transaction) && transaction.split == null) Kind.HOUSING else transaction.kind
+    val kind = KIND_DESCRIPTIONS[shownKind]
     val isMoneyIn = transaction.amount > 0
     val time = if (transaction.time != null) " · ${formatClockTime(transaction.time)}" else ""
     val reversed = if (transaction.status == TransactionStatus.REVERSED) " · reversed" else ""

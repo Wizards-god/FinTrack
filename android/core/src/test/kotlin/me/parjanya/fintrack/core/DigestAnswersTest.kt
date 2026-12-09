@@ -65,43 +65,4 @@ class DigestAnswersTest {
         assertTrue(digests.any { it["usualWeek"].toString() == "null" })
         assertTrue(digests.any { it.whole("purchaseCount") == 0 })
     }
-
-    /** Checks everything the website answered for one week. */
-    private fun assertDigest(label: String, expected: JsonObject, actual: WeeklyDigest) {
-        assertEquals("$label from", expected.text("from"), actual.from.toString())
-        assertEquals("$label to", expected.text("to"), actual.to.toString())
-        assertAmount("$label spent", expected.number("spent"), actual.spent)
-        assertAmount("$label oneTime", expected.number("oneTime"), actual.oneTime)
-        assertEquals("$label purchaseCount", expected.whole("purchaseCount"), actual.purchaseCount)
-
-        val expectedUsualWeek = expected.numberOrNull("usualWeek")
-        if (expectedUsualWeek == null) assertNull("$label usualWeek", actual.usualWeek)
-        else assertAmount("$label usualWeek", expectedUsualWeek, actual.usualWeek ?: Double.NaN)
-
-        val expectedChange = expected.numberOrNull("changePercent")
-        assertEquals("$label changePercent", expectedChange?.toInt(), actual.changePercent)
-
-        val expectedTop = expected.list("topCategories").objects()
-        assertEquals("$label top categories", expectedTop.map { it.text("category") }, actual.topCategories.map { it.category })
-        for ((index, top) in expectedTop.withIndex()) {
-            assertEquals("$label top group", top.text("group"), actual.topCategories[index].group)
-            assertAmount("$label top amount", top.number("amount"), actual.topCategories[index].amount)
-        }
-
-        assertEquals("$label biggestPurchase", expected.textOrNull("biggestPurchase"), actual.biggestPurchase?.id)
-
-        val expectedUpcoming = expected.list("upcoming").objects()
-        assertEquals("$label upcoming", expectedUpcoming.map { it.text("key") }, actual.upcoming.map { it.charge.key })
-        for ((index, item) in expectedUpcoming.withIndex()) {
-            val charge = actual.upcoming[index]
-            assertEquals("$label upcoming merchant", item.text("merchant"), charge.charge.merchant)
-            assertAmount("$label upcoming latestAmount", item.number("latestAmount"), charge.charge.latestAmount)
-            assertEquals("$label upcoming nextDate", item.text("nextDate"), charge.charge.nextDate.toString())
-            assertEquals("$label upcoming daysUntil", item.whole("daysUntil"), charge.daysUntil)
-        }
-
-        anomaliesAssertItems("$label anomalies", expected.list("anomalies"), actual.anomalies)
-        assertEquals("$label headline", expected.text("headline"), actual.headline)
-        assertEquals("$label lines", expected.list("lines").texts(), actual.lines)
-    }
 }

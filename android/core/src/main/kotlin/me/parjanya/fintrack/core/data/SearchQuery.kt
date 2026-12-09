@@ -26,7 +26,9 @@
 //   type:spend  kind:spend         spend (refunds included, like the Spending dropdown), refund,
 //                                  in (family or income), family, income, transfer, card (card payments),
 //                                  tuition, invest, void (cancelled), onetime (one-time purchases, which
-//                                  are not part of spend). type:spend -type:refund is charges only
+//                                  are not part of spend), housing (housing set apart from spending, so it is
+//                                  not part of spend either; it finds nothing when the setting counts housing
+//                                  as regular spending). type:spend -type:refund is charges only
 //   is:flagged  is:pending  is:excluded  is:in  is:out
 //                                  in = money arrived in the account, out = money left it
 //   has:receipt  has:note  has:time
@@ -106,6 +108,7 @@ private val TYPE_VALUES: Map<String, TypeValue> = linkedMapOf(
     "invest" to TypeValue(listOf(Kind.INVEST), "invested"),
     "void" to TypeValue(listOf(Kind.VOID), "cancelled"),
     "onetime" to TypeValue(listOf(Kind.ONE_OFF), "one-time"), // type:onetime or type:one-time (the hyphen is dropped below)
+    "housing" to TypeValue(listOf(Kind.HOUSING), "housing"), // only while housing is set apart (data/DatabaseBuilder.kt)
 )
 
 /** A yes-or-no question about a transaction, for is: and has:. */
@@ -500,7 +503,7 @@ private fun readType(value: String): SearchTerm {
     // "type:refunds" and "type:transfers" read naturally too, so a plural is fine.
     val typeName = if (TYPE_VALUES.containsKey(value)) value else value.removeSuffix("s").replace(Regex("[-_ ]"), "")
     val type = TYPE_VALUES[typeName]
-        ?: throw SearchProblem("\"type:$value\" isn’t a type. Try spend, refund, in, family, income, transfer, card, tuition, invest, void or onetime")
+        ?: throw SearchProblem("\"type:$value\" isn’t a type. Try spend, refund, in, family, income, transfer, card, tuition, invest, void, onetime or housing")
     return SearchTerm(SearchField.TYPE, kinds = type.kinds, label = type.label)
 }
 

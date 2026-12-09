@@ -279,7 +279,7 @@ class DatabaseRepository(private val context: Context, private val edits: EditQu
         if (queued.isEmpty()) return
 
         val files = drive.listAppFiles(raw.folderId, SETTINGS_FILE_KIND) // oldest first
-        var fromDrive = AppSettings()
+        var fromDrive = AppSettings(housingIsRegular = false)
         var extraFields = emptyMap<String, kotlinx.serialization.json.JsonElement>()
         for (file in files) {
             // A failed download throws on purpose (as on the website): better to send nothing than to
@@ -403,8 +403,10 @@ class DatabaseRepository(private val context: Context, private val edits: EditQu
     fun rebuild(): LoadedData? {
         val raw = lastRaw ?: return null
         val pending = if (raw.source == DataSource.DRIVE) edits.sentChanges() + edits.queuedChanges(raw.source) else edits.queuedChanges(raw.source)
-        val settings = applySettingsChanges(cleanSettings(raw.appSettings), edits.queuedSettings(raw.source))
-        val loaded = LoadedData(database = buildDatabase(raw, pending), settings = settings)
+        // The housing switch decides how Housing is counted, so it goes in with the data (see buildDatabase).
+        val saved = cleanSettings(raw.appSettings)
+        val settings = applySettingsChanges(saved.copy(housingIsRegular = saved.countsHousingAsRegular), edits.queuedSettings(raw.source))
+        val loaded = LoadedData(database = buildDatabase(raw, pending, settings.countsHousingAsRegular), settings = settings)
         mutableCurrent.value = loaded
         return loaded
     }

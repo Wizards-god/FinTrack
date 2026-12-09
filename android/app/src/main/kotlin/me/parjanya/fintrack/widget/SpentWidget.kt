@@ -53,6 +53,8 @@ private data class SpentFigures(
     val spent: String,
     /** "+ $389.00 one-time" (one-time purchases are not in the total), or empty when there are none this month. */
     val oneTime: String,
+    /** "+ $1,200.00 housing", or empty when this month has none set apart. */
+    val housing: String,
     /** "18% more than September by day 16", or "On pace for about $1,196" when there's no last month. */
     val comparison: String,
     /** How much of the total budget is used (0 to 1), or null when there's no total budget. */
@@ -94,6 +96,7 @@ class SpentWidget : GlanceAppWidget() {
                 label = "Spent in ${formatMonthName(month)}",
                 spent = input.amount(formatMoney(spent)),
                 oneTime = if (totals.oneTime > 0.004) "+ ${input.amount(formatMoney(totals.oneTime))} one-time" else "",
+                housing = if (totals.housing > 0.004) "+ ${input.amount(formatMoney(totals.housing))} housing" else "",
                 comparison = comparison,
                 budgetShare = totalBudget?.share?.toFloat()?.coerceIn(0f, 1f),
                 budgetLine = totalBudget?.let { row ->
@@ -125,8 +128,13 @@ private fun SpentContent(figures: SpentFigures, palette: WidgetPalette, freshnes
     // Only when there is room: a short widget keeps to the total and how it compares.
     val heightNeeded =
         if (figures.budgetShare != null) TALL_ENOUGH_FOR_ONE_TIME_LINE_WITH_BUDGET else TALL_ENOUGH_FOR_ONE_TIME_LINE
-    if (figures.oneTime.isNotEmpty() && LocalSize.current.height >= heightNeeded) {
-        Text(text = figures.oneTime, style = noteStyle(palette.muted), maxLines = 1)
+    val size = LocalSize.current
+    if (size.height >= heightNeeded) {
+        // One-time purchases and housing: housing beside the one-time line when wide enough, else under it if the height allows.
+        val room = 1 + ((size.height - heightNeeded) / 16.dp).toInt()
+        for (line in setApartWidgetLines(figures.oneTime.ifEmpty { null }, figures.housing.ifEmpty { null }, size.width, room)) {
+            Text(text = line, style = noteStyle(palette.muted), maxLines = 1)
+        }
     }
     if (figures.comparison.isNotEmpty()) {
         Text(text = figures.comparison, style = noteStyle(palette.muted), maxLines = 1)

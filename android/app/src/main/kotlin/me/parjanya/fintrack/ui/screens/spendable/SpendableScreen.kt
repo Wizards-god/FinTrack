@@ -33,7 +33,10 @@ import me.parjanya.fintrack.core.finance.SpendableMoney
 import me.parjanya.fintrack.core.finance.amountOwed
 import me.parjanya.fintrack.core.finance.cashIn
 import me.parjanya.fintrack.core.finance.forecastSpendable
+import me.parjanya.fintrack.core.finance.describeHousingPayments
 import me.parjanya.fintrack.core.finance.recentBurnRate
+import me.parjanya.fintrack.core.finance.setApartPhrase
+import me.parjanya.fintrack.core.finance.spendableRunway
 import me.parjanya.fintrack.core.finance.spendableMoney
 import me.parjanya.fintrack.core.format.formatBalance
 import me.parjanya.fintrack.core.format.formatMoney
@@ -42,6 +45,7 @@ import me.parjanya.fintrack.core.format.formatTimeAgo
 import me.parjanya.fintrack.core.format.formatTimestamp
 import me.parjanya.fintrack.core.format.parseTimestamp
 import me.parjanya.fintrack.core.format.pluralWord
+import me.parjanya.fintrack.core.format.splitAmounts
 import me.parjanya.fintrack.core.format.splitMoney
 import me.parjanya.fintrack.ui.components.AmountText
 import me.parjanya.fintrack.ui.components.Card
@@ -53,6 +57,7 @@ import me.parjanya.fintrack.ui.components.LabelValueRow
 import me.parjanya.fintrack.ui.components.Meter
 import me.parjanya.fintrack.ui.components.RowDivider
 import me.parjanya.fintrack.ui.components.SentencePart
+import me.parjanya.fintrack.ui.components.SentenceWithAmounts
 import me.parjanya.fintrack.ui.components.hiddenWhenPrivate
 import me.parjanya.fintrack.ui.navigation.PageContext
 import me.parjanya.fintrack.ui.navigation.Route
@@ -63,7 +68,6 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.util.Locale
-import kotlin.math.floor
 
 /** Cashflow refreshes the banks daily, so bank data older than this means a refresh was missed. */
 private val BANK_DATA_IS_OLD_AFTER: Duration = Duration.ofHours(36)
@@ -89,7 +93,7 @@ fun SpendableScreen(page: PageContext) {
         item(key = "hero") { SpendableHero(database, money) }
         item(key = "forecast") { ForecastCard(forecast) }
         item(key = "equation") { HowItAddsUpCard(database, money) }
-        item(key = "runway") { HowLongItLastsCard(money, burnRate, page.today) }
+        item(key = "runway") { HowLongItLastsCard(database, money, burnRate, page.today) }
         for (card in money.creditCards) {
             item(key = "card-${card.id}") { CardSummaryCard(page, card) }
         }
@@ -254,20 +258,27 @@ private fun SplitBar(money: SpendableMoney) {
     }
 }
 
-/** Spending pace over the last 30 days, and how many days spendable lasts at that pace. */
+/** The days in a year, for "more than 3 years". */
+private const val DAYS_IN_A_YEAR = 365
+
+/**
+ * Spending pace over the last 30 days, and how long spendable lasts at that pace. One-time purchases and housing
+ * aren't in the pace, so it says how much was left out; the rent comes back in as a dip on each due day.
+ */
 @Composable
-private fun HowLongItLastsCard(money: SpendableMoney, burnRate: BurnRate, today: LocalDate) {
+private fun HowLongItLastsCard(database: Database, money: SpendableMoney, burnRate: BurnRate, today: LocalDate) {
     val colors = FinTrackTheme.colors
     val type = FinTrackTheme.type
 
-    val runwayDays = if (burnRate.perDay > 0.01 && money.spendable > 0) floor(money.spendable / burnRate.perDay).toInt() else null
+    val runway = remember(database, money.spendable, burnRate, today) { spendableRunway(database, money.spendable, burnRate, today) }
+    val setApart = setApartPhrase(burnRate.oneTime, burnRate.housing, ::formatMoney)
 
     Card(title = "How long it lasts", subtitle = "At your pace over the last $BURN_RATE_DAYS days") {
-        if (burnRate.total <= 0 && burnRate.oneTime > 0.004) {
-            // Only one-time purchases in the window: say so, rather than claim nothing left the accounts.
+        if (burnRate.total <= 0 && setApart.isNotEmpty()) {
+            // Only one-time purchases or housing in the window: say so, rather than claim nothing left the accounts.
             EmptyState(
                 title = "No regular spending in the last $BURN_RATE_DAYS days",
-                messageParts = listOf(SentencePart(formatMoney(burnRate.oneTime), isAmount = true), SentencePart(" one-time left your accounts, not counted.")),
+                messageParts = splitAmounts("$setApart left your accounts, not counted.").map { part -> SentencePart(part.text, part.isAmount) },
             )
         } else if (burnRate.total <= 0) {
             EmptyState(title = "No spending in the last $BURN_RATE_DAYS days", message = "Nothing left your accounts for purchases or card bills.")
@@ -276,22 +287,33 @@ private fun HowLongItLastsCard(money: SpendableMoney, burnRate: BurnRate, today:
                 Text(text = formatMoney(burnRate.perDay), style = type.statNumber, color = colors.text, modifier = Modifier.alignByBaseline())
                 Text(text = " / day", style = type.secondary, color = colors.muted, modifier = Modifier.alignByBaseline())
             }
-            // One-time purchases aren't in the pace, so say how much was left out.
-            val oneTimeNote = if (burnRate.oneTime > 0.004) ", not counting ${formatMoney(burnRate.oneTime)} one-time" else ""
+            // One-time purchases and housing aren't in the pace, so say how much was left out.
+            val leftOut = if (setApart.isNotEmpty()) ", not counting $setApart" else ""
             Text(
-                text = "${formatMoney(burnRate.total)} left your accounts for purchases and card bills since ${formatShortDate(burnRate.start)}$oneTimeNote.",
+                text = "${formatMoney(burnRate.total)} left your accounts for purchases and card bills since ${formatShortDate(burnRate.start)}$leftOut.",
                 style = type.secondary,
                 color = colors.faint,
                 modifier = Modifier.padding(top = 4.dp).hiddenWhenPrivate(),
             )
 
-            if (runwayDays != null) {
+            if (runway != null) {
+                // The big number, and the sentence under it with the rent it counted (see spendableRunway).
+                val rentClause = if (runway.payments.isNotEmpty()) ", counting ${describeHousingPayments(runway.payments, ::formatMoney)}" else ""
+                val years = (runway.moreThanDays ?: 0) / DAYS_IN_A_YEAR
+                val bigNumber = if (runway.moreThanDays != null) "More than $years" else runway.days.toString()
+                val unit = if (runway.moreThanDays != null) pluralWord(years, "year") else pluralWord(runway.days ?: 0, "day")
                 Row(modifier = Modifier.padding(top = 16.dp)) {
-                    Text(text = runwayDays.toString(), style = type.heroNumber.copy(fontSize = type.statNumber.fontSize * 1.5f), color = colors.text, modifier = Modifier.alignByBaseline())
-                    Text(text = " ${pluralWord(runwayDays, "day")}", style = type.body, color = colors.muted, modifier = Modifier.alignByBaseline())
+                    Text(text = bigNumber, style = type.heroNumber.copy(fontSize = type.statNumber.fontSize * 1.5f), color = colors.text, modifier = Modifier.alignByBaseline())
+                    Text(text = " $unit", style = type.body, color = colors.muted, modifier = Modifier.alignByBaseline())
                 }
-                Text(
-                    text = "Spendable runs out around ${formatShortDate(today.plusDays(runwayDays.toLong()))} if nothing new comes in.",
+                val runsOutOn = runway.runsOutOn
+                val sentence = if (runsOutOn != null) {
+                    "Spendable runs out around ${formatShortDate(runsOutOn)} if nothing new comes in$rentClause."
+                } else {
+                    "Spendable lasts more than $years ${pluralWord(years, "year")} at this pace if nothing new comes in$rentClause."
+                }
+                SentenceWithAmounts(
+                    parts = splitAmounts(sentence).map { part -> SentencePart(part.text, part.isAmount) },
                     style = type.secondary,
                     color = colors.faint,
                     modifier = Modifier.padding(top = 2.dp),

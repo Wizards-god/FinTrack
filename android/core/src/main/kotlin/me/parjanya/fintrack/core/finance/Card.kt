@@ -53,7 +53,7 @@ fun cardCoverage(database: Database): CardCoverage? {
 
         for (part in transaction.parts) {
             // One-time purchases are still charges on the card, so they count here even though they're not regular spending.
-            if (part.kind.isSpending || part.kind.isOneTime) {
+            if (part.kind.isSpending || part.kind.isOneTime || part.kind.isHousing) {
                 itemized += -part.amount
             } else if (part.kind != Kind.CARD_PAYMENT) {
                 otherCredits += part.amount

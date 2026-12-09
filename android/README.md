@@ -169,6 +169,26 @@ Compare and Ask mention them beside their totals.
   database, as the website does.
 - Standing rules ("Also for every purchase at …") stay for spending categories only.
 
+## Housing
+
+Rent is set apart from regular spending the way a one-time purchase is, in the website's words (the website's
+README has the full rules): "+ $1,200.00 housing" beside "+ $389.00 one-time" under Spent, a **Housing** row
+without a bar under *Where it went*, and the same in Activity's summary line and `type:housing`, Budgets' note,
+Flow, Compare, Insights' semesters, the merchant page (the landlord), the year in review, the PDF, the weekly card,
+the monthly recap and Ask. Net, Flow's *Money in vs spending*, Spendable's balance and the card check still count
+it, and recurring charges still see the rent. *How long it lasts* leaves rent out of the daily pace and takes it off
+again as a dip on each rent day ("…if nothing new comes in, counting rent of $1,200.00 on the 1st of each month"),
+worked out from the Housing history with nothing to set up (`core` Rent.kt).
+
+- **One switch point.** `buildDatabase` gives Housing purchases and refunds the kind `HOUSING` in memory only, so
+  every regular-spending check leaves them out. The saved kind stays on the part (`storedKind`) for the CSV; edits
+  and change files only ever see `spend` and `refund`.
+- **The switch** *Count housing as regular spending* (Accounts, Data and sync) is a settings change like a budget
+  (`set-housing-regular`, `housingIsRegular` in `app-settings.json`). It is off by default, rebuilds the database
+  at once, and turns every "+ housing" and every rent dip off. The morning summary reads the same setting.
+- **Widgets.** Spendable, Spent and Budgets name housing beside the one-time line when the widget is wide enough,
+  on a line of its own when it is only tall enough, and never in the one-row layout.
+
 ## Lock FinTrack
 
 **Accounts → Lock FinTrack** asks for your fingerprint (or face, or the phone's PIN) when the app opens,

@@ -44,6 +44,7 @@ import me.parjanya.fintrack.core.data.Transaction
 import me.parjanya.fintrack.core.data.allowedCategoryKinds
 import me.parjanya.fintrack.core.data.cleanNote
 import me.parjanya.fintrack.core.finance.countsAsSpending
+import me.parjanya.fintrack.core.finance.hasHousingPart
 import me.parjanya.fintrack.core.format.formatLongDate
 import me.parjanya.fintrack.core.format.formatSignedMoney
 import me.parjanya.fintrack.ui.components.AmountText
@@ -198,7 +199,7 @@ fun EditForm(
         // A standing rule, offered for purchases and refunds only, and not while One-time is chosen
         // (standing rules are for spending categories).
         val chosenIsOneTime = database.categories[chosenCategory]?.kind == Kind.ONE_OFF
-        if (canChangeCategory && countsAsSpending(transaction) && !chosenIsOneTime) {
+        if (canChangeCategory && (countsAsSpending(transaction) || hasHousingPart(transaction)) && !chosenIsOneTime) {
             SwitchRow(
                 title = "Also for every purchase at ${transaction.merchant}, now and from now on",
                 detail = "Past purchases change tonight, and new ones are sorted the same way.",
