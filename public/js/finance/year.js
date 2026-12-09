@@ -12,7 +12,7 @@ import { addMonths, countOf, daysBetween, formatMoney, formatMonthName, formatSh
 import { roundToCents, sumBy } from '../core/math.js';
 import { dailySpending, spendingByWeekday } from './patterns.js';
 import { findRecurring } from './recurring.js';
-import { firstTransactionDate, hasOneTimePart, merchantKey, oneTimeIn, referenceDate, spendingByMerchant, spendingIn } from './spending.js';
+import { firstTransactionDate, hasOneTimePart, housingIn, merchantKey, oneTimeIn, referenceDate, spendingByMerchant, spendingIn } from './spending.js';
 import { summarizeTransactions } from './totals.js';
 
 const TOP_CATEGORY_COUNT = 8;
@@ -287,12 +287,12 @@ function subscriptionsIn(database, { year, coveredFrom, coveredTo }) {
   };
 }
 
-/** What a recurring charge's transactions added up to during one year. */
+/** What a recurring charge's transactions added up to during one year (rent counts, even when housing is set apart). */
 function paidInYear(database, transactionIds, year) {
   let paid = 0;
   for (const id of transactionIds) {
     const transaction = database.transactionsById.get(id);
-    if (transaction?.date.startsWith(`${year}-`)) paid += Math.max(spendingIn(transaction), 0);
+    if (transaction?.date.startsWith(`${year}-`)) paid += Math.max(spendingIn(transaction) + housingIn(transaction), 0);
   }
   return roundToCents(paid);
 }

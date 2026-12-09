@@ -6,7 +6,7 @@
 // whether or not a screenshot has shown each charge yet.
 
 import { roundToCents } from '../core/math.js';
-import { isOneTimeKind, isSpendingKind } from './kinds.js';
+import { isHousingKind, isOneTimeKind, isSpendingKind } from './kinds.js';
 
 export function cardCoverage(database) {
   const card = database.card;
@@ -30,8 +30,8 @@ export function cardCoverage(database) {
     if (transaction.kind === 'card_payment' && transaction.amount > 0 && !otherHalfIsHere) paid += transaction.amount;
 
     for (const part of transaction.parts) {
-      // One-time purchases are still charges on the card, so they count here even though they're not regular spending.
-      if (isSpendingKind(part.kind) || isOneTimeKind(part.kind)) itemized += -part.amount;
+      // One-time and set-apart housing purchases are still charges on the card, so they count here even though they're not regular spending.
+      if (isSpendingKind(part.kind) || isOneTimeKind(part.kind) || isHousingKind(part.kind)) itemized += -part.amount;
       else if (part.kind !== 'card_payment') otherCredits += part.amount;
     }
   }

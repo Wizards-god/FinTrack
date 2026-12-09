@@ -136,8 +136,15 @@ function filterTransactions(database, period, filters, parsedSearch) {
 /* -------------------------------------------------------------------------- */
 
 /** The list, with a heading for each day showing what was spent that day. */
-function transactionListHtml(database, transactions) {
-  if (!transactions.length) return '<div class="empty"><b>No matches</b>Try another period or clear a filter.</div>';
+function transactionListHtml(database, transactions, parsedSearch) {
+  if (!transactions.length) {
+    // type:housing finds nothing while housing counts as regular spending (its rows are plain spending then), so say where to look.
+    const asksForHousingType = parsedSearch.terms.some((term) => term.field === 'type' && !term.negated && term.kinds?.includes('housing'));
+    const hint = database.housingIsRegular && asksForHousingType
+      ? 'Housing counts as regular spending now, so try cat:Housing.'
+      : 'Try another period or clear a filter.';
+    return `<div class="empty"><b>No matches</b>${hint}</div>`;
+  }
 
   let html = '';
   for (const [date, transactionsThatDay] of groupBy(transactions, (transaction) => transaction.date)) {
@@ -279,7 +286,7 @@ export function activityPage({ database, period, params }) {
         <button type="button" class="btn small ghost" id="save-search-cancel">Cancel</button>
       </form>
     </div>
-    <div class="list" id="activity-list">${transactionListHtml(database, matching)}</div>
+    <div class="list" id="activity-list">${transactionListHtml(database, matching, parsedSearch)}</div>
   </section>`;
 
   const mount = (page) => {
@@ -308,7 +315,7 @@ export function activityPage({ database, period, params }) {
 
       const search = parseSearch(filters.search);
       const results = filterTransactions(database, period, filters, search);
-      find('#activity-list').innerHTML = transactionListHtml(database, results);
+      find('#activity-list').innerHTML = transactionListHtml(database, results, search);
       find('#activity-summary').innerHTML = summaryLine(database, results, period, search);
 
       const askHint = find('#activity-ask-hint');

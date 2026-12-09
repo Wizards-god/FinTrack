@@ -103,7 +103,7 @@ Mondays add how last week compared with the week before. Tapping it opens FinTra
 4. In `sync/NIGHTLY_SYNC.md`, add this as a new step between "### 8. Tidy the inbox" and "### 9. Finish", and renumber "Finish" to "### 10. Finish" (nothing else in the runbook refers to its number). Put your topic in it:
 
    > ### 9. Morning notification
-   > Every night, unless the upload in step 7 failed: write the script under "Morning notification script" (at the end of this file) to `/tmp/fintrack/morning_notification.py`, word for word. If `app-settings.json` exists in the Database folder, read it into `/tmp/fintrack/db/app-settings.json` (undo the markdown escaping the same way as for the database files; it is only read, never uploaded), so the message can mention budgets. Then run
+   > Every night, unless the upload in step 7 failed: write the script under "Morning notification script" (at the end of this file) to `/tmp/fintrack/morning_notification.py`, word for word. If `app-settings.json` exists in the Database folder, read it into `/tmp/fintrack/db/app-settings.json` (undo the markdown escaping the same way as for the database files; it is only read, never uploaded), so the message can mention budgets and know whether housing counts as regular spending. Then run
    > `python3 /tmp/fintrack/morning_notification.py /tmp/fintrack/db <your topic>`.
    > It asks ntfy to deliver the summary at 6:00 am Chicago time. If it prints "Could not reach ntfy" and a link, open that link once with the web fetch tool instead; that sends the same message. A failure here never affects the sync, but mention it in the step 10 summary.
 
@@ -160,7 +160,7 @@ The app is published but unverified, so no Google verification is needed. You're
 | Drop a `.txt` note into `FinTrack` | Applies each line ("the cash deposit on Aug 17 was from home", "always put Walmart under Groceries") |
 | Change something in the app (category, note, *Looks right*, "also for every purchase here") | Reads the small `FinTrack app - …` file the app saved, applies each line by transaction id, and moves it to `Processed`. Until then the app shows the change as waiting |
 
-Each processed file moves to `FinTrack/Processed`, so it's never read twice. The nightly job leaves `Database/app-settings.json` (budgets, saved searches) alone; the app owns it, and the job only reads it for the morning notification's budget line. Tap **Sync** in the app to load the newest database.
+Each processed file moves to `FinTrack/Processed`, so it's never read twice. The nightly job leaves `Database/app-settings.json` (budgets, saved searches) alone; the app owns it, and the job only reads it for the morning notification's budget line and the housing switch. Tap **Sync** in the app to load the newest database.
 
 The nightly job is a Claude scheduled task that runs in Anthropic's cloud, so **your PC can be off**.
 - Its instructions are `sync/NIGHTLY_SYNC.md`. That file names your accounts, family and Drive folders, so `.gitignore` keeps it off GitHub.

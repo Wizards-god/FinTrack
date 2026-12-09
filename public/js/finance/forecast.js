@@ -237,7 +237,7 @@ function occurrencesInWindow(nextDate, cadence, today, lastDay, { moveLateOnesTo
   for (let step = 0; step < 400; step++) { // the cap only guards against a cadence we don't know
     const date = nthOccurrence(nextDate, cadence, step, dueDay);
     if (date > lastDay) break;
-    if (date >= tomorrow) dates.push(date);
+    if (date >= tomorrow) { if (date !== dates[dates.length - 1]) dates.push(date); } // a late weekly one moved to tomorrow must not land twice
     else if (step === 0 && moveLateOnesToTomorrow) dates.push(tomorrow);
     if (cadence === 'yearly' && dates.length) break; // a yearly bill comes once in a 30-day window
   }

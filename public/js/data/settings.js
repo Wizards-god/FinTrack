@@ -107,8 +107,8 @@ function cleanComparisons(comparisons) {
     .slice(0, MOST_COMPARISONS);
 }
 
-/** Whatever was found in a file (or null) as settings that are safe to use. */
-function cleanSettings(found) {
+/** Whatever was found in a file (or null) as settings that are safe to use. (Exported for the tests.) */
+export function cleanSettings(found) {
   if (!found || typeof found !== 'object') return emptySettings();
   return {
     budgets: cleanBudgets(found.budgets),
@@ -116,7 +116,8 @@ function cleanSettings(found) {
     savedSearches: cleanSavedSearches(found.savedSearches),
     subscriptionMarks: cleanSubscriptionMarks(found.subscriptionMarks),
     comparisons: cleanComparisons(found.comparisons),
-    housingIsRegular: found.housingIsRegular === true, // anything but a plain true means "set apart"
+    // Anything but a plain true means "set apart". Left undefined when the file has no such key, so a merge can tell.
+    housingIsRegular: typeof found.housingIsRegular === 'boolean' ? found.housingIsRegular : undefined,
   };
 }
 
@@ -200,9 +201,9 @@ function applyChanges(settings, changes) {
 
 /**
  * Combines two copies of the settings file (when a failed upload left two in Drive). The newer one
- * wins for budgets, comparisons and the housing switch; dismissed items, saved searches and subscription decisions from both are kept.
+ * wins for budgets, comparisons and the housing switch (a copy written before the switch existed doesn't have it, so the older value stays); dismissed items, saved searches and subscription decisions from both are kept.
  */
-function mergeSettings(older, newer) {
+export function mergeSettings(older, newer) {
   const keptFromOlder = older.savedSearches.filter((saved) => !newer.savedSearches.some((other) => other.name === saved.name || other.query === saved.query));
   return {
     budgets: newer.budgets,
@@ -210,7 +211,7 @@ function mergeSettings(older, newer) {
     savedSearches: [...keptFromOlder, ...newer.savedSearches],
     subscriptionMarks: { ...older.subscriptionMarks, ...newer.subscriptionMarks },
     comparisons: newer.comparisons ?? older.comparisons,
-    housingIsRegular: newer.housingIsRegular,
+    housingIsRegular: newer.housingIsRegular ?? older.housingIsRegular,
   };
 }
 
@@ -272,7 +273,8 @@ function moveOlderListsIntoQueue() {
 
 /** The effective settings for a raw database: what Drive has, with this device's unsent changes on top. */
 export function settingsFor(raw) {
-  const base = cleanSettings(raw?.appSettings);
+  const cleaned = cleanSettings(raw?.appSettings);
+  const base = { ...cleaned, housingIsRegular: cleaned.housingIsRegular === true };
   return applyChanges(base, readQueue(raw?.source));
 }
 

@@ -7,7 +7,7 @@
 import { addDays, formatOrdinal } from '../core/format.js';
 import { addCalendarMonths, findRecurring } from './recurring.js';
 import { HOUSING_CATEGORY } from './kinds.js';
-import { housingIn } from './spending.js';
+import { housingIn, merchantKey } from './spending.js';
 
 // With no recurring Housing charge found, the newest Housing payment in this many days is taken as the rent
 // (a bit over two months, so a payment that is a little late is still seen).
@@ -19,41 +19,45 @@ const LATEST_PAYMENT_WITHIN_DAYS = 62;
  * true for the fallback below, which findRecurring knows nothing about).
  *
  * First choice is what findRecurring found in the Housing category: its next date, rhythm and latest amount.
- * One that has lapsed (stopped coming) is not expected. Only when findRecurring found no Housing charge at all, the
- * newest Housing payment of the last two months is assumed to repeat monthly on the same day of the month,
- * at the same amount. No Housing history gives none. Always none when housing counts as regular spending.
+ * One that has lapsed (stopped coming) is not expected. When the newest Housing payment of the last two months
+ * belongs to none of those (say a first rent next to a weekly laundry card), it is assumed to repeat monthly on
+ * the same day of the month, at the same amount, and is added. No Housing history gives none. Always none when housing counts as regular spending.
  * Pass `recurring` (findRecurring's list) when the caller has it already.
  */
 export function housingPayments(database, { today, recurring = findRecurring(database, { today }) }) {
   if (database.housingIsRegular) return [];
 
   const found = recurring.filter((item) => item.category === HOUSING_CATEGORY);
-  if (found.length) {
-    return found.filter((item) => !item.isLapsed).map((item) => ({
-      merchant: item.merchant,
-      amount: item.latestAmount,
-      cadence: item.cadence,
-      nextDate: item.nextDate,
-      isGuess: false,
-      // A due day past a short month's end lands on its last day (Jan 31 → Feb 28), so the larger of the two days is the real one.
-      dueDay: Math.max(Number(item.lastDate.slice(8)), Number(item.nextDate.slice(8))),
-    }));
-  }
+  const expected = found.filter((item) => !item.isLapsed).map((item) => ({
+    merchant: item.merchant,
+    amount: item.latestAmount,
+    cadence: item.cadence,
+    nextDate: item.nextDate,
+    isGuess: false,
+    // A due day past a short month's end lands on its last day (Jan 31 → Feb 28), so the larger of the two days is the real one.
+    dueDay: Math.max(Number(item.lastDate.slice(8)), Number(item.nextDate.slice(8))),
+  }));
 
-  const latest = latestHousingPayment(database, today);
-  if (!latest) return [];
+  // A lapsed item still covers its payments: a rent that stopped must not be brought back as a guess.
+  const isCovered = (transaction) => found.some((item) => item.transactionIds.includes(transaction.id) || item.key === merchantKey(transaction.merchant));
+  const latest = latestHousingPayment(database, today, isCovered);
+  if (!latest) return expected;
+
   const dueDay = Number(latest.date.slice(8));
   let nextDate = latest.date;
   for (let step = 1; nextDate <= today; step++) nextDate = addCalendarMonths(latest.date, step, dueDay);
-  return [{ merchant: latest.merchant, amount: latest.amount, cadence: 'monthly', nextDate, dueDay, isGuess: true }];
+  return [...expected, { merchant: latest.merchant, amount: latest.amount, cadence: 'monthly', nextDate, dueDay, isGuess: true }];
 }
 
-/** The newest Housing payment (a charge, not a refund) within LATEST_PAYMENT_WITHIN_DAYS before `today`, or null. */
-function latestHousingPayment(database, today) {
+/**
+ * The newest Housing payment (a charge, not a refund) within LATEST_PAYMENT_WITHIN_DAYS before `today`, or null.
+ * Payments that `isCovered` says findRecurring already accounts for are passed over.
+ */
+function latestHousingPayment(database, today, isCovered) {
   const oldestDay = addDays(today, -LATEST_PAYMENT_WITHIN_DAYS);
   // database.transactions is newest first, so the first match is the newest.
   for (const transaction of database.transactions) {
-    if (transaction.date > today || transaction.date < oldestDay || transaction.status === 'reversed') continue;
+    if (transaction.date > today || transaction.date < oldestDay || transaction.status === 'reversed' || isCovered(transaction)) continue;
     const amount = housingIn(transaction);
     if (amount > 0) return { date: transaction.date, merchant: transaction.merchant, amount };
   }
@@ -70,7 +74,7 @@ export function housingPaymentDates(payment, today, lastDay) {
   for (let step = 0; step < 400; step++) { // the cap only guards against a cadence we don't know
     const date = paymentDate(payment, step);
     if (date > lastDay) break;
-    if (date >= tomorrow) dates.push(date);
+    if (date >= tomorrow) { if (date !== dates[dates.length - 1]) dates.push(date); } // a late weekly payment moved to tomorrow must not land twice
     else if (step === 0) dates.push(tomorrow);
     if (payment.cadence === 'yearly' && dates.length) break;
   }
