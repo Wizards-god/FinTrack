@@ -1,6 +1,6 @@
 // The state of a bottom sheet that opens straight to full height, the way every FinTrack sheet but the
-// transaction one does. Material3 1.5 replaced rememberFullHeightSheetState()
-// with rememberBottomSheetState, where "never half open" is spelled as the values the sheet may rest at.
+// transaction one does. Material3 1.5 deprecated rememberModalBottomSheetState(skipPartiallyExpanded = true)
+// in favour of rememberBottomSheetState, where "never half open" is spelled as the values the sheet may rest at.
 
 package me.parjanya.fintrack.ui.components
 
